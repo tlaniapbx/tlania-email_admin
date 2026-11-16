@@ -23,404 +23,247 @@
   +----------------------------------------------------------------------+
   $Id: emailaccount.php,v 1.1 2012/03/21 11:32:00 rocio Exp $*/
 
-require_once 'Console/Getopt.php';
+/*
+ * Privileged helper: SpamAssassin filter for the Issabel mail accounts.
+ *
+ *  --getdeleteperiod                 print the spam delete period in days (0 = off)
+ *  --setlevelheader --requiredhits N --headersubject TEXT
+ *                                    required_hits and "rewrite_header Subject" in local.cf
+ *  --enablespamfilter [--deleteperiod DAYS]
+ *                                    Postfix content filter, spamassassin service,
+ *                                    Spam folders and sieve scripts; with DAYS (1-365)
+ *                                    also the nightly cron that deletes older spam
+ *  --disablespamfilter               stop and disable spamassassin
+ *  --refreshspamfilter               Spam folders and sieve scripts for new accounts
+ *
+ * Exit 0 on success, 1 on error ("ERR: ..." on stderr), 2 when SpamAssassin
+ * is not installed (EPEL package, optional: D5).
+ */
 
-// Ugly - should not depend on anything under /var/www/html
-ini_set('include_path', '/var/www/html:'.ini_get('include_path'));
+$__emailLib = (isset($GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir']))
+    ? $GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir'] : '/usr/share/issabel/libs/email';
+require_once $__emailLib.'/emailSieve.php';
+unset($__emailLib);
 
-$opt = Console_Getopt::getopt($argv, '', array(
-    'getdeleteperiod',  // Dump spam delete period
-    'setlevelheader',   // Set required hits level and header rewrite
-    'requiredhits=',    // Number of required hits
-    'headersubject=',   // String to add to rewritten header
-    'enablespamfilter', // Enable spam filter
-    'disablespamfilter',// Disable spam filter
-    'deleteperiod=',    // Set new spam delete period when enabling spam filter
-    'refreshspamfilter',// Refresh spam filter scripts for newly created users
-));
+define('SPAM_NOT_INSTALLED', 2);
+define('SPAM_MASTER_SERVICE', 'spamfilter unix - n n - - pipe flags=Rq user=spamfilter '.
+    'argv=/usr/local/bin/spamfilter.sh -f ${sender} -- ${recipient}');
 
-if (PEAR::isError($opt)) error_exit($opt->getMessage()."\n");
-
-foreach ($opt[0] as $option) switch ($option[0]) {
-    case '--getdeleteperiod':
-        exit(action_getdeleteperiod($opt) ? 0 : 1);
-    case '--setlevelheader':
-        exit(action_setlevelheader($opt) ? 0 : 1);
-    case '--enablespamfilter':
-        exit(action_enablespamfilter($opt) ? 0 : 1);
-    case '--refreshspamfilter':
-        exit(action_refreshspamfilter($opt) ? 0 : 1);
-    case '--disablespamfilter':
-        exit(action_disablespamfilter($opt) ? 0 : 1);
+if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    exit(spam_main($argv));
 }
 
-
-error_exit("No action specified (--getdeleteperiod,--setlevelheader,--enablespamfilter,--disablespamfilter,--refreshspamfilter)\n");
-
-function error_exit($sMsg, $errorcode = 1)
+function spam_main(array $argv)
 {
-    fwrite(STDERR, $sMsg);
-    exit($errorcode);
-}
-
-function loadCyrusPassword()
-{
-    global $CYRUS;
-    
-    if (is_null($CYRUS)) {
-        $CYRUS = array(
-            'HOST'  =>  'localhost',
-            'PORT'  =>  143,
-            'ADMIN' =>  'cyrus',
-            'PASS'  =>  'palosanto',
-        );
-        foreach (file('/etc/issabel.conf') as $s) {
-            $regs = NULL;
-            if (preg_match('/^cyrususerpwd\s*=\s*(.+)/', trim($s), $regs)) {
-                $CYRUS['PASS'] = $regs[1];
-            }
-        }
+    $opts = email_getopt($argv, array('requiredhits', 'headersubject', 'deleteperiod'),
+        array('getdeleteperiod', 'setlevelheader', 'enablespamfilter', 'disablespamfilter', 'refreshspamfilter'));
+    if (!is_array($opts)) return spam_err($opts);
+    foreach ($opts as $o) switch ($o[0]) {
+    case 'getdeleteperiod':   return spam_getdeleteperiod();
+    case 'setlevelheader':    return spam_setlevelheader($opts);
+    case 'enablespamfilter':  return spam_enable($opts);
+    case 'disablespamfilter': return spam_disable();
+    case 'refreshspamfilter': return spam_refresh();
     }
+    fwrite(STDERR, "No action specified (--getdeleteperiod,--setlevelheader,--enablespamfilter,--disablespamfilter,--refreshspamfilter)\n");
+    return 1;
 }
 
-/* Implementation of dump spam delete configuration. The file checkSpamFolder.cron
- * contains a reference to deleteSpam.php with a parameter encoding the number
- * of days to keep spam. If the cronfile does not exist, the spam delete is
- * disabled, else the day period is returned. */
-function action_getdeleteperiod($opt)
+function spam_err($msg)
 {
-	$sCronFile = '/etc/cron.d/checkSpamFolder.cron';
-    if (!is_file($sCronFile)) {
-        print "0\n";
-		return TRUE;
-	}
-    foreach (file($sCronFile) as $s) {
-    	$regs = NULL;
-        if (preg_match('/deleteSpam.php\s+(\d+)/', $s, $regs)) {
-    		// Found delete period
-            print $regs[1]."\n";
-            return TRUE;
-    	}
-    }
-    
-    fwrite(STDERR, "ERR: invalid or corrupted checkSpamFolder.cron\n");
+    fwrite(STDERR, "ERR: $msg\n");
+    return 1;
+}
+
+/** SpamAssassin installed? FALSE prints the notice for exit code 2. */
+function spam_installed()
+{
+    if (is_file(email_path('spamd', '/usr/bin/spamd'))) return TRUE;
+    echo "ERR: SpamAssassin is not installed (install the spamassassin package)\n";
     return FALSE;
 }
 
-/* Implementation of Set required hits value and header rewrite string. The file
- * /etc/mail/spamassassin/local.cf is modified to reflect the values. */
-function action_setlevelheader($opt)
+function spam_cron_path()
 {
-    $iNumHits = NULL;
-    $sSpamSubject = NULL;
+    return email_path('spam_cron', '/etc/cron.d/checkSpamFolder.cron');
+}
 
-    foreach ($opt[0] as $option) switch ($option[0]) {
-        case '--requiredhits':
-            $iNumHits = $option[1];
-            break;
-        case '--headersubject':
-            $sSpamSubject = $option[1];
-            break;
-    }    
-    if (is_null($iNumHits)) {
-        error_exit("ERR: --setlevelheader: no number of hits specified.\n");
+/*
+ * The cron file references deleteSpam.php with the number of days to keep
+ * spam; no file means the spam delete is off.
+ */
+function spam_getdeleteperiod()
+{
+    $f = spam_cron_path();
+    if (!is_file($f)) {
+        print "0\n";
+        return 0;
     }
-    if (!ctype_digit($iNumHits)) {
-        error_exit("ERR: --setlevelheader: invalid number of hits, expected integer.\n");
+    foreach ((array)@file($f) as $s) {
+        if (preg_match('/deleteSpam\.php\s+(\d+)/', $s, $m)) {
+            print $m[1]."\n";
+            return 0;
+        }
     }
-    if (is_null($sSpamSubject)) {
-        error_exit("ERR: --setlevelheader: no spam subject specified.\n");
-    }
-    
-	$sLocalFile = '/etc/mail/spamassassin/local.cf';
-    $lines = file($sLocalFile);
-    if (!is_array($lines)) return FALSE;
+    return spam_err('invalid or corrupted checkSpamFolder.cron');
+}
+
+/** required_hits and rewrite_header Subject in local.cf, keyed in place. */
+function spam_setlevelheader(array $opts)
+{
+    $hits = email_opt($opts, 'requiredhits');
+    $subject = email_opt($opts, 'headersubject');
+    if (is_null($hits)) return spam_err('--setlevelheader: no number of hits specified.');
+    if (!preg_match('/^[0-9]{1,3}$/D', $hits) || (int)$hits > 100)
+        return spam_err('--setlevelheader: invalid number of hits, expected integer 0-100.');
+    if (is_null($subject)) return spam_err('--setlevelheader: no spam subject specified.');
+    if (!email_valid_header_text($subject))
+        return spam_err('--setlevelheader: invalid spam subject (one line of 1-128 characters).');
+    if (!spam_installed()) return SPAM_NOT_INSTALLED;
+
+    $file = email_path('local_cf', '/etc/mail/spamassassin/local.cf');
+    if (is_link($file)) return spam_err("$file is a symbolic link");
+    $lines = file_exists($file) ? @file($file) : array();
+    if ($lines === FALSE) return spam_err("cannot read $file");
+    $bHits = $bSubject = FALSE;
     foreach (array_keys($lines) as $i) {
-    	if (preg_match('/^\s*required_hits\s+\d+/', $lines[$i]))
-            $lines[$i] = "required_hits $iNumHits\n";
-        if (preg_match('/^\s*rewrite_header\s+Subject\s+/', $lines[$i]))
-            $lines[$i] = "rewrite_header Subject $sSpamSubject\n";
-    }
-    return (file_put_contents($sLocalFile, $lines) !== FALSE);
-}
-
-/* Implementation of enable spam filter. The file master.cf needs to be checked
- * to verify the spamfilter service is enabled.  */
-function action_enablespamfilter($opt)
-{
-    $iDeletePeriod = NULL;
-    foreach ($opt[0] as $option) switch ($option[0]) {
-        case '--deleteperiod':
-            $iDeletePeriod = $option[1];
-            break;
-    }
-    if (!is_null($iDeletePeriod) && !ctype_digit($iDeletePeriod)) {
-    	error_exit("ERR: --enablespamfilter: invalid delete period, expected integer.\n");
-    }
-    
-    // Enable or disable SIEVE scripts
-    _enable_sieve($iDeletePeriod);
-
-	$sMasterFile = '/etc/postfix/master.cf';
-    $lines = file($sMasterFile);
-    if (!is_array($lines)) return FALSE;
-    $iPosSmtp = NULL; $iPosSpam = NULL;
-    $iPosSmtpPartial = NULL;
-    $bValidSmtp = FALSE; $bValidSpam = FALSE;
-    foreach (array_keys($lines) as $i) {
-        if (!$bValidSpam && preg_match('|spamfilter\s+unix\s+-\s+n\s+n\s+-\s+-\s+pipe|', $lines[$i])) {
-            $iPosSpam = $i;
-        } elseif (!$bValidSpam && !is_null($iPosSpam) && $iPosSpam + 1 == $i && 
-            preg_match('|\s+flags=Rq\s+user=spamfilter\s+argv=/usr/local/bin/spamfilter.sh\s+-f\s+\${sender}\s+--\s+\${recipient}|', $lines[$i])) {
-            $bValidSpam = TRUE;
-        } elseif (!$bValidSmtp && preg_match('/smtp\s+inet\s+n\s+-\s+n\s+-\s+-\s+smtpd/', $lines[$i])) {
-            $iPosSmtpPartial = $iPosSmtp = $i;
-        } elseif (!$bValidSmtp && !is_null($iPosSmtp) && $iPosSmtp + 1 == $i &&
-            preg_match('|\s+-o\s+content_filter=spamfilter:dummy|', $lines[$i])) {
-        	$bValidSmtp = TRUE;
-        } else {
-        	if (!$bValidSmtp) $iPosSmtp = NULL;
-            if (!$bValidSpam) $iPosSpam = NULL;
+        if (preg_match('/^\s*(required_hits|required_score)\s+\S+/', $lines[$i], $m)) {
+            $lines[$i] = "{$m[1]} $hits\n";
+            $bHits = TRUE;
+        } elseif (preg_match('/^\s*rewrite_header\s+Subject\s/i', $lines[$i])) {
+            $lines[$i] = "rewrite_header Subject $subject\n";
+            $bSubject = TRUE;
         }
     }
-    //fprintf(STDERR, "DEBUG: after parse bValidSpam=$bValidSpam iPosSpam=$iPosSpam bValidSmtp=$bValidSmtp iPosSmtp=$iPosSmtp iPosSmtpPartial=$iPosSmtpPartial\n");
-    
-    if (!$bValidSmtp && !is_null($iPosSmtpPartial) && is_null($iPosSmtp)) {
-    	$lines[$iPosSmtpPartial] = 
-            "smtp      inet  n       -       n       -       -       smtpd\n".
-            "  -o content_filter=spamfilter:dummy\n";
-    }
-    if (!$bValidSpam) {
-    	$lines[] = 
-            "#\n".
-            "#Added by Issabel\n".
-            "#\n".
-             "spamfilter unix -       n       n       -       -       pipe\n".
-             "  flags=Rq user=spamfilter argv=/usr/local/bin/spamfilter.sh -f \${sender} -- \${recipient}\n";
-    }    
-    if (file_put_contents($sMasterFile, $lines) === FALSE) {
-        fwrite(STDERR, "ERR: Could not make the configuration file\n");
-        return FALSE;
-    }
-    
-    $retval = NULL;
-    system('/sbin/service spamassassin restart', $retval);
-    if ($retval != 0) {
-        fwrite(STDERR, "ERR: Could not start the service antispam\n");
-        return FALSE;
-    }
-    
-    system('/sbin/chkconfig --level 2345 spamassassin on');
-    return TRUE;
+    $n = count($lines);
+    if ($n > 0 && substr($lines[$n - 1], -1) != "\n") $lines[$n - 1] .= "\n";
+    if (!$bHits) $lines[] = "required_hits $hits\n";
+    if (!$bSubject) $lines[] = "rewrite_header Subject $subject\n";
+
+    $st = @stat($file);
+    if (!email_replace_file($file, implode('', $lines),
+        is_array($st) ? ($st['mode'] & 0777) : 0644,
+        is_array($st) ? $st['uid'] : NULL, is_array($st) ? $st['gid'] : NULL)) return 1;
+    if (email_systemctl('try-reload-or-restart', 'spamassassin.service') != 0)
+        fwrite(STDERR, "WARN: spamassassin not reloaded\n");
+    return 0;
 }
 
-// Disable spam filter if active
-function action_disablespamfilter($opt)
+function spam_enable(array $opts)
 {
-    $retval = NULL;
-    system('/sbin/service spamassassin stop', $retval);
-    if ($retval != 0) {
-        fwrite(STDERR, "ERR: Could not stop the service antispam\n");
-        return FALSE;
+    $period = email_opt($opts, 'deleteperiod');
+    if (!is_null($period) && (!preg_match('/^[1-9][0-9]{0,2}$/D', $period) || (int)$period > 365))
+        return spam_err('--enablespamfilter: invalid delete period, expected 1-365 days.');
+    if (!spam_installed()) return SPAM_NOT_INSTALLED;
+
+    // Cron for the removal of old spam messages
+    $cron = spam_cron_path();
+    if (!is_null($period)) {
+        $content = "55 23 * * * root /usr/bin/php -q /usr/share/issabel/email/checkSpamFolder.php\n".
+                   "59 23 * * * root /usr/bin/php -q /usr/share/issabel/email/deleteSpam.php ".(int)$period."\n";
+        if (!email_write_root_file($cron, $content)) return spam_err('failed to write cronjob');
+    } elseif ((file_exists($cron) || is_link($cron)) && !@unlink($cron)) {
+        return spam_err('failed to remove cronjob');
     }
-    
-    system('/sbin/chkconfig --level 2345 spamassassin off');
-    return TRUE;
+    if (!spam_toggle_scripts(!is_null($period))) return 1;
+
+    // Postfix: smtpd hands mail to the spamfilter pipe service (master.cf)
+    $postconf = email_path('postconf', '/usr/sbin/postconf');
+    $out = $err = NULL;
+    if (email_run(array($postconf, '-M', 'spamfilter/unix='.SPAM_MASTER_SERVICE), '', $out, $err) != 0 ||
+        email_run(array($postconf, '-P', 'smtp/inet/content_filter=spamfilter:dummy'), '', $out, $err) != 0)
+        return spam_err('Could not update the Postfix master.cf: '.trim($err));
+    if (email_systemctl('try-reload-or-restart', 'postfix.service') != 0)
+        fwrite(STDERR, "WARN: postfix not reloaded\n");
+
+    email_systemctl('enable', 'spamassassin.service');
+    if (email_systemctl('restart', 'spamassassin.service') != 0)
+        return spam_err('Could not start the service antispam');
+    return 0;
 }
 
-function action_refreshspamfilter($opt)
+function spam_disable()
 {
-    _toggleAntispamScripts(TRUE);
-    return TRUE;
+    if (!spam_installed()) return SPAM_NOT_INSTALLED;
+    if (email_systemctl('disable --now', 'spamassassin.service') != 0)
+        return spam_err('Could not stop the service antispam');
+    return 0;
 }
 
-function _enable_sieve($iDeletePeriod)
+function spam_refresh()
 {
-    if (!is_null($iDeletePeriod)) {
-        // Enable cronjob for removal of old spam messages
-    	$sContentCron = <<<CRON_JOB
-55 23 * * *  root /usr/bin/php -q /var/www/checkSpamFolder.php
-59 23 * * *  root /usr/bin/php -q /var/www/deleteSpam.php $iDeletePeriod
-CRON_JOB;
-        if  (FALSE === file_put_contents('/etc/cron.d/checkSpamFolder.cron', $sContentCron)) {
-            error_exit("ERR: failed to write cronjob\n");
-        }
-    } else {
-        // Disable cronjob for removal of old spam messages
-        if (file_exists('/etc/cron.d/checkSpamFolder.cron') && 
-            !unlink('/etc/cron.d/checkSpamFolder.cron')) {
-            error_exit("ERR: failed to remove cronjob\n");
-        }
-    }
-
-    _toggleAntispamScripts(!is_null($iDeletePeriod));
+    if (!spam_installed()) return SPAM_NOT_INSTALLED;
+    return spam_toggle_scripts(TRUE) ? 0 : 1;
 }
 
-function _toggleAntispamScripts($bEnable)
+/**
+ * Every account gets a Spam folder (subscribed), and the antispam sieve
+ * script installed ($bEnable) or removed; an active vacation script is
+ * regenerated with or without the antispam rules.
+ */
+function spam_toggle_scripts($bEnable)
 {
-    global $CYRUS;
-    
-    // Load all accounts and passwords - we need this list several times later
-    $userInfoList = array();
+    $accounts = array();
     try {
-        $conn = new PDO('sqlite:/var/www/db/email.db');
-        $conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-        
-        $sqlEmailInfo = <<<EMAIL_INFO
-SELECT username, password, subject, end_date, body FROM accountuser
-LEFT JOIN messages_vacations on accountuser.username = messages_vacations.account
-EMAIL_INFO;
-        foreach ($conn->query($sqlEmailInfo) as $row) {
-        	$userInfoList[$row['username']] = array(
-                'password'  =>  $row['password'],
-                'subject'   =>  $row['subject'],
-                'end_date'  =>  $row['end_date'],
-                'body'      =>  $row['body'],
-            );
-        }
+        $conn = email_db();
+        $sql = 'SELECT username, password, subject, end_date, body FROM accountuser '.
+            'LEFT JOIN messages_vacations ON accountuser.username = messages_vacations.account';
+        foreach ($conn->query($sql) as $row) $accounts[$row['username']] = $row;
     } catch (PDOException $e) {
-    	error_exit("ERR: failed to read account information - ".$e->getMessage()."\n");
+        return spam_err('failed to read account information - '.$e->getMessage());
     }
+    $cfg = email_cyrus_config();
+    if (is_null($cfg)) return spam_err('Cyrus admin password (cyrususerpwd) is not configured');
+    $cyr = email_imap_admin_login();
+    if ($cyr === FALSE) return FALSE;
 
-    // Connect to IMAP before doing anything else
-    loadCyrusPassword();
-    require_once('libs/cyradm.php');
-    $cyr_conn = new cyradm;
-    if (!$cyr_conn->imap_login()) {
-        error_exit("ERR: failed to login to IMAP\n");
+    $bVirt = email_virtdomains();
+    foreach ($accounts as $email => $info) {
+        if (!email_valid_account($email, $bVirt)) {
+            fwrite(STDERR, "WARN: skipping invalid account name ".json_encode($email)."\n");
+            unset($accounts[$email]);
+            continue;
+        }
+        $folder = email_spam_folder($email);
+        $found = $cyr->listmb('', $folder);
+        if (is_array($found) && count($found) > 0) continue;
+        if (!$cyr->createmb($folder)) {
+            fwrite(STDERR, 'WARN: Error creating Spam folder: '.$cyr->getMessage()."\n");
+            continue;
+        }
+        if ((string)$info['password'] === '') continue;
+        $user = email_imap_user_login($email, $info['password']);
+        if ($user === FALSE) {
+            fwrite(STDERR, "WARN: IMAP login error for user $email\n");
+            continue;
+        }
+        if (!$user->subscribe('Spam'))
+            fwrite(STDERR, 'WARN: Error subscribe Spam folder: '.$user->getMessage()."\n");
+        $user->imap_logout();
     }
-    
-    // Check all accounts for a spam folder and create it if it does not exist
-    foreach ($userInfoList as $email => $emailInfo) {
-    	// This assumes $email is a proper username@domain string
-        list($sUsername, $sDomain) = explode('@', $email);
-        $sSpamDomainFolder = 'Spam@'.str_replace('.', '/', $sDomain);
-        $bSpamFound = FALSE;
-        foreach ($cyr_conn->GetFolders("*{$sUsername}*") as $sFolder) {
-        	if (strpos($sFolder, $sSpamDomainFolder)) {
-                $bSpamFound = TRUE;
-        	}
-        }
-        if (!$bSpamFound) {
-            // No spam folder, proceed to create
-            if (!$cyr_conn->createmb("user/{$sUsername}/Spam@{$sDomain}")) {
-                fwrite(STDERR, 'ERR: Error creating Spam folder: '.$cyr_conn->getMessage()."\n");
-            } elseif ($emailInfo['password'] != '') {
-                // Subscribe user to newly created spam folder
-                $cyr_conn_user = new cyradm;
-                $cyr_conn_user->admin = $email;
-                $cyr_conn_user->pass = $emailInfo['password'];
-                if (FALSE === $cyr_conn_user->imap_login()) {
-                    fwrite(STDERR, 'WARN: IMAP login error for user '.$email."\n");
-                } else {
-                    if ($cyr_conn_user->command('. subscribe Spam') === FALSE) {
-                        fwrite(STDERR, 'WARN: Error subscribe Spam folder: '.$cyr_conn->getMessage()."\n");
-                    }
-                    $cyr_conn_user->imap_logout();
-                }
-            }
-        }
-    }    
-    $cyr_conn->imap_logout();
-    
-    // Write antispam scripts to sieve configuration
-    require_once('modules/antispam/libs/sieve-php.lib.php');
-    $sVacationName = 'vacations.sieve';
-    $sAntispamName = 'scriptTest.sieve';
-    $sAntispamScript = _getContentAntispamScript();
-    foreach ($userInfoList as $email => $emailInfo) {
-        $sieve = new sieve('localhost', 4190, 'cyrus', $CYRUS['PASS'], $email);
-        if (!$sieve->sieve_login()) {
-        	fwrite(STDERR, "WARN: failed to login to sieve using admin password!\n");
+    $cyr->imap_logout();
+
+    $antispam = email_sieve_antispam_script();
+    foreach ($accounts as $email => $info) {
+        $sieve = email_sieve_login($cfg, $email);
+        if ($sieve === FALSE) {
+            fwrite(STDERR, "WARN: failed to login to sieve using admin password!\n");
             break;
         }
-        
-        // Check for vacation script
-        $sieve->sieve_listscripts();
-        if (isset($sieve->response) && isset($sieve->response['ACTIVE']) && 
-            $sieve->response['ACTIVE'] == $sVacationName && !empty($emailInfo['subject'])) {
-            // Active vacation script
-            $r = $sieve->sieve_sendscript($sVacationName,
-                ($bEnable 
-                    ? str_replace(
-                        'require "fileinto";',
-                        'require ["fileinto","vacation"];',
-                        $sAntispamScript)
-                    : 'require ["fileinto","vacation"];'
-                ).
-                "\n".
-                _getContentVacationScript(
-                    $emailInfo['subject'],
-                    str_replace('{END_DATE}', $emailInfo['end_date'], $emailInfo['body']))
-                );
-            if (!$r) fwrite(STDERR, "WARN: failed to upload patched vacation script for $email\n");
-            $r = $sieve->sieve_setactivescript($sVacationName);
-            if (!$r) fwrite(STDERR, "WARN: failed to activate vacation script for $email\n");
-            if ($bEnable) {
-            	$r = $sieve->sieve_sendscript($sAntispamName, $sAntispamScript);
-                if (!$r) fwrite(STDERR, "WARN: failed to upload antispam script for $email\n");
-            }
-        } else {
-            // There is no active vacation script
-            if ($bEnable) {
-                $r = $sieve->sieve_sendscript($sAntispamName, $sAntispamScript);
-                if (!$r) fwrite(STDERR, "WARN: failed to upload antispam script for $email\n");
-                $r = $sieve->sieve_setactivescript($sAntispamName);
-                if (!$r) fwrite(STDERR, "WARN: failed to activate antispam script for $email\n");
-            }
+        $scripts = email_sieve_scripts($sieve);
+        if ($scripts['active'] === EMAIL_SIEVE_VACATION && (string)$info['subject'] !== '') {
+            email_sieve_put_active($sieve, EMAIL_SIEVE_VACATION, email_sieve_vacation_script(
+                email_sieve_expand($info['subject'], $info['end_date']),
+                email_sieve_expand($info['body'], $info['end_date']), $bEnable), $email);
+            if ($bEnable && !$sieve->sieve_sendscript(EMAIL_SIEVE_ANTISPAM, $antispam))
+                fwrite(STDERR, "WARN: failed to upload antispam script for $email\n");
+        } elseif ($bEnable) {
+            email_sieve_put_active($sieve, EMAIL_SIEVE_ANTISPAM, $antispam, $email);
         }
-        if (!$bEnable) {
-        	$r = $sieve->sieve_deletescript($sAntispamName);
-            if (!$r) fwrite(STDERR, "WARN: failed to delete antispam script for $email\n");
-        }
-        
+        if (!$bEnable && in_array(EMAIL_SIEVE_ANTISPAM, $scripts['names'], TRUE) &&
+            !$sieve->sieve_deletescript(EMAIL_SIEVE_ANTISPAM))
+            fwrite(STDERR, "WARN: failed to delete antispam script for $email\n");
         $sieve->sieve_logout();
     }
+    return TRUE;
 }
-
-function _getContentAntispamScript()
-{
-    $script = <<<SCRIPT
-require "fileinto";
-if exists "X-Spam-Flag" {
-    if header :is "X-Spam-Flag" "YES" {
-        fileinto "Spam";
-        stop;
-    }
-}
-if exists "X-Spam-Status" {
-    if header :contains "X-Spam-Status" "Yes," {
-        fileinto "Spam";
-        stop;
-    }
-}
-SCRIPT;
-    return $script;
-}
-
-function _getContentVacationScript($subject, $body)
-{
-    $script = <<<SCRIPT
-
- vacation
-        # Reply at most once a day to a same sender
-        :days 1
-
-        # Currently, encode subject, so you can't use
-        # Non-English characters in subject field.
-        # The easiest way is let your webmail do that.
-        :subject "$subject"
-
-        # Use 'mime' parameter to compose utf-8 message, you can use
-        # Non-English characters in mail body.
-        :mime
-"MIME-Version: 1.0
-Content-Type: text/plain; charset=utf-8
-Content-Transfer-Encoding: 8bit
-$body
-";
-
-SCRIPT;
-        return $script;
-}
-?>

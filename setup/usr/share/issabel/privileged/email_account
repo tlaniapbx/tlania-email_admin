@@ -23,588 +23,375 @@
   +----------------------------------------------------------------------+
   $Id: emailaccount.php,v 1.1 2012/03/21 11:32:00 rocio Exp $*/
 
-require_once 'Console/Getopt.php';
+/*
+ * Privileged helper: email domains and accounts (sqlite email.db, Postfix
+ * main.cf through postconf -e, SASL sasldb through saslpasswd2, Cyrus
+ * mailboxes through IMAP as the cyrus admin).
+ *
+ *  --createdomain DOMAIN
+ *  --deletedomain DOMAIN                     (also every account in it)
+ *  --createaccount --domain DOMAIN --username USER --quota KIB --password-stdin
+ *  --setaccountpassword --username ACCOUNT --password-stdin
+ *  --deleteaccount --username ACCOUNT
+ *  --reconstruct_mailbox --mailbox ACCOUNT
+ *
+ * "--opt value" and "--opt=value" are accepted. ACCOUNT is user@domain
+ * (Cyrus virtdomains: yes) or user.domain (legacy). --password-stdin reads
+ * the password from stdin (one line, trailing newline dropped); a password
+ * on the command line (--password) is refused. Exit 0 on success, 1 on any
+ * error ("ERR: ..." on stderr).
+ */
 
-$CYRUS = NULL;
-define('SASL_DOMAIN', 'example.com');
+$__emailLib = (isset($GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir']))
+    ? $GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir'] : '/usr/share/issabel/libs/email';
+require_once $__emailLib.'/emailHelper.php';
+unset($__emailLib);
 
-// Ugly - should not depend on anything under /var/www/html
-ini_set('include_path', '/var/www/html:'.ini_get('include_path'));
+// Realm of the legacy (no virtdomains) SASL accounts
+if (!defined('SASL_DOMAIN')) define('SASL_DOMAIN', 'example.com');
 
-$opt = Console_Getopt::getopt($argv, '', array(
-    'createdomain=',        // Create a new domain
-    'deletedomain=',        // Remove a domain
-    'createaccount',        // Create a new account on a domain
-    'deleteaccount',        // Delete an account on a domain
-    'setaccountpassword',   // Change password on existing account
-    'username=',            // Username to create or delete
-    'password=',            // Password for username to create or update
-    'domain=',              // Domain for username to create or delete
-    'quota=',               // Quota for createaccount or updatequota
-
-    'reconstruct_mailbox',  // Repair mailbox damage, cyrus function
-    'mailbox=',    // mailbox that must be reconstructed
-));
-
-if (PEAR::isError($opt)) error_exit($opt->getMessage()."\n");
-
-foreach ($opt[0] as $option) switch ($option[0]) {
-    case '--createdomain':
-        exit(create_domain($opt) ? 0 : 1);
-	case '--deletedomain':
-		exit(delete_domain($opt) ? 0 : 1);
-	case '--createaccount':
-	    exit(create_account($opt) ? 0 : 1);
-	case '--deleteaccount':
-	    exit(delete_account($opt) ? 0 : 1);
-	case '--setaccountpassword':
-	    exit(set_account_password($opt) ? 0 : 1);
-    case '--reconstruct_mailbox':
-        exit(reconstruct_mailbox($opt) ? 0 : 1);
+if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    exit(ea_main($argv));
 }
 
-
-error_exit("No action specified (--createdomain,--deletedomain,--createaccount,--deleteaccount,--reconstruct_mailbox)\n");
-
-
-function error_exit($sMsg, $errorcode = 1)
+function ea_main(array $argv)
 {
-    fwrite(STDERR, $sMsg);
-    exit($errorcode);
+    $actions = array('createdomain', 'deletedomain', 'createaccount', 'deleteaccount',
+        'setaccountpassword', 'reconstruct_mailbox');
+    $opts = email_getopt($argv,
+        array('createdomain', 'deletedomain', 'username', 'password', 'domain', 'quota', 'mailbox'),
+        array('createaccount', 'deleteaccount', 'setaccountpassword', 'reconstruct_mailbox', 'password-stdin'));
+    if (!is_array($opts)) return ea_err($opts);
+    if (!is_null(email_opt($opts, 'password')))
+        return ea_err('passwords on the command line are not accepted, write it to stdin and pass --password-stdin');
+
+    foreach ($opts as $o) switch ($o[0]) {
+    case 'createdomain':        return ea_create_domain($o[1]);
+    case 'deletedomain':        return ea_delete_domain($o[1]);
+    case 'createaccount':       return ea_create_account($opts);
+    case 'deleteaccount':       return ea_delete_account($opts);
+    case 'setaccountpassword':  return ea_set_account_password($opts);
+    case 'reconstruct_mailbox': return ea_reconstruct_mailbox($opts);
+    }
+    fwrite(STDERR, 'No action specified (--'.implode(', --', $actions).")\n");
+    return 1;
 }
 
-function loadCyrusPassword()
+function ea_err($msg)
 {
-    global $CYRUS;
-    
-    if (is_null($CYRUS)) {
-        $CYRUS = array(
-            'HOST'  =>  'localhost',
-            'PORT'  =>  143,
-            'ADMIN' =>  'cyrus',
-            'PASS'  =>  'palosanto',
-        );
-        foreach (file('/etc/issabel.conf') as $s) {
-            $regs = NULL;
-            if (preg_match('/^cyrususerpwd\s*=\s*(.+)/', trim($s), $regs)) {
-                $CYRUS['PASS'] = $regs[1];
-            }
-        }
-    }
+    fwrite(STDERR, "ERR: $msg\n");
+    return 1;
 }
 
-function create_domain($opt)
+/** Password from stdin when --password-stdin was given, else FALSE. */
+function ea_password(array $opts)
 {
-    $sNewDomain = NULL;
-    
-    foreach ($opt[0] as $option) switch ($option[0]) {
-        case '--createdomain':
-            $sNewDomain = $option[1];
-            break;
-    }    
-    if (is_null($sNewDomain)) {
-        error_exit("ERR: --createdomain: no domain specified.\n");
-    }
-    if (!preg_match('/^[\w\.\-]+$/', $sNewDomain)) {
-        error_exit("ERR: --createdomain: invalid domain.\n");
-    }
-    
-    // Check for existing domain, and add new domain to database
+    if (email_opt($opts, 'password-stdin') !== TRUE) return FALSE;
+    return email_read_stdin_secret(STDIN);
+}
+
+function ea_create_domain($sNewDomain)
+{
+    if (!email_valid_domain($sNewDomain)) return ea_err('--createdomain: invalid domain.');
+    $bVirt = email_virtdomains();
     try {
-        $conn = new PDO('sqlite:/var/www/db/email.db');
-        $conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-        
-        $sth = $conn->prepare('SELECT domain_name FROM domain WHERE domain_name = ?');
+        $conn = email_db();
+        $conn->beginTransaction();
+        $sth = $conn->prepare('SELECT COUNT(*) FROM domain WHERE domain_name = ?');
         $sth->execute(array($sNewDomain));
-        $domainList = $sth->fetchAll(PDO::FETCH_COLUMN);
-        if (count($domainList) > 0) {
-            error_exit("ERR: Domain name already exists\n");
-        }        
+        if ($sth->fetchColumn() > 0) {
+            $conn->rollBack();
+            return ea_err('Domain name already exists');
+        }
         $sth = $conn->prepare('INSERT INTO domain(domain_name) VALUES (?)');
         $sth->execute(array($sNewDomain));
+        if (!ea_postfix_domain($sNewDomain, TRUE, $bVirt)) {
+            $conn->rollBack();
+            return 1;
+        }
+        $conn->commit();
     } catch (PDOException $e) {
-        error_exit("ERR: failed to check or insert domain - ".$e->getMessage()."\n");
+        return ea_err('failed to check or insert domain - '.$e->getMessage());
     }
-
-    // Add the new domain to the required key in main.cf
-    $bPostfixIssabel2 = isPostfixToIssabel2();
-    add_remove_domain_postfix($sNewDomain, TRUE, $bPostfixIssabel2);
-    
-    return TRUE;
+    return 0;
 }
 
-function delete_domain($opt)
+function ea_delete_domain($sOldDomain)
 {
-    $sOldDomain = NULL;
-    
-    foreach ($opt[0] as $option) switch ($option[0]) {
-        case '--deletedomain':
-            $sOldDomain = $option[1];
-            break;
-    }    
-    if (is_null($sOldDomain)) {
-        error_exit("ERR: --deletedomain: no domain specified.\n");
-    }
-    
-    loadCyrusPassword();
-
-	require_once('libs/cyradm.php');
-
-    // Connect to IMAP before doing anything else
-    $cyr_conn = new cyradm;
-    if (!$cyr_conn->imap_login()) {
-        error_exit("ERR: failed to login to IMAP\n");
-    }
-    
-    $bPostfixIssabel2 = isPostfixToIssabel2();
+    if (!email_valid_domain($sOldDomain)) return ea_err('--deletedomain: invalid domain.');
+    $bVirt = email_virtdomains();
     try {
-        $conn = new PDO('sqlite:/var/www/db/email.db');
-        $conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-        
-        $sthListDomain = $conn->prepare(
-            'SELECT id, domain_name FROM domain WHERE domain_name = ?');
-        $sthListAccounts = $conn->prepare(
-            'SELECT username, password, id_domain, quota FROM accountuser '.
-            'WHERE id_domain = ? ORDER BY username');
-        $sthDeleteAccountDomain = $conn->prepare('DELETE FROM accountuser WHERE id_domain = ?');
-        $sthDeleteDomain = $conn->prepare('DELETE FROM domain WHERE id = ?');
+        $conn = email_db();
+        $sth = $conn->prepare('SELECT id FROM domain WHERE domain_name = ?');
+        $sth->execute(array($sOldDomain));
+        $idDomain = $sth->fetchColumn();
+        if ($idDomain === FALSE) return ea_err('specified domain not found in database.');
 
-        // Query and list selected domain
-        $sthListDomain->execute(array($sOldDomain));
-        $domainList = $sthListDomain->fetchAll(PDO::FETCH_ASSOC);
-        if (count($domainList) <= 0) {
-            error_exit("ERR: specified domain not found in database.\n");
-        }
-        $domain = $domainList[0];
-        
-        // Query and list all accounts in the domain for removal
-        $sthListAccounts->execute(array($domain['id']));
-        $accountList = $sthListAccounts->fetchAll(PDO::FETCH_ASSOC);
-        $preparedSth = array();
-        foreach ($accountList as $account) {
-            _internal_delete_account($conn, $preparedSth, $cyr_conn, $account, $bPostfixIssabel2);
-        }
+        $cyr = email_imap_admin_login();
+        if ($cyr === FALSE) return 1;
 
-        // Remove remaining references to domain in database
-        $sthDeleteAccountDomain->execute(array($domain['id']));
-        $sthDeleteDomain->execute(array($domain['id']));
-    } catch (PDOException $e) {
-        error_exit("ERR: failed to remove old domains - ".$e->getMessage()."\n");
-    }
-    $cyr_conn->imap_logout();
-
-    // Remove the old domain from the required key in main.cf
-    add_remove_domain_postfix($sOldDomain, FALSE, $bPostfixIssabel2);
-    
-    return TRUE;
-}
-
-function _internal_delete_account($conn, &$preparedSth, $cyr_conn, $account, $bPostfixIssabel2)
-{
-    if (!isset($preparedSth['listAliases'])) {
-        $preparedSth['listAliases'] = $conn->prepare(
-            'SELECT alias FROM virtual WHERE username = ? ORDER BY alias');
-    }
-    if (!isset($preparedSth['deleteAliases'])) {
-        $preparedSth['deleteAliases'] = $conn->prepare(
-            'DELETE FROM virtual WHERE username = ?');
-    }
-    if (!isset($preparedSth['deleteAccount'])) {
-        $preparedSth['deleteAccount'] = $conn->prepare(
-            'DELETE FROM accountuser WHERE username = ?');
-    }
-    $sthListAliases = $preparedSth['listAliases'];
-    $sthDeleteAliases = $preparedSth['deleteAliases'];
-    $sthDeleteAccount = $preparedSth['deleteAccount'];
-    
-    // Query any aliases for the account, and delete them
-    $sthListAliases->execute(array($account['username']));
-    $aliasList = $sthListAliases->fetchAll(PDO::FETCH_COLUMN);
-    $sthDeleteAliases->execute(array($account['username']));
-    
-    // Delete account and associated mailbox
-    $sthDeleteAccount->execute(array($account['username']));
-    if (!$cyr_conn->deletemb('user/'.$account['username'])) {
-        error_exit("ERR: failed to delete mailbox for username ".
-            $account['username'].' - '.$cyr_conn->getMessage()."\n");
-    }
-    
-    // Remove sasl passwords linked to aliases
-    if (!$bPostfixIssabel2 && count($aliasList) <= 0)
-        $aliasList[] = $account['username'].'@'.SASL_DOMAIN;
-    foreach ($aliasList as $sAlias) {
-        $retval = NULL;
-        system('/usr/sbin/saslpasswd2 -d '.escapeshellarg($sAlias), $retval);
-        if ($retval != 0) {
-            error_exit("ERR: $sLevelTag: failed to delete alias ".
-                $sAlias.' for username '.$account['username']."\n");
-        }
-    }
-}
-
-function add_remove_domain_postfix($sDomain, $bAddRemove, $bPostfixIssabel2)
-{
-    $sDomainKey = $bPostfixIssabel2 ? 'virtual_mailbox_domains' : 'mydomain2';
-    $postfixConf = file('/etc/postfix/main.cf');
-    if ($postfixConf === FALSE) {
-        error_exit("ERR: failed to load /etc/postfix/main.cf for domain update\n");
-    }
-    $bUpdated = FALSE;
-    $bKeyExists = FALSE;
-    foreach (array_keys($postfixConf) as $i) {
-        $regs = NULL;
-        if (preg_match('/^(\w+)\s*=\s*(.*)/', rtrim($postfixConf[$i]), $regs)) {
-            if ($regs[1] == $sDomainKey) {
-                $bKeyExists = TRUE;
-                $oldDomainList = array_unique(preg_split('/,\s*/', $regs[2]));
-                
-                $newDomainList = $bAddRemove 
-                    ? array_unique(array_merge($oldDomainList, array($sDomain)))
-                    : array_diff($oldDomainList, array($sDomain));
-                
-                $postfixConf[$i] = $sDomainKey.' = '.implode(',', $newDomainList)."\n";
-                $bUpdated = (count($oldDomainList) != count($newDomainList));
+        $sth = $conn->prepare('SELECT username FROM accountuser WHERE id_domain = ? ORDER BY username');
+        $sth->execute(array($idDomain));
+        foreach ($sth->fetchAll(PDO::FETCH_COLUMN) as $sUser) {
+            if (!ea_internal_delete_account($conn, $cyr, $sUser, $bVirt)) {
+                $cyr->imap_logout();
+                return 1;
             }
         }
-    }
-    if (!$bKeyExists && $bAddRemove) {
-        $postfixConf[] = "$sDomainKey = $sDomain\n";
-        $bUpdated = TRUE;
-    }
-    if ($bUpdated) {
-        if (FALSE === file_put_contents('/etc/postfix/main.cf', $postfixConf)) {
-            error_exit("ERR: failed to write /etc/postfix/main.cf for domain update\n");
-        }
-        $retval = NULL;
-        system('/usr/sbin/postfix reload', $retval);
-        if ($retval != 0) {
-            error_exit("ERR: failed to reload postfix after domain update ($retval)\n");
-        }
-    }
-}
-
-function create_account($opt)
-{
-    $bSuccess = FALSE;
-
-    $sDomain = NULL;
-    $sUsername = NULL;
-    $sPassword = NULL;
-    $sQuota = NULL;
-    
-    // Collect and validate options
-    foreach ($opt[0] as $option) switch ($option[0]) {
-        case '--domain':
-            $sDomain = $option[1];
-            break;
-        case '--username':
-            $sUsername = $option[1];
-            break;
-        case '--password':
-            $sPassword = $option[1];
-            break;
-        case '--quota':
-            $sQuota = $option[1];
-            break;
-    }    
-    if (is_null($sDomain)) {
-        error_exit("ERR: no domain specified.\n");
-    }
-    if (is_null($sUsername)) {
-        error_exit("ERR: no username specified.\n");
-    }
-    if (is_null($sPassword)) {
-        error_exit("ERR: no password specified.\n");
-    }
-    if (is_null($sQuota)) {
-        error_exit("ERR: no quota specified.\n");
-    }
-    if (!preg_match('/^[a-z0-9]+([\._\-]?[a-z0-9]+[_\-]?)*$/', $sUsername)) {
-        error_exit("ERR: Wrong format for username.\n");
-    }
-    if (!ctype_digit($sQuota)) {
-        error_exit("ERR: invalid quota, expected integer.\n");
-    }
-    
-    loadCyrusPassword();
-
-	require_once('libs/cyradm.php');
-
-    // Connect to IMAP before doing anything else
-    $cyr_conn = new cyradm;
-    if (!$cyr_conn->imap_login()) {
-        error_exit("ERR: failed to login to IMAP\n");
-    }
-    
-    $bPostfixIssabel2 = isPostfixToIssabel2();
-    try {
-        $conn = new PDO('sqlite:/var/www/db/email.db');
-        $conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-        $conn->beginTransaction();
-
-        // Check whether username already exists
-        $sth = $conn->prepare('SELECT username FROM accountuser WHERE username = ?');
-        $sFullUsername = $bPostfixIssabel2
-            ? "{$sUsername}@{$sDomain}"
-            : "{$sUsername}.{$sDomain}";
-        $sth->execute(array($sFullUsername));
-        $accountList = $sth->fetchAll(PDO::FETCH_COLUMN);
-        if (count($accountList) > 0) {
-            error_exit("ERR: The e-mail address already exists\n");
-        }        
-
-        // username, password, id_domain, quota
-        $account = array(
-            'username'      =>  $sUsername,
-            'password'      =>  $sPassword,
-            'domain'        =>  $sDomain,
-            'quota'         =>  $sQuota,
-        );
-        $preparedSth = array();        
-        $bSuccess = _internal_create_account($conn, $preparedSth, $cyr_conn,
-            $account, $bPostfixIssabel2);
-        if ($bSuccess)
-            $conn->commit();
-        else $conn->rollBack();
+        $cyr->imap_logout();
+        $conn->prepare('DELETE FROM accountuser WHERE id_domain = ?')->execute(array($idDomain));
+        $conn->prepare('DELETE FROM domain WHERE id = ?')->execute(array($idDomain));
     } catch (PDOException $e) {
-        $conn->rollBack();
-        error_exit("ERR: failed to add new account to database - ".$e->getMessage()."\n");
+        return ea_err('failed to remove old domains - '.$e->getMessage());
     }
-    $cyr_conn->imap_logout();
-
-    return $bSuccess;
+    return ea_postfix_domain($sOldDomain, FALSE, $bVirt) ? 0 : 1;
 }
 
-/* This routine assumes it is running inside a transaction, and that the described
- * account has been already verified to not exist. This routine must perform all
- * of the database updates *BEFORE* performing any of the system-wide updates. */
-function _internal_create_account($conn, &$preparedSth, $cyr_conn, $account, $bPostfixIssabel2)
+/**
+ * Add or remove $sDomain in virtual_mailbox_domains (virtdomains) or
+ * mydomain2 (legacy) with postconf -e, then reload Postfix.
+ */
+function ea_postfix_domain($sDomain, $bAdd, $bVirt)
 {
-    global $CYRUS;
-
-    if (!isset($preparedSth['listDomain'])) {
-        $preparedSth['listDomain'] = $conn->prepare(
-            'SELECT id FROM domain WHERE domain_name = ?');
-    }
-    if (!isset($preparedSth['createAccount'])) {
-        $preparedSth['createAccount'] = $conn->prepare(
-            'INSERT INTO accountuser (id_domain, username, password, quota) '.
-            'VALUES (?, ?, ?, ?)');
-    }
-    if (!isset($preparedSth['createAlias'])) {
-        $preparedSth['createAlias'] = $conn->prepare(
-            'INSERT INTO virtual (username, alias) VALUES (?, ?)');
-    }
-    
-    // Query domain ID
-    $preparedSth['listDomain']->execute(array($account['domain']));
-    $domainList = $preparedSth['listDomain']->fetchAll(PDO::FETCH_COLUMN);
-    if (count($domainList) <= 0) {
-        fwrite(STDERR, "ERR: domain {$account['domain']} not found.\n");
+    $key = $bVirt ? 'virtual_mailbox_domains' : 'mydomain2';
+    $postconf = email_path('postconf', '/usr/sbin/postconf');
+    $out = $err = NULL;
+    if (email_run(array($postconf, '-n', '-h', $key), '', $out, $err) != 0) {
+        fwrite(STDERR, "ERR: failed to read $key from main.cf: ".trim($err)."\n");
         return FALSE;
     }
-    $idDomain = $domainList[0];
-
-    // Insert into database
-    $sFullUsername = $bPostfixIssabel2
-        ? "{$account['username']}@{$account['domain']}"
-        : "{$account['username']}.{$account['domain']}";
-    $preparedSth['createAccount']->execute(array($idDomain, $sFullUsername, $account['password'], $account['quota']));
-    $preparedSth['createAlias']->execute(array($sFullUsername, "{$account['username']}@{$account['domain']}"));
-
-    // No exceptions so far, create actual email account in system
-    if (!_internal_create_account_password($sFullUsername, $account['password'], $bPostfixIssabel2))
+    $old = array_values(array_unique(preg_split('/[\s,]+/', trim($out), -1, PREG_SPLIT_NO_EMPTY)));
+    $new = $bAdd ? array_values(array_unique(array_merge($old, array($sDomain))))
+                 : array_values(array_diff($old, array($sDomain)));
+    if ($new === $old) return TRUE;
+    if (email_run(array($postconf, '-e', $key.'='.implode(',', $new)), '', $out, $err) != 0) {
+        fwrite(STDERR, "ERR: failed to update $key in main.cf: ".trim($err)."\n");
         return FALSE;
-    
-    // Attempt to create the mailbox for the user
-    $bUndoEmailCreation = FALSE;
-    $userpath = 'user/'.$sFullUsername;
-    if (!$cyr_conn->createmb($userpath)) {
-        fwrite(STDERR, "ERR: failed to create user {$sFullUsername}: ".$cyr_conn->getMessage()."\n");
-        $bUndoEmailCreation = TRUE;
-    } elseif (!$cyr_conn->setacl($userpath, $CYRUS['ADMIN'], 'lrswipcda')) {
-        fwrite(STDERR, "ERR: failed to set ACL on user {$sFullUsername}: ".$cyr_conn->getMessage()."\n");
-        $bUndoEmailCreation = TRUE;
-    } elseif (!$cyr_conn->setmbquota($userpath, $account['quota'])) {
-        fwrite(STDERR, "ERR: failed to set quota on user {$sFullUsername}: ".$cyr_conn->getMessage()."\n");
-        $bUndoEmailCreation = TRUE;
     }
-    
-    // Attempt to rollback failed mailbox/user creation
-    if ($bUndoEmailCreation) {
-        if (!$cyr_conn->deletemb($userpath)) {
-            fwrite(STDERR, "ERR: failed to remove user {$sFullUsername}: ".$cyr_conn->getMessage()."\n");
-        }
-        $sAlias = $sFullUsername; if (!$bPostfixIssabel2) $sAlias .= '@'.SASL_DOMAIN;
-        $retval = NULL;
-        system('/usr/sbin/saslpasswd2 -d '.escapeshellarg($sAlias), $retval);
-        if ($retval != 0) {
-            fwrite(STDERR, "ERR: failed to delete alias {$sAlias} for username {$account['username']}\n");
-        }
+    if (email_systemctl('try-reload-or-restart', 'postfix.service') != 0) {
+        fwrite(STDERR, "ERR: failed to reload postfix after domain update\n");
         return FALSE;
     }
     return TRUE;
 }
 
-function _internal_create_account_password($sFullUsername, $sPassword, $bPostfixIssabel2)
+/** saslpasswd2 -p -c ACCOUNT [-u realm], password on stdin. */
+function ea_sasl_set_password($sFullUsername, $sPassword, $bVirt)
 {
-    $sAccountCommand = '/usr/sbin/saslpasswd2 -c '.escapeshellarg($sFullUsername);
-    if (!$bPostfixIssabel2) $sAccountCommand .= ' -u '.SASL_DOMAIN;
-    $procHandle = popen($sAccountCommand, 'w');
-    fwrite($procHandle, $sPassword);
-    $retval = pclose($procHandle);
-    if ($retval != 0) {
-        fwrite(STDERR, "ERR: failed to create account $sFullUsername ($retval)\n");
+    $argv = array(email_path('saslpasswd2', '/usr/sbin/saslpasswd2'), '-p', '-c', $sFullUsername);
+    if (!$bVirt) {
+        $argv[] = '-u';
+        $argv[] = SASL_DOMAIN;
+    }
+    $out = $err = NULL;
+    $rc = email_run($argv, $sPassword, $out, $err);
+    if ($rc != 0) {
+        fwrite(STDERR, "ERR: failed to set SASL password for $sFullUsername ($rc) ".trim($err)."\n");
         return FALSE;
     }
+    ea_fix_sasldb();
     return TRUE;
 }
 
-function delete_account($opt)
+function ea_sasl_delete($sAlias)
 {
-    $sUsername = NULL;
-    
-    // Collect and validate options
-    foreach ($opt[0] as $option) switch ($option[0]) {
-        case '--username':
-            $sUsername = $option[1];
-            break;
-    }    
-    if (is_null($sUsername)) {
-        error_exit("ERR: no username specified.\n");
-    }
+    $out = $err = NULL;
+    return email_run(array(email_path('saslpasswd2', '/usr/sbin/saslpasswd2'), '-d', $sAlias), '', $out, $err) == 0;
+}
 
-    loadCyrusPassword();
+/**
+ * sasldb2 holds the account passwords: root:mail 0640 (cyrus, in group
+ * mail, reads it through the sasldb auxprop plugin). saslpasswd2 creates
+ * it world-readable.
+ */
+function ea_fix_sasldb()
+{
+    $db = email_path('sasldb', '/etc/sasl2/sasldb2');
+    clearstatcache();
+    if (!is_file($db) || is_link($db)) return;
+    $gr = function_exists('posix_getgrnam') ? posix_getgrnam(email_path('sasldb_group', 'mail')) : FALSE;
+    if (is_array($gr) && filegroup($db) !== $gr['gid'] && !@lchgrp($db, $gr['gid']))
+        fwrite(STDERR, "WARN: cannot set group of $db\n");
+    if ((fileperms($db) & 0777) !== 0640 && !@chmod($db, 0640))
+        fwrite(STDERR, "WARN: cannot set mode of $db\n");
+}
 
-	require_once('libs/cyradm.php');
+function ea_create_account(array $opts)
+{
+    $sDomain = email_opt($opts, 'domain');
+    $sUsername = email_opt($opts, 'username');
+    $sQuota = email_opt($opts, 'quota');
+    if (is_null($sDomain)) return ea_err('no domain specified.');
+    if (is_null($sUsername)) return ea_err('no username specified.');
+    if (is_null($sQuota)) return ea_err('no quota specified.');
+    if (!email_valid_domain($sDomain)) return ea_err('invalid domain.');
+    if (!email_valid_user($sUsername)) return ea_err('Wrong format for username.');
+    if (!email_valid_quota($sQuota)) return ea_err('invalid quota, expected integer.');
+    $sPassword = ea_password($opts);
+    if ($sPassword === FALSE) return ea_err('no valid password on stdin (use --password-stdin).');
 
-    // Connect to IMAP before doing anything else
-    $cyr_conn = new cyradm;
-    if (!$cyr_conn->imap_login()) {
-        error_exit("ERR: failed to login to IMAP\n");
-    }
-    
-    $bPostfixIssabel2 = isPostfixToIssabel2();
+    $bVirt = email_virtdomains();
+    $cyr = email_imap_admin_login();
+    if ($cyr === FALSE) return 1;
+
+    $bSuccess = FALSE;
     try {
-        $conn = new PDO('sqlite:/var/www/db/email.db');
-        $conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-        
-        $sth = $conn->prepare(
-            'SELECT username FROM accountuser WHERE username = ?');
-        $sth->execute(array($sUsername));
-        $accountList = $sth->fetchAll(PDO::FETCH_COLUMN);
-        if (count($accountList) <= 0) {
-            fwrite(STDERR, "ERR: account {$sUsername} not found.\n");
-            $cyr_conn->imap_logout();
+        $conn = email_db();
+        $conn->beginTransaction();
+        $sFull = $bVirt ? "{$sUsername}@{$sDomain}" : "{$sUsername}.{$sDomain}";
+        $sth = $conn->prepare('SELECT COUNT(*) FROM accountuser WHERE username = ?');
+        $sth->execute(array($sFull));
+        if ($sth->fetchColumn() > 0) {
+            $conn->rollBack();
+            $cyr->imap_logout();
+            return ea_err('The e-mail address already exists');
+        }
+        $bSuccess = ea_internal_create_account($conn, $cyr, $sUsername, $sDomain, $sPassword, $sQuota, $bVirt);
+        if ($bSuccess) $conn->commit(); else $conn->rollBack();
+    } catch (PDOException $e) {
+        if (isset($conn) && $conn->inTransaction()) $conn->rollBack();
+        $cyr->imap_logout();
+        return ea_err('failed to add new account to database - '.$e->getMessage());
+    }
+    $cyr->imap_logout();
+    return $bSuccess ? 0 : 1;
+}
+
+/*
+ * Runs inside a transaction for an account verified not to exist: every
+ * database update first, then the system-wide changes, undone on failure.
+ */
+function ea_internal_create_account($conn, $cyr, $sUsername, $sDomain, $sPassword, $sQuota, $bVirt)
+{
+    $sth = $conn->prepare('SELECT id FROM domain WHERE domain_name = ?');
+    $sth->execute(array($sDomain));
+    $idDomain = $sth->fetchColumn();
+    if ($idDomain === FALSE) {
+        fwrite(STDERR, "ERR: domain $sDomain not found.\n");
+        return FALSE;
+    }
+    $sFull = $bVirt ? "{$sUsername}@{$sDomain}" : "{$sUsername}.{$sDomain}";
+    $conn->prepare('INSERT INTO accountuser (id_domain, username, password, quota) VALUES (?, ?, ?, ?)')
+        ->execute(array($idDomain, $sFull, $sPassword, (int)$sQuota));
+    $conn->prepare('INSERT INTO virtual (username, alias) VALUES (?, ?)')
+        ->execute(array($sFull, "{$sUsername}@{$sDomain}"));
+
+    if (!ea_sasl_set_password($sFull, $sPassword, $bVirt)) return FALSE;
+
+    $userpath = 'user/'.$sFull;
+    $bUndo = FALSE;
+    if (!$cyr->createmb($userpath)) {
+        fwrite(STDERR, "ERR: failed to create user $sFull: ".$cyr->getMessage()."\n");
+        $bUndo = TRUE;
+    } elseif (!$cyr->setacl($userpath, $cyr->admin, 'lrswipcda')) {
+        fwrite(STDERR, "ERR: failed to set ACL on user $sFull: ".$cyr->getMessage()."\n");
+        $bUndo = TRUE;
+    } elseif (!$cyr->setmbquota($userpath, $sQuota)) {
+        fwrite(STDERR, "ERR: failed to set quota on user $sFull: ".$cyr->getMessage()."\n");
+        $bUndo = TRUE;
+    }
+    if ($bUndo) {
+        if (!$cyr->deletemb($userpath))
+            fwrite(STDERR, "WARN: failed to remove mailbox $userpath: ".$cyr->getMessage()."\n");
+        $sAlias = $bVirt ? $sFull : $sFull.'@'.SASL_DOMAIN;
+        if (!ea_sasl_delete($sAlias))
+            fwrite(STDERR, "WARN: failed to delete SASL user $sAlias\n");
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/** Remove aliases, account row, mailbox and SASL users of one account. */
+function ea_internal_delete_account($conn, $cyr, $sUser, $bVirt)
+{
+    $sth = $conn->prepare('SELECT alias FROM virtual WHERE username = ? ORDER BY alias');
+    $sth->execute(array($sUser));
+    $aliasList = $sth->fetchAll(PDO::FETCH_COLUMN);
+    $conn->prepare('DELETE FROM virtual WHERE username = ?')->execute(array($sUser));
+    $conn->prepare('DELETE FROM accountuser WHERE username = ?')->execute(array($sUser));
+
+    if (!$cyr->deletemb('user/'.$sUser)) {
+        fwrite(STDERR, "ERR: failed to delete mailbox for username $sUser - ".$cyr->getMessage()."\n");
+        return FALSE;
+    }
+    if (!$bVirt && count($aliasList) <= 0) $aliasList[] = $sUser.'@'.SASL_DOMAIN;
+    foreach ($aliasList as $sAlias) {
+        if (!ea_sasl_delete($sAlias)) {
+            fwrite(STDERR, "ERR: failed to delete SASL user $sAlias for username $sUser\n");
             return FALSE;
         }
-        $account = array(
-            'username'  =>  $sUsername,
-        );
-        _internal_delete_account($conn, $preparedSth, $cyr_conn, $account, $bPostfixIssabel2);
-    } catch (PDOException $e) {
-        error_exit("ERR: failed to remove old account - ".$e->getMessage()."\n");
     }
-    $cyr_conn->imap_logout();
-
     return TRUE;
 }
 
-function set_account_password($opt)
+function ea_delete_account(array $opts)
 {
-    $bSuccess = TRUE;
-
-    $sUsername = NULL;
-    $sPassword = NULL;
-    
-    // Collect and validate options
-    foreach ($opt[0] as $option) switch ($option[0]) {
-        case '--username':
-            $sUsername = $option[1];
-            break;
-        case '--password':
-            $sPassword = $option[1];
-            break;
-    }    
-    if (is_null($sUsername)) {
-        error_exit("ERR: no username specified.\n");
-    }
-    if (is_null($sPassword)) {
-        error_exit("ERR: no password specified.\n");
-    }
-
-    $bPostfixIssabel2 = isPostfixToIssabel2();
+    $sUsername = email_opt($opts, 'username');
+    if (is_null($sUsername)) return ea_err('no username specified.');
+    $bVirt = email_virtdomains();
+    if (!email_valid_account($sUsername, $bVirt)) return ea_err('invalid username.');
     try {
-        $conn = new PDO('sqlite:/var/www/db/email.db');
-        $conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-        $conn->beginTransaction();
-
-        // Check whether username already exists
-        $sth = $conn->prepare('SELECT username FROM accountuser WHERE username = ?');
+        $conn = email_db();
+        $sth = $conn->prepare('SELECT COUNT(*) FROM accountuser WHERE username = ?');
         $sth->execute(array($sUsername));
-        $accountList = $sth->fetchAll(PDO::FETCH_COLUMN);
-        if (count($accountList) <= 0) {
-            $conn->rollBack();
-            error_exit("ERR: Specified username not found\n");
-        }        
+        if ($sth->fetchColumn() <= 0) return ea_err("account $sUsername not found.");
 
-        $sth = $conn->prepare('UPDATE accountuser SET password = ? WHERE username = ?');
-        $sth->execute(array($sPassword, $sUsername));
-
-        $bSuccess = _internal_create_account_password($sUsername, $sPassword, $bPostfixIssabel2);
-        if ($bSuccess)
-            $conn->commit();
-        else $conn->rollBack();
+        $cyr = email_imap_admin_login();
+        if ($cyr === FALSE) return 1;
+        $conn->beginTransaction();
+        $ok = ea_internal_delete_account($conn, $cyr, $sUsername, $bVirt);
+        if ($ok) $conn->commit(); else $conn->rollBack();
+        $cyr->imap_logout();
     } catch (PDOException $e) {
-        $conn->rollBack();
-        error_exit("ERR: failed to add new account to database - ".$e->getMessage()."\n");
+        if (isset($conn) && $conn->inTransaction()) $conn->rollBack();
+        return ea_err('failed to remove old account - '.$e->getMessage());
     }
-
-    return $bSuccess;
+    return $ok ? 0 : 1;
 }
 
-function reconstruct_mailbox($opt)
+function ea_set_account_password(array $opts)
 {
-	$bExito = TRUE;
-	$output = $ret = null;
-	$username =  NULL;
-    foreach ($opt[0] as $option) switch ($option[0]) {
-		case '--mailbox':
-			$username = $option[1];
-			break;
-	}
+    $sUsername = email_opt($opts, 'username');
+    if (is_null($sUsername)) return ea_err('no username specified.');
+    $bVirt = email_virtdomains();
+    if (!email_valid_account($sUsername, $bVirt)) return ea_err('invalid username.');
+    $sPassword = ea_password($opts);
+    if ($sPassword === FALSE) return ea_err('no valid password on stdin (use --password-stdin).');
 
-    $regexpUsuario = isPostfixToIssabel2()
-        ? '/^[a-z0-9]+([\._\-]?[a-z0-9]+[_\-]?)*@[a-z0-9]+([\._\-]?[a-z0-9]+)*(\.[a-z0-9]{2,6})+$/'
-        : '/^([a-z0-9]+([\._\-]?[a-z0-9]+[_\-]?)*)$/';
-
-	if (is_null($username)) {
-		$bExito = FALSE;
-        fprintf(STDERR, "ERR: mailbox must be specified\n");
-	} elseif (!preg_match($regexpUsuario, $username)) {
-        error_exit("ERR: invalid username\n");
-	} else {
-		$sMailboxPath = escapeshellarg("user/$username");
-		$sCmdReconstruct = escapeshellarg("/usr/lib/cyrus-imapd/reconstruct -r -f $sMailboxPath");
-		$sCmdSu = "su - cyrus -c $sCmdReconstruct";
-		exec($sCmdSu, $output, $ret);
-		
-		if ($ret == 0) {
-			exec("/etc/init.d/cyrus-imapd restart", $output, $ret);
-		}
-		if($ret == 0){
-			sleep(8);
-		}
-	}
-
-	return ($ret == 0);
-}
-
-function isPostfixToIssabel2()
-{
-    foreach (file('/etc/imapd.conf') as $s) {
-        if (strpos(trim($s), 'virtdomains: yes') === 0) return TRUE;
+    try {
+        $conn = email_db();
+        $conn->beginTransaction();
+        $sth = $conn->prepare('SELECT COUNT(*) FROM accountuser WHERE username = ?');
+        $sth->execute(array($sUsername));
+        if ($sth->fetchColumn() <= 0) {
+            $conn->rollBack();
+            return ea_err('Specified username not found');
+        }
+        $conn->prepare('UPDATE accountuser SET password = ? WHERE username = ?')
+            ->execute(array($sPassword, $sUsername));
+        $bSuccess = ea_sasl_set_password($sUsername, $sPassword, $bVirt);
+        if ($bSuccess) $conn->commit(); else $conn->rollBack();
+    } catch (PDOException $e) {
+        if (isset($conn) && $conn->inTransaction()) $conn->rollBack();
+        return ea_err('failed to update account password - '.$e->getMessage());
     }
-    return FALSE;
+    return $bSuccess ? 0 : 1;
 }
-?>
+
+/** Repair a mailbox tree: reconstruct -r -f and cyr_quota -f as cyrus. */
+function ea_reconstruct_mailbox(array $opts)
+{
+    $sMailbox = email_opt($opts, 'mailbox');
+    if (is_null($sMailbox)) return ea_err('mailbox must be specified');
+    if (!email_valid_account($sMailbox, email_virtdomains())) return ea_err('invalid username');
+
+    $runuser = email_path('runuser', '/usr/sbin/runuser');
+    $out = $err = NULL;
+    $rc = email_run(array($runuser, '-u', 'cyrus', '--', email_path('reconstruct', '/usr/sbin/reconstruct'),
+        '-r', '-f', "user/$sMailbox"), '', $out, $err);
+    if ($rc != 0) return ea_err("reconstruct failed ($rc) ".trim($err));
+    $rc = email_run(array($runuser, '-u', 'cyrus', '--', email_path('cyr_quota', '/usr/sbin/cyr_quota'),
+        '-f', "user/$sMailbox"), '', $out, $err);
+    if ($rc != 0) return ea_err("cyr_quota failed ($rc) ".trim($err));
+    return 0;
+}

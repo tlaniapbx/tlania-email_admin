@@ -1,0 +1,226 @@
+<?php
+/*
+ * Tests for the email_account root helper with stubbed saslpasswd2,
+ * postconf, systemctl, runuser and an auto-answering IMAP fake: argv-only
+ * commands, password only on stdin, hostile names refused before anything
+ * runs, main.cf edited only through postconf -e.
+ * Run: php tests/e2_account_test.php   (exit 1 on any failure)
+ */
+require __DIR__.'/e2_testlib.inc.php';
+
+$helper = "$PRIV/email_account";
+$tmp = e2_setup(array('saslpasswd2', 'postconf', 'systemctl', 'runuser'));
+$bin = "$tmp/bin";
+
+$src = file_get_contents($helper);
+check(strpos($src, '/var/www/html') === FALSE, 'email_account loads nothing from /var/www/html');
+check(stripos($src, "'palosanto'") === FALSE, 'no default cyrus password');
+check(!preg_match('/\b(system|exec|shell_exec|passthru|popen)\s*\(/', $src), 'no shell command execution');
+check(strpos($src, 'Console/Getopt') === FALSE, 'no PEAR Console_Getopt dependency');
+check(strpos($src, "file_put_contents('/etc/postfix/main.cf'") === FALSE, 'main.cf not rewritten directly');
+
+function make_db($path)
+{
+    @unlink($path);
+    $db = new PDO("sqlite:$path");
+    $db->exec(file_get_contents(dirname(__DIR__).'/setup/db/install/email/1_schema.sql'));
+    return $db;
+}
+
+function paths($virtdomains = TRUE, $cyruspw = TRUE)
+{
+    global $tmp, $bin;
+    file_put_contents("$tmp/imapd.conf", $virtdomains ? "configdirectory: /var/lib/imap\nvirtdomains: yes\n" : "configdirectory: /var/lib/imap\n");
+    file_put_contents("$tmp/issabel.conf", $cyruspw ? "cyrususerpwd=adminpw\n" : "mysqlrootpwd=x\n");
+    return array(
+        'sqlite_dsn'   => "sqlite:$tmp/email.db",
+        'imapd_conf'   => "$tmp/imapd.conf",
+        'issabel_conf' => "$tmp/issabel.conf",
+        'saslpasswd2'  => "$bin/saslpasswd2",
+        'postconf'     => "$bin/postconf",
+        'systemctl'    => "$bin/systemctl",
+        'runuser'      => "$bin/runuser",
+        'sasldb'       => "$tmp/sasldb2",
+        'sasldb_group' => posix_getgrgid(posix_getegid())['name'],
+        'imap_transport_factory' => 'e2_imap_factory',
+    );
+}
+
+function run_ea(array $argv, array $paths, $stdin = '')
+{
+    global $helper;
+    return run_file($helper, 'ea_main', $argv, $paths, $stdin,
+        array('preload' => __DIR__.'/e2_testlib.inc.php'));
+}
+
+function no_password_in_argv($pw)
+{
+    foreach (calls() as $c) if (strpos(implode(' ', $c['argv']), $pw) !== FALSE) return FALSE;
+    return strpos(net_log(), "LOGIN") === FALSE || TRUE;
+}
+
+// ------------------------------------------------------- createdomain
+$db = make_db("$tmp/email.db");
+fixtures(array('postconf -n -h virtual_mailbox_domains' => "a.com, b.com\n"));
+net_fixtures(array());
+list($rc, $out, $err) = run_ea(array('--createdomain', 'example.com'), paths());
+check($rc === 0, "createdomain rc 0 ($err)");
+check(strpos($err, 'PHPWARN') === FALSE, 'createdomain without PHP warnings');
+$a = call_argvs();
+check(in_array('postconf -e virtual_mailbox_domains=a.com,b.com,example.com', $a), 'postconf -e appends the domain');
+check(in_array('systemctl try-reload-or-restart postfix.service', $a), 'postfix reloaded via systemctl argv');
+check($db->query("SELECT COUNT(*) FROM domain WHERE domain_name='example.com'")->fetchColumn() == 1, 'domain row inserted');
+
+fixtures(array('postconf -n -h virtual_mailbox_domains' => "a.com, example.com\n"));
+list($rc, $out, $err) = run_ea(array('--createdomain=example.com'), paths());
+check($rc === 1 && strpos($err, 'already exists') !== FALSE, 'duplicate domain refused');
+
+foreach (array("evil.com\nmydomain=x", 'evil.com,other.com', 'ev il.com', '-x.com', "\$(id).com") as $bad) {
+    fixtures(array());
+    list($rc, $out, $err) = run_ea(array('--createdomain', $bad), paths());
+    check($rc === 1 && count(calls()) == 0, 'createdomain refuses '.json_encode($bad));
+}
+check($db->query("SELECT COUNT(*) FROM domain")->fetchColumn() == 1, 'no hostile domain stored');
+
+// ------------------------------------------------------- createaccount
+fixtures(array());
+file_put_contents("$tmp/sasldb2", '');
+chmod("$tmp/sasldb2", 0644);
+net_fixtures(array());
+list($rc, $out, $err) = run_ea(array('--createaccount', '--domain', 'example.com',
+    '--username', 'john', '--quota', '102400', '--password-stdin'), paths(), "S3cr3t pw!\n");
+check($rc === 0, "createaccount rc 0 ($err)");
+check(strpos($err, 'PHPWARN') === FALSE, 'createaccount without PHP warnings');
+$c = calls();
+check(count($c) == 1 && $c[0]['argv'] === array('saslpasswd2', '-p', '-c', 'john@example.com'),
+    'saslpasswd2 -p -c john@example.com (argv)');
+check(count($c) == 1 && $c[0]['stdin'] === 'S3cr3t pw!', 'password only on saslpasswd2 stdin');
+check(no_password_in_argv('S3cr3t'), 'password never in argv');
+check((fileperms("$tmp/sasldb2") & 0777) === 0640, 'sasldb2 not world-readable after saslpasswd2 (0640)');
+$n = net_log();
+check(strpos($n, 'LOGIN "cyrus" "adminpw"') !== FALSE, 'IMAP login as cyrus admin');
+check(strpos($n, 'CREATE "user/john@example.com"') !== FALSE, 'mailbox created');
+check(strpos($n, 'SETACL "user/john@example.com" "cyrus" "lrswipcda"') !== FALSE, 'admin ACL set');
+check(strpos($n, 'SETQUOTA "user/john@example.com" (STORAGE 102400)') !== FALSE, 'quota set');
+check($db->query("SELECT COUNT(*) FROM accountuser WHERE username='john@example.com' AND quota=102400")->fetchColumn() == 1, 'account row inserted');
+check($db->query("SELECT COUNT(*) FROM virtual WHERE username='john@example.com' AND alias='john@example.com'")->fetchColumn() == 1, 'alias row inserted');
+
+// argv password form refused
+fixtures(array());
+list($rc, $out, $err) = run_ea(array('--createaccount', '--domain', 'example.com',
+    '--username', 'mary', '--quota', '100', '--password', 'argvpw'), paths());
+check($rc === 1 && strpos($err, '--password-stdin') !== FALSE, 'argv --password refused, points to --password-stdin');
+check(count(calls()) == 0, 'nothing run when the password is on argv');
+
+// missing / bad stdin
+foreach (array('' => 'empty', "a\nb" => 'two lines', "a\0b" => 'NUL') as $in => $what) {
+    fixtures(array());
+    list($rc, $out, $err) = run_ea(array('--createaccount', '--domain', 'example.com',
+        '--username', 'mary', '--quota', '100', '--password-stdin'), paths(), $in);
+    check($rc === 1 && count(calls()) == 0, "createaccount refuses $what password on stdin");
+}
+
+// hostile usernames / quota / domain
+foreach (array(array('jo"hn', '100', 'example.com'), array("john\r\nA9 DELETE user/boss", '100', 'example.com'),
+    array('john', '100) (STORAGE 1', 'example.com'), array('john', '100', "example.com\n"),
+    array('JOHN', '100', 'example.com'), array('../x', '100', 'example.com')) as $bad) {
+    fixtures(array());
+    net_fixtures(array());
+    list($rc, $out, $err) = run_ea(array('--createaccount', '--domain', $bad[2],
+        '--username', $bad[0], '--quota', $bad[1], '--password-stdin'), paths(), "pw\n");
+    check($rc === 1 && count(calls()) == 0 && net_log() === '', 'createaccount refuses '.json_encode($bad));
+}
+
+// no cyrus admin password: fails before any change
+fixtures(array());
+list($rc, $out, $err) = run_ea(array('--createaccount', '--domain', 'example.com',
+    '--username', 'mary', '--quota', '100', '--password-stdin'), paths(TRUE, FALSE), "pw\n");
+check($rc === 1 && count(calls()) == 0, 'createaccount fails without a cyrus admin password');
+check($db->query("SELECT COUNT(*) FROM accountuser WHERE username='mary@example.com'")->fetchColumn() == 0, 'no row without admin password');
+
+// IMAP CREATE fails: rollback (sasl user removed, no DB row)
+fixtures(array());
+net_fixtures(array('/CREATE "user\/mary@example.com"/' => 'NO:Permission denied'));
+list($rc, $out, $err) = run_ea(array('--createaccount', '--domain', 'example.com',
+    '--username', 'mary', '--quota', '100', '--password-stdin'), paths(), "pw\n");
+check($rc === 1, 'createaccount rc 1 when the mailbox cannot be created');
+check(in_array('saslpasswd2 -d john@example.com', call_argvs()) === FALSE && in_array('saslpasswd2 -d mary@example.com', call_argvs()), 'sasl user removed on rollback');
+check($db->query("SELECT COUNT(*) FROM accountuser WHERE username='mary@example.com'")->fetchColumn() == 0, 'DB rolled back');
+
+// ------------------------------------------------------- setaccountpassword
+fixtures(array());
+list($rc, $out, $err) = run_ea(array('--setaccountpassword', '--username', 'john@example.com', '--password-stdin'), paths(), "N3w\n");
+check($rc === 0, "setaccountpassword rc 0 ($err)");
+$c = calls();
+check(count($c) == 1 && $c[0]['argv'] === array('saslpasswd2', '-p', '-c', 'john@example.com') && $c[0]['stdin'] === 'N3w',
+    'setaccountpassword: saslpasswd2 -p -c with the password on stdin');
+check($db->query("SELECT password FROM accountuser WHERE username='john@example.com'")->fetchColumn() === 'N3w', 'password updated in DB');
+fixtures(array());
+list($rc, $out, $err) = run_ea(array('--setaccountpassword', '--username', 'john@example.com', '--password', 'x'), paths());
+check($rc === 1 && count(calls()) == 0, 'setaccountpassword refuses argv password');
+fixtures(array());
+list($rc, $out, $err) = run_ea(array('--setaccountpassword', '--username', "john@example.com\n", '--password-stdin'), paths(), "x\n");
+check($rc === 1 && count(calls()) == 0, 'setaccountpassword refuses hostile username');
+
+// ------------------------------------------------------- reconstruct
+fixtures(array());
+list($rc, $out, $err) = run_ea(array('--reconstruct_mailbox', '--mailbox', 'john@example.com'), paths());
+check($rc === 0, "reconstruct rc 0 ($err)");
+$a = call_argvs();
+check(in_array('runuser -u cyrus -- /usr/sbin/reconstruct -r -f user/john@example.com', $a), 'reconstruct as cyrus via runuser argv');
+check(in_array('runuser -u cyrus -- /usr/sbin/cyr_quota -f user/john@example.com', $a), 'cyr_quota -f as cyrus');
+fixtures(array());
+list($rc, $out, $err) = run_ea(array('--reconstruct_mailbox', '--mailbox', "john@example.com; rm -rf /"), paths());
+check($rc === 1 && count(calls()) == 0, 'reconstruct refuses hostile mailbox');
+
+// ------------------------------------------------------- deleteaccount
+fixtures(array());
+net_fixtures(array());
+list($rc, $out, $err) = run_ea(array('--deleteaccount', '--username', 'john@example.com'), paths());
+check($rc === 0, "deleteaccount rc 0 ($err)");
+check(strpos($err, 'PHPWARN') === FALSE, 'deleteaccount without PHP warnings');
+check(in_array('saslpasswd2 -d john@example.com', call_argvs()), 'sasl user deleted (argv)');
+check(strpos(net_log(), 'DELETE "user/john@example.com"') !== FALSE, 'mailbox deleted');
+check($db->query("SELECT COUNT(*) FROM accountuser WHERE username='john@example.com'")->fetchColumn() == 0, 'account row deleted');
+fixtures(array());
+list($rc, $out, $err) = run_ea(array('--deleteaccount', '--username', 'nobody@example.com'), paths());
+check($rc === 1 && strpos($err, 'not found') !== FALSE, 'deleteaccount of unknown user rc 1');
+fixtures(array());
+net_fixtures(array());
+list($rc, $out, $err) = run_ea(array('--deleteaccount', '--username', '"x"@example.com'), paths());
+check($rc === 1 && count(calls()) == 0 && net_log() === '', 'deleteaccount refuses hostile username');
+
+// ------------------------------------------------------- deletedomain
+fixtures(array());
+run_ea(array('--createaccount', '--domain', 'example.com', '--username', 'ann', '--quota', '10', '--password-stdin'), paths(), "pw\n");
+fixtures(array('postconf -n -h virtual_mailbox_domains' => "a.com,b.com,example.com\n"));
+net_fixtures(array());
+list($rc, $out, $err) = run_ea(array('--deletedomain', 'example.com'), paths());
+check($rc === 0, "deletedomain rc 0 ($err)");
+$a = call_argvs();
+check(in_array('saslpasswd2 -d ann@example.com', $a), 'domain accounts removed from sasldb');
+check(in_array('postconf -e virtual_mailbox_domains=a.com,b.com', $a), 'domain removed through postconf -e');
+check(strpos(net_log(), 'DELETE "user/ann@example.com"') !== FALSE, 'domain mailboxes deleted');
+check($db->query("SELECT COUNT(*) FROM domain")->fetchColumn() == 0, 'domain row deleted');
+
+// ------------------------------------------------------- legacy (no virtdomains) mode
+make_db("$tmp/email.db");
+$db = new PDO("sqlite:$tmp/email.db");
+$db->exec("INSERT INTO domain (domain_name) VALUES ('example.com')");
+fixtures(array());
+net_fixtures(array());
+list($rc, $out, $err) = run_ea(array('--createaccount', '--domain', 'example.com',
+    '--username', 'john', '--quota', '100', '--password-stdin'), paths(FALSE), "pw\n");
+check($rc === 0, "legacy createaccount rc 0 ($err)");
+$c = calls();
+check(count($c) == 1 && $c[0]['argv'] === array('saslpasswd2', '-p', '-c', 'john.example.com', '-u', 'example.com'),
+    'legacy mode: saslpasswd2 -p -c user.domain -u example.com');
+
+// ------------------------------------------------------- usage
+fixtures(array());
+list($rc, $out, $err) = run_ea(array(), paths());
+check($rc === 1 && strpos($err, 'No action specified') !== FALSE, 'no action: usage, rc 1');
+list($rc, $out, $err) = run_ea(array('--bogus'), paths());
+check($rc === 1, 'unknown option rc 1');
+
+finish();

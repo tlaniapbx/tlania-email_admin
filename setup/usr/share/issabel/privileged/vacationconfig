@@ -27,46 +27,36 @@
   $Id: vacations_config.php,v 1.1 2010/08/16 13:49:36 ecueva Exp $
 */
 
-require_once 'Console/Getopt.php';
+/*
+ * Privileged helper: daily cron that starts and ends the vacation
+ * auto-replies (/usr/share/issabel/email/disable_vacations.php).
+ *
+ *  create_cron   write /etc/cron.d/vacations (root-owned 0644, fixed content)
+ *  exist_cron    exit 0 when the cron file exists, 1 otherwise
+ *
+ * Any other argument: exit 1.
+ */
 
-if(!isset($argv[1]))
-    exit(1);
+$__emailLib = (isset($GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir']))
+    ? $GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir'] : '/usr/share/issabel/libs/email';
+require_once $__emailLib.'/emailHelper.php';
+unset($__emailLib);
 
-$response = FALSE;
+if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    exit(vac_main($argv));
+}
 
-switch($argv[1]){
-    case "create_cron":
-	$response = create_cron();
-	break;
-    case "exist_cron":
-	$response = exist_cron();
-	break;
+function vac_main(array $argv)
+{
+    if (count($argv) != 2) return 1;
+    $file = email_path('vacation_cron', '/etc/cron.d/vacations');
+    switch ($argv[1]) {
+    case 'create_cron':
+        return email_write_root_file($file,
+            "59 00 * * * root /usr/bin/php -q /usr/share/issabel/email/disable_vacations.php\n") ? 0 : 1;
+    case 'exist_cron':
+        return is_file($file) ? 0 : 1;
     default:
-	exit(1);
-	break;
+        return 1;
+    }
 }
-
-return $response;
-
-
-function create_cron()
-{
-    $file = "/etc/cron.d/vacations";
-    $status = touch("/etc/cron.d/vacations");
-    $content = "59 00 * * *  root /usr/bin/php -q /var/www/disable_vacations.php\n";
-    if($status)
-	$status = file_put_contents($file, $content);
-    if(!$status)
-	exit(1);
-    return TRUE;
-}
-
-function exist_cron()
-{
-    $file = "/etc/cron.d/vacations";
-    if(is_file($file))
-	return TRUE;
-    exit(1);
-}
-
-?>

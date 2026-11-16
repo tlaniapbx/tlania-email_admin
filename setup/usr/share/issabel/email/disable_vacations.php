@@ -1,0 +1,102 @@
+#!/usr/bin/php
+<?php
+/*
+  vim: set expandtab tabstop=4 softtabstop=4 shiftwidth=4:
+  Codificación: UTF-8
+  +----------------------------------------------------------------------+
+  | Issabel version 4.0                                                  |
+  | http://www.issabel.org                                               |
+  +----------------------------------------------------------------------+
+  | Copyright (c) 2006 Palosanto Solutions S. A.                         |
+  +----------------------------------------------------------------------+
+  | The contents of this file are subject to the General Public License  |
+  | (GPL) Version 2 (the "License"); you may not use this file except in |
+  | compliance with the License. You may obtain a copy of the License at |
+  | http://www.opensource.org/licenses/gpl-license.php                   |
+  +----------------------------------------------------------------------+
+  $Id: disable_vacations.php,v 1.1 2011-05-01 05:09:57 Eduardo Cueva <ecueva@palosanto.com> Exp $ */
+
+/*
+ * Root cron (/etc/cron.d/vacations, written by vacationconfig): for every
+ * account with vacation = "yes", upload and activate vacations.sieve when
+ * the period started, remove it (restoring the antispam script when the
+ * account has one) and end the vacation in email.db when it expired.
+ * Same rules as the vacations module; root-owned libraries only.
+ * Installed root-owned as /usr/share/issabel/email/disable_vacations.php.
+ */
+
+$__emailLib = (isset($GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir']))
+    ? $GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir'] : '/usr/share/issabel/libs/email';
+require_once $__emailLib.'/emailSieve.php';
+unset($__emailLib);
+
+if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    exit(dv_main($argv));
+}
+
+function dv_main(array $argv)
+{
+    $today = date('Y-m-d', email_now());
+    try {
+        $conn = email_db();
+        $rows = $conn->query("SELECT account, ini_date, end_date, subject, body, vacation ".
+            "FROM messages_vacations WHERE vacation = 'yes'")->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        fwrite(STDERR, 'ERR:'.$e->getMessage()."\n");
+        return 1;
+    }
+    if (count($rows) == 0) return 0;
+    $cfg = email_cyrus_config();
+    if (is_null($cfg)) {
+        fwrite(STDERR, "ERR: Cyrus admin password (cyrususerpwd) is not configured\n");
+        return 1;
+    }
+    $rc = 0;
+    foreach ($rows as $row) {
+        if (!dv_update_account($conn, $cfg, $row, $today)) $rc = 1;
+    }
+    return $rc;
+}
+
+function dv_update_account($conn, $cfg, array $row, $today)
+{
+    $email = $row['account'];
+    if (!email_valid_account($email, email_virtdomains())) {
+        fwrite(STDERR, "ERR: invalid account name ".json_encode($email)."\n");
+        return FALSE;
+    }
+    $ini = date('Y-m-d', strtotime($row['ini_date']));
+    $end = date('Y-m-d', strtotime($row['end_date']));
+    $bActivate = ($ini <= $today && $today <= $end);
+
+    if ($today > $end) {
+        try {
+            $conn->prepare('UPDATE messages_vacations SET vacation = ? WHERE account = ?')->execute(array('no', $email));
+        } catch (PDOException $e) {
+            fwrite(STDERR, 'ERR:'.$e->getMessage()."\n");
+            return FALSE;
+        }
+    }
+
+    $sieve = email_sieve_login($cfg, $email);
+    if ($sieve === FALSE) {
+        fwrite(STDERR, "ERR: sieve login failed for $email\n");
+        return FALSE;
+    }
+    $scripts = email_sieve_scripts($sieve);
+    $bVacationActive = ($scripts['active'] === EMAIL_SIEVE_VACATION);
+    $bAntispam = in_array(EMAIL_SIEVE_ANTISPAM, $scripts['names'], TRUE);
+    $ok = TRUE;
+    if (!$bVacationActive && $bActivate) {
+        $ok = email_sieve_put_active($sieve, EMAIL_SIEVE_VACATION, email_sieve_vacation_script(
+            email_sieve_expand($row['subject'], $row['end_date']),
+            email_sieve_expand($row['body'], $row['end_date']), $bAntispam), $email);
+    } elseif ($bVacationActive && !$bActivate) {
+        $ok = $sieve->sieve_setactivescript('') && $sieve->sieve_deletescript(EMAIL_SIEVE_VACATION);
+        if (!$ok) fwrite(STDERR, "ERR: cannot remove vacations.sieve for $email: {$sieve->error_raw}\n");
+        elseif ($bAntispam)
+            $ok = email_sieve_put_active($sieve, EMAIL_SIEVE_ANTISPAM, email_sieve_antispam_script(), $email);
+    }
+    $sieve->sieve_logout();
+    return $ok;
+}

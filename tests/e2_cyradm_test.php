@@ -1,0 +1,168 @@
+<?php
+/*
+ * Tests for the root IMAP admin library
+ * setup/usr/share/issabel/libs/email/cyradm.php over a scripted transport
+ * (no socket): RFC 3501 quoting/literals, CR/LF and control characters
+ * refused before anything is sent, no default admin password, connection
+ * errors returned instead of fatal.
+ * Run: php tests/e2_cyradm_test.php   (exit 1 on any failure)
+ */
+require __DIR__.'/e2_testlib.inc.php';
+
+$lib = "$LIBDIR/cyradm.php";
+check(is_file($lib), 'cyradm.php exists in libs/email');
+check(!file_exists("$ROOT/setup/cyradm.php"), 'old setup/cyradm.php removed');
+if (!is_file($lib)) finish();
+
+$warnings = array();
+set_error_handler(function ($no, $str, $file, $line) use (&$warnings) {
+    if (!(error_reporting() & $no)) return TRUE;    // @-silenced
+    $warnings[] = "$str at $file:$line";
+    return TRUE;
+});
+require $lib;
+
+$src = file_get_contents($lib);
+check(stripos($src, 'palosanto') === FALSE, 'no default admin password in cyradm.php');
+check(strpos($src, '/tmp') === FALSE, 'cyradm.php writes nothing to /tmp');
+check(strpos($src, '/var/www/html') === FALSE, 'cyradm.php loads nothing from the web tree');
+
+$CFG = array('HOST' => 'localhost', 'PORT' => 143, 'ADMIN' => 'cyrus', 'PASS' => 'secret');
+$GREET = "* OK [CAPABILITY IMAP4rev1] fake ready\r\n";
+$OK = "{TAG} OK done\r\n";
+
+// --- login quoting
+$t = new e2_fake_transport(array($GREET, $OK, "* BYE\r\n{TAG} OK bye\r\n"));
+$c = new cyradm(array_merge($CFG, array('PASS' => 'pa"ss\\word')), $t);
+check($c->imap_login() === TRUE, 'login succeeds on OK');
+check(strpos($t->written, "A0001 LOGIN \"cyrus\" \"pa\\\"ss\\\\word\"\r\n") === 0,
+    'LOGIN quotes and escapes the password');
+$c->imap_logout();
+check(strpos($t->written, "A0002 LOGOUT\r\n") !== FALSE, 'LOGOUT sent');
+
+// --- 8-bit password goes as a synchronizing literal
+$t = new e2_fake_transport(array($GREET, "+ go ahead\r\n", $OK));
+$c = new cyradm(array_merge($CFG, array('PASS' => 'pässwörd')), $t);
+check($c->imap_login() === TRUE, 'login with 8-bit password succeeds');
+check($t->written === "A0001 LOGIN \"cyrus\" {10}\r\npässwörd\r\n", '8-bit password sent as literal {10}');
+
+// --- password with CR/LF is refused, nothing sent
+$t = new e2_fake_transport(array($GREET, $OK));
+$c = new cyradm(array_merge($CFG, array('PASS' => "x\r\nA9 DELETE user/boss")), $t);
+check($c->imap_login() === FALSE, 'login refuses a password with CR/LF');
+check(strpos($t->written, 'DELETE') === FALSE, 'no injected command written');
+
+// --- mailbox commands
+$t = new e2_fake_transport(array($GREET, $OK, $OK, $OK, $OK, $OK, $OK));
+$c = new cyradm($CFG, $t);
+$c->imap_login();
+check($c->createmb('user/john@example.com') === TRUE, 'createmb OK');
+check(strpos($t->written, "A0002 CREATE \"user/john@example.com\"\r\n") !== FALSE, 'CREATE quoted');
+check($c->setacl('user/john@example.com', 'cyrus', 'lrswipcda') === TRUE, 'setacl OK');
+check(strpos($t->written, "A0003 SETACL \"user/john@example.com\" \"cyrus\" \"lrswipcda\"\r\n") !== FALSE, 'SETACL quoted');
+check($c->setmbquota('user/john@example.com', '102400') === TRUE, 'setmbquota OK');
+check(strpos($t->written, "A0004 SETQUOTA \"user/john@example.com\" (STORAGE 102400)\r\n") !== FALSE, 'SETQUOTA built');
+$before = $t->written;
+check($c->createmb("user/x\r\nA0099 DELETE \"user/boss\"") === FALSE, 'createmb refuses CR/LF');
+check($c->createmb("user/x\ny") === FALSE, 'createmb refuses bare LF');
+check($c->createmb("user/x\0") === FALSE, 'createmb refuses NUL');
+check($c->createmb('') === FALSE, 'createmb refuses empty name');
+check($c->setmbquota('user/x', '10) (STORAGE 1') === FALSE, 'setmbquota refuses non-numeric quota');
+check($c->setacl('user/x', 'cyrus', "lrs\r\n") === FALSE, 'setacl refuses bad rights');
+check($c->setacl('user/x', "cy\"rus\n", 'lrs') === FALSE, 'setacl refuses CR/LF in identifier');
+check($t->written === $before, 'nothing written for refused commands');
+check($c->getMessage() != '' && strpos($c->getMessage(), '<') === FALSE, 'error message is plain text');
+check($c->deletemb('user/john@example.com') === TRUE, 'deletemb OK');
+check(strpos($t->written, "SETACL \"user/john@example.com\" \"cyrus\" \"lrswipcda\"\r\nA0006 DELETE \"user/john@example.com\"\r\n") !== FALSE,
+    'deletemb grants admin ACL then DELETE');
+
+// --- NO answer
+$t = new e2_fake_transport(array($GREET, $OK, "{TAG} NO Mailbox already exists\r\n"));
+$c = new cyradm($CFG, $t);
+$c->imap_login();
+check($c->createmb('user/dup@example.com') === FALSE, 'createmb FALSE on NO');
+check(strpos($c->getMessage(), 'Mailbox already exists') !== FALSE, 'NO text in getMessage()');
+check(strpos($c->getMessage(), '<') === FALSE, 'no HTML in error message');
+
+// --- quota parsing
+$t = new e2_fake_transport(array($GREET, $OK,
+    "* QUOTA \"user/john@example.com\" (STORAGE 10 102400)\r\n{TAG} OK done\r\n",
+    "{TAG} NO Quota root does not exist\r\n"));
+$c = new cyradm($CFG, $t);
+$c->imap_login();
+$q = $c->getquota('user/john@example.com');
+check(is_array($q) && $q['used'] === '10' && $q['qmax'] === '102400', 'getquota parses STORAGE used/max');
+$q = $c->getquota('user/none@example.com');
+check(is_array($q) && $q['used'] === 'NOT-SET' && $q['qmax'] === 'NOT-SET', 'getquota NOT-SET on NO');
+
+// --- LIST with a literal mailbox name, legacy GetFolders conversion
+$t = new e2_fake_transport(array($GREET, $OK,
+    "* LIST (\\HasNoChildren) \"/\" \"user/john@example.com\"\r\n".
+    "* LIST (\\HasNoChildren) \"/\" {25}\r\nuser/john/Spam@example.com\r\n{TAG} OK done\r\n",
+    "* LIST (\\HasNoChildren) \"/\" \"user/john@example.com\"\r\n{TAG} OK done\r\n"));
+$c = new cyradm($CFG, $t);
+$c->imap_login();
+$l = $c->listmb('', 'user/john*');
+check($l === array('user/john@example.com', 'user/john/Spam@example.com'), 'listmb returns names, literal included');
+check(strpos($t->written, "A0002 LIST \"\" \"user/john*\"\r\n") !== FALSE, 'LIST quoted');
+$g = $c->GetFolders('user/john');
+check($g === array('user/john@example/com'), 'GetFolders keeps the legacy dot-to-slash output');
+
+// --- spam cleanup primitives
+$t = new e2_fake_transport(array($GREET, $OK, "* 3 EXISTS\r\n{TAG} OK [READ-WRITE] done\r\n",
+    "* SEARCH 3 5 7\r\n{TAG} OK done\r\n", $OK, $OK));
+$c = new cyradm($CFG, $t);
+$c->imap_login();
+check($c->select('user/john/Spam@example.com') === TRUE, 'select OK');
+check($c->search_before('01-Nov-2026') === array(3, 5, 7), 'search_before returns UIDs');
+check(strpos($t->written, "UID SEARCH BEFORE 01-Nov-2026\r\n") !== FALSE, 'UID SEARCH BEFORE sent');
+check($c->store_deleted(array(3, 5, 7)) === TRUE, 'store_deleted OK');
+check(strpos($t->written, "UID STORE 3,5,7 +FLAGS.SILENT (\\Deleted)\r\n") !== FALSE, 'UID STORE exact set (no range)');
+check($c->expunge() === TRUE, 'expunge OK');
+check($c->search_before("01-Nov-2026\r\nA9 LOGOUT") === FALSE, 'search_before refuses a bad date');
+check($c->store_deleted(array('3:*')) === FALSE, 'store_deleted refuses non-integer UIDs');
+
+// --- legacy command(): tag replaced, CR/LF refused
+$t = new e2_fake_transport(array($GREET, $OK, $OK));
+$c = new cyradm($CFG, $t);
+$c->imap_login();
+check($c->command('. subscribe Spam') !== FALSE, 'legacy command() OK');
+check(strpos($t->written, "A0002 subscribe Spam\r\n") !== FALSE, 'legacy command tag replaced');
+check($c->command(". subscribe Spam\r\nA9 DELETE x") === FALSE, 'legacy command refuses CR/LF');
+
+// --- connection error is returned, not fatal
+$t = new e2_fake_transport(array(), FALSE);
+$c = new cyradm($CFG, $t);
+check($c->imap_login() === FALSE, 'login FALSE when connect fails');
+check($c->getMessage() != '', 'connect error message set');
+check($c->createmb('user/x@example.com') === FALSE, 'commands FALSE when not connected');
+$c->imap_logout();
+check(TRUE, 'logout without connection does not crash');
+
+// --- real socket to a closed port: still no fatal/warning
+$c = new cyradm(array_merge($CFG, array('HOST' => '127.0.0.1', 'PORT' => 1)));
+check($c->imap_login() === FALSE, 'login FALSE against a closed port');
+
+// --- no password configured: no connection attempted, no fallback
+unset($GLOBALS['CYRUS']);
+$t = new e2_fake_transport(array($GREET, $OK));
+$c = new cyradm(NULL, $t);
+check($c->imap_login() === FALSE && !$t->opened, 'no admin password: login refused without connecting');
+$GLOBALS['CYRUS'] = $CFG;
+$t = new e2_fake_transport(array($GREET, $OK));
+$c = new cyradm(NULL, $t);
+check($c->imap_login() === TRUE, 'config taken from $GLOBALS[CYRUS] (web compatibility)');
+
+// --- cyradm_load_config
+$tmpd = rtrim(sys_get_temp_dir(), '/').'/e2-cyradm-'.getmypid();
+@mkdir($tmpd, 0700);
+file_put_contents("$tmpd/issabel.conf", "mysqlrootpwd=x\ncyrususerpwd=s3cr3t\n");
+$cfg = cyradm_load_config("$tmpd/issabel.conf");
+check(is_array($cfg) && $cfg['PASS'] === 's3cr3t' && $cfg['ADMIN'] === 'cyrus', 'cyradm_load_config reads cyrususerpwd');
+file_put_contents("$tmpd/issabel.conf", "mysqlrootpwd=x\n");
+check(cyradm_load_config("$tmpd/issabel.conf") === NULL, 'cyradm_load_config NULL without cyrususerpwd');
+check(cyradm_load_config("$tmpd/missing.conf") === NULL, 'cyradm_load_config NULL without the file');
+e2_rrmdir($tmpd);
+
+check(count($warnings) == 0, 'no PHP warnings/deprecations'.(count($warnings) ? ': '.implode('; ', $warnings) : ''));
+finish();
