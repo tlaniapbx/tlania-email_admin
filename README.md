@@ -6,15 +6,49 @@
  |___|___/___/\__,_|_.__/ \___|_|
 ```
 
-Issabel is an open source distribution and GUI for Unified Communications systems forked from Elastix&copy;
+Issabel es una distribución y una interfaz gráfica de código abierto para sistemas de comunicaciones unificadas, derivada de Elastix&copy;.
 
-It uses the [Asterisk©](http://www.asterisk.org/ "Asterisk Home Page") open source PBX software as its core.
+Usa como núcleo el software de PBX de código abierto [Asterisk©](http://www.asterisk.org/ "Página de Asterisk").
 
 Email Admin
 ----
 
-Email Adminsitration module for Issabel.
+Módulo de administración de correo de Issabel sobre Cyrus IMAP, Postfix y Cyrus SASL:
+dominios, cuentas y cuotas, antispam, respuestas de vacaciones, relay, SMTP remoto, listas de
+correo y estadísticas.
 
+Modernización (rama `modernization`)
+----
+
+Este fork porta el módulo a **AlmaLinux 10 + PHP 8.5 (Remi) + MariaDB 11.8**, junto con los
+forks `framework`, `firstboot`, `config_helpers`, `issabelPBX`, `pbx`, `system` (restauración
+de correo en los respaldos) y `my_extension`.
+
+- **Empaquetado:** sin dependencias de archivos ni copias en `/tmp` como root; el RPM solo es
+  dueño de sus archivos y crea el usuario `spamfilter` con sysusers. Ya no requiere
+  `php-imap`, `mailman`, `php-jpgraph` ni `php-PHPMailer`. `spamassassin` (EPEL) y
+  `php-pecl-imap` (Remi, sustituye a `php-imap`, que no existe en EL10) son opcionales.
+- **Pila de correo EL10:** se mantiene cyrus-imapd 3.8 (herramientas en `/usr/sbin`,
+  `cyr_quota`, sockets en `/run/cyrus`), Postfix 3.8 con mapas `lmdb` (sin `hash`/`btree`),
+  la base SASL en `/etc/sasl2/sasldb2` y rsyslog para `/var/log/maillog`. La configuración de
+  la distribución se edita en su lugar (`postconf -e` y cambios por clave, con copia de
+  respaldo) en vez de reemplazarse.
+- **No disponible en EL10:** Mailman (ni 2 ni 3). El módulo de listas muestra que las listas
+  de correo no están disponibles y conserva los datos. Antispam y vacaciones avisan si faltan
+  `spamd` o `sieveshell`.
+- **PHP 8.5:** páginas, ayudantes y crons sin avisos con E_ALL (constructor PHP4 de
+  `sieve-php`, `utf8_encode`, `mhash`, `fgetcsv`, funciones no definidas).
+- **Seguridad:** los ayudantes root reciben solo argumentos validados (sin inyección de líneas
+  en `main.cf`, `local.cf`, aliases, virtual, `sasl/passwd`, scripts sieve ni el flujo IMAP);
+  las contraseñas nunca van en la línea de comandos; el código root (`cyradm.php`,
+  `sieve-php`, validadores) vive en `/usr/share/issabel/libs/email/` y nunca se carga desde
+  `/var/www/html`; `sasldb2` queda `root:mail 0640`; las redes IPv6 del relay van entre
+  corchetes; los formularios llevan token CSRF.
+
+**Pruebas:** `php tests/<nombre>_test.php` (por ejemplo `php tests/e2_account_test.php`) para
+cada archivo `tests/*_test.php`, y `bash tests/e1_config_test.sh` y
+`bash tests/e1_packaging_test.sh`. La capa de docker `emailmodule` (junto con `packetbl`, con
+`compose.security.yaml`) instala el RPM para probarlo en vivo.
 
 License
 ----
