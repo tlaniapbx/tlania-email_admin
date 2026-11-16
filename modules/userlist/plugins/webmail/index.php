@@ -87,7 +87,21 @@ class paloUserPlugin_webmail extends paloSantoUserPluginBase
         if (!$this->_isAvailable()) return '';
 
         $smarty->assign('LBL_WEBMAIL_FIELDS', _tr("Mail Profile"));
-        return $oForm->fetchForm("$local_templates_dir/new_webmail.tpl", '', $pvars);
+        return $oForm->fetchForm("$local_templates_dir/new_webmail.tpl", '', self::maskPassword($pvars));
+    }
+
+    /**
+     * The webmail password is never sent back to the browser: a stored one
+     * shows as the "********" placeholder (unchanged on submit), a typed one
+     * that comes back after a failed validation is cleared.
+     */
+    static function maskPassword($pvars)
+    {
+        if (is_array($pvars) && isset($pvars['webmailpassword1'])
+            && $pvars['webmailpassword1'] !== '********') {
+            $pvars['webmailpassword1'] = '';
+        }
+        return $pvars;
     }
 
     function runPostCreateUser($smarty, $username, $id_user)
@@ -98,9 +112,10 @@ class paloUserPlugin_webmail extends paloSantoUserPluginBase
         foreach (array(
             'webmailuser' => 'login', 'webmailpassword1' => 'password', 'webmaildomain' => 'domain')
             as $k => $v) {
-            $listaPropiedades[$v] = (!empty($_POST[$k])) ? $_POST[$k] : NULL;
+            $listaPropiedades[$v] = (isset($_POST[$k]) && is_string($_POST[$k]) && $_POST[$k] !== '')
+                ? $_POST[$k] : NULL;
         }
-        if ($listaPropiedades['password'] == '********') unset($listaPropiedades['password']);
+        if ($listaPropiedades['password'] === '********') unset($listaPropiedades['password']);
         $r = $this->_pACL->saveUserProfile($id_user, 'webmail', $listaPropiedades);
         if (!$r) {
             $smarty->assign(array(

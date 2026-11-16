@@ -22,9 +22,110 @@
   +----------------------------------------------------------------------+
   $Id: paloSantoVacations.class.php, Thu 20 May 2021 08:21:50 AM EDT, nicolas@issabel.com
 */
+
+if (!class_exists('paloEmail', FALSE)) include_once "modules/email_accounts/libs/paloSantoEmail.class.php";
+
+/**
+ * ManageSieve session (RFC 5804, port 4190) through the root-owned
+ * sieve-php library, authenticated as the Cyrus admin on behalf of the
+ * mailbox owner. No shell, no temporary files: scripts are sent from memory.
+ */
+class paloVacationsManageSieve
+{
+    const HOST = 'localhost';
+    const PORT = 4190;
+    const ADMIN = 'cyrus';
+
+    private $_s;
+
+    private function __construct($s) { $this->_s = $s; }
+
+    /** Returns a session, or a string with the reason it is unavailable. */
+    static function open($email)
+    {
+        if (!class_exists('sieve', FALSE)) {
+            $lib = paloEmail::libPath('sieve-php.lib.php');
+            if (is_readable($lib)) require_once $lib;
+        }
+        if (!class_exists('sieve', FALSE))
+            return _tr('Vacation messages are not available: the ManageSieve library is not installed');
+
+        $pass = obtenerClaveCyrusAdmin('/var/www/html/');
+        $s = new sieve(self::HOST, self::PORT, self::ADMIN, (string)$pass, $email, 'PLAIN');
+        if (!@$s->sieve_login())
+            return _tr('Could not connect to the ManageSieve service');
+        return new paloVacationsManageSieve($s);
+    }
+
+    /** array('scripts' => names, 'active' => name or '') or NULL on error. */
+    function listScripts()
+    {
+        $r = array('scripts' => array(), 'active' => '');
+        if (!$this->_s->sieve_listscripts()) {
+            // sieve-php reports "no scripts" as a failure
+            return (defined('EC_NOSCRIPTS') && isset($this->_s->error) && $this->_s->error == EC_NOSCRIPTS)
+                ? $r : NULL;
+        }
+        $resp = isset($this->_s->response) ? (array)$this->_s->response : array();
+        foreach ($resp as $k => $name) {
+            if ($k === 'ACTIVE') {
+                $r['active'] = (string)$name;
+                $r['scripts'][] = (string)$name;
+            } else {
+                $r['scripts'][] = (string)$name;
+            }
+        }
+        $r['scripts'] = array_values(array_unique($r['scripts']));
+        return $r;
+    }
+
+    /*
+     * PUTSCRIPT is written here on the authenticated socket with a literal,
+     * instead of sieve_sendscript(), which historically ran stripslashes()
+     * over the script and would undo the RFC 5228 string escaping.
+     */
+    function putScript($name, $script)
+    {
+        if (!is_resource($this->_s->fp)) return FALSE;
+        fputs($this->_s->fp, 'PUTSCRIPT "'.$name.'" {'.strlen($script)."+}\r\n".$script."\r\n");
+        return (bool)$this->_s->get_response();
+    }
+
+    function setActive($name)
+    {
+        return (bool)$this->_s->sieve_setactivescript($name);
+    }
+
+    function deleteScript($name)
+    {
+        return (bool)$this->_s->sieve_deletescript($name);
+    }
+
+    function close()
+    {
+        @$this->_s->sieve_logout();
+    }
+}
+
 class paloSantoVacations {
     var $_DB;
     var $errMsg;
+
+    /* TRUE when the last operation failed because ManageSieve is not usable. */
+    var $sieveUnavailable = FALSE;
+
+    const SCRIPT_VACATION = 'vacations.sieve';
+    const SCRIPT_SPAM = 'scriptTest.sieve';
+    const SUBJECT_MAX = 255;    // characters
+    const BODY_MAX = 8192;      // bytes
+    const SYSTEMCTL = '/usr/bin/systemctl';
+
+    /**
+     * Optional replacement for the ManageSieve session:
+     * callable(string $email) returning an object with listScripts(),
+     * putScript(), setActive(), deleteScript(), close(), or a string error.
+     */
+    public static $sieveFactory = NULL;
 
     function __construct(&$pDB)
     {
@@ -38,48 +139,205 @@ class paloSantoVacations {
 
             if (!$this->_DB->connStatus) {
                 $this->errMsg = $this->_DB->errMsg;
-                // debo llenar alguna variable de error
-            } else {
-                // debo llenar alguna variable de error
             }
         }
     }
 
-    /*HERE YOUR FUNCTIONS*/
+    /* ---------------------------------------------- validation / scripts */
+
+    /** Subject: one line of UTF-8 text, no control characters. */
+    static function validSubject($subject)
+    {
+        return is_string($subject) && $subject !== ''
+            && mb_check_encoding($subject, 'UTF-8')
+            && mb_strlen($subject, 'UTF-8') <= self::SUBJECT_MAX
+            && !preg_match('/[\x00-\x1F\x7F]/', $subject);
+    }
+
+    /** Body with line endings normalized to "\n". */
+    static function normalizeBody($body)
+    {
+        return str_replace(array("\r\n", "\r"), "\n", (string)$body);
+    }
+
+    /** Body: UTF-8 text, no control characters except newline. */
+    static function validBody($body)
+    {
+        if (!is_string($body)) return FALSE;
+        $body = self::normalizeBody($body);
+        return $body !== '' && strlen($body) <= self::BODY_MAX
+            && mb_check_encoding($body, 'UTF-8')
+            && !preg_match('/[\x00-\x09\x0B-\x1F\x7F]/', $body);
+    }
+
+    /** RFC 5228 quoted string: backslash and double quote are escaped. */
+    static function sieveQuote($s)
+    {
+        return '"'.str_replace(array('\\', '"'), array('\\\\', '\\"'), (string)$s).'"';
+    }
+
+    /**
+     * Complete Sieve script for a vacation reply, optionally preceded by the
+     * spam capture rules. Uses CRLF line endings.
+     */
+    static function buildScript($subject, $body, $spamCapture)
+    {
+        // A subject never spans lines, whatever was stored
+        $subject = preg_replace('/[\x00-\x1F\x7F]+/', ' ', (string)$subject);
+        $body = preg_replace('/[\x00-\x09\x0B-\x1F\x7F]/', '', self::normalizeBody($body));
+
+        if ($spamCapture) {
+            $head = str_replace('require "fileinto";', 'require ["fileinto","vacation"];',
+                self::_getContentScript());
+        } else {
+            $head = 'require ["fileinto","vacation"];';
+        }
+        $mime = "MIME-Version: 1.0\n".
+            "Content-Type: text/plain; charset=utf-8\n".
+            "Content-Transfer-Encoding: 8bit\n".
+            "\n".
+            $body."\n";
+        $script = $head."\n".
+            "vacation\n".
+            "        # Reply at most once a day to a same sender\n".
+            "        :days 1\n".
+            "        :subject ".self::sieveQuote($subject)."\n".
+            "        :mime\n".
+            self::sieveQuote($mime).";\n";
+        return str_replace("\n", "\r\n", $script);
+    }
+
+    private static function _getContentScript()
+    {
+        $script = <<<SCRIPT
+require "fileinto";
+if exists "X-Spam-Flag" {
+    if header :is "X-Spam-Flag" "YES" {
+        fileinto "Spam";
+        stop;
+    }
+}
+if exists "X-Spam-Status" {
+    if header :contains "X-Spam-Status" "Yes," {
+        fileinto "Spam";
+        stop;
+    }
+}
+SCRIPT;
+        return $script;
+    }
+
+    /* ---------------------------------------------------------- sieve I/O */
+
+    private function _openSieve($email)
+    {
+        $this->sieveUnavailable = FALSE;
+        if (!paloEmail::validAccountName((string)$email) || strpos((string)$email, '@') === FALSE) {
+            $this->errMsg = _tr('Email is empty or is not correct. Please write the email account.');
+            return NULL;
+        }
+        $s = is_callable(self::$sieveFactory)
+            ? call_user_func(self::$sieveFactory, $email)
+            : paloVacationsManageSieve::open($email);
+        if (!is_object($s)) {
+            $this->sieveUnavailable = TRUE;
+            $this->errMsg = is_string($s) ? $s : _tr('Could not connect to the ManageSieve service');
+            return NULL;
+        }
+        return $s;
+    }
+
+    private function uploadVacationScript($email, $subject, $body, $spamCapture)
+    {
+        $existCron = $this->existCronFile();
+        if (!$existCron) $this->createCronFile();
+
+        $s = $this->_openSieve($email);
+        if (is_null($s)) return FALSE;
+        $content = self::buildScript($subject, $body, $spamCapture);
+        $ok = $s->putScript(self::SCRIPT_VACATION, $content);
+        if (!$ok) {
+            $this->errMsg = _tr("Error: Impossible upload ").self::SCRIPT_VACATION;
+        } elseif (!($ok = $s->setActive(self::SCRIPT_VACATION))) {
+            $this->errMsg = _tr("Error: Impossible activate ").self::SCRIPT_VACATION;
+        }
+        $s->close();
+        return $ok;
+    }
+
+    private function deleteVacationScript($email, $spamCapture)
+    {
+        $existCron = $this->existCronFile();
+        if (!$existCron) $this->createCronFile();
+
+        $s = $this->_openSieve($email);
+        if (is_null($s)) return FALSE;
+        $ok = $s->setActive('') && $s->deleteScript(self::SCRIPT_VACATION);
+        if (!$ok) {
+            $this->errMsg = _tr("Error: Impossible remove ").self::SCRIPT_VACATION;
+        } elseif ($spamCapture) {
+            if (!($ok = $s->putScript(self::SCRIPT_SPAM, str_replace("\n", "\r\n", self::_getContentScript())))) {
+                $this->errMsg = _tr("Error: Impossible upload ").self::SCRIPT_SPAM;
+            } elseif (!($ok = $s->setActive(self::SCRIPT_SPAM))) {
+                $this->errMsg = _tr("Error: Impossible activate ").self::SCRIPT_SPAM;
+            }
+        }
+        $s->close();
+        return $ok;
+    }
+
+    /**
+     * Scripts of an account: array('status' => TRUE when $search exists,
+     * 'actived' => name of the active script or ''), or NULL on error.
+     */
+    function existScriptSieve($email, $search)
+    {
+        $s = $this->_openSieve($email);
+        if (is_null($s)) return NULL;
+        $list = $s->listScripts();
+        $s->close();
+        if (!is_array($list)) {
+            $this->errMsg = _tr('Could not connect to the ManageSieve service');
+            return NULL;
+        }
+        return array(
+            'status'  => in_array($search, $list['scripts'], TRUE),
+            'actived' => $list['active'],
+        );
+    }
+
+    /* ---------------------------------------------------------- database */
+
+    /* Grid filter: only these columns, never SQL from the request. */
+    private static function _filterClause($filter_field, $filter_value, &$arrParam)
+    {
+        $arrParam = array();
+        $filter_value = is_null($filter_value) ? '' : (string)$filter_value;
+        if ($filter_value === '') return '';
+        if ($filter_field === 'username') {
+            $arrParam[] = "$filter_value%";
+            return ' WHERE a.username LIKE ? ';
+        }
+        if ($filter_field === 'vacation') {
+            $v = strtolower($filter_value);
+            if ($v === strtolower(_tr("no")) || $v === 'no') {
+                $arrParam[] = 'no%';
+                return ' WHERE v.vacation IS NULL OR v.vacation LIKE ? ';
+            }
+            if ($v === strtolower(_tr("yes"))) $filter_value = 'yes';
+            $arrParam[] = "$filter_value%";
+            return ' WHERE v.vacation LIKE ? ';
+        }
+        return '';
+    }
 
     function getNumVacations($filter_field, $filter_value)
     {
-        $where = "";
         $arrParam = array();
-
-        if(isset($filter_field) && $filter_field !="" && $filter_value != ""){
-            if($filter_field == "username")
-                $filter_field = "a.$filter_field";
-            else{
-                $filter_field = "v.$filter_field";
-            }
-            if($filter_field == "v.vacation" && strtolower($filter_value) == _tr("no")){
-                $where = " WHERE $filter_field ISNULL OR $filter_field like ? ";
-                $filter_value = "no";
-            }else{
-                $where = " WHERE $filter_field like ? ";
-                if(strtolower($filter_value) === _tr("yes"))
-                    $filter_value = "yes";
-            }
-
-            $arrParam = array("$filter_value%");
-        }
-
-        $query   = "SELECT
-                      COUNT(*)
-                    FROM
-                      accountuser a LEFT JOIN messages_vacations v ON a.username=v.account
-                    $where
-                    ORDER BY a.username;";
-
-        $result=$this->_DB->getFirstRowQuery($query, false, $arrParam);
-
-        if($result==FALSE){
+        $where = self::_filterClause($filter_field, $filter_value, $arrParam);
+        $query = "SELECT COUNT(*) FROM accountuser a LEFT JOIN messages_vacations v ON a.username=v.account $where";
+        $result = $this->_DB->getFirstRowQuery($query, false, $arrParam);
+        if (!is_array($result) || count($result) == 0) {
             $this->errMsg = $this->_DB->errMsg;
             return 0;
         }
@@ -88,27 +346,11 @@ class paloSantoVacations {
 
     function getVacations($limit, $offset, $filter_field, $filter_value)
     {
-        $where = "";
         $arrParam = array();
-        if(isset($filter_field) && $filter_field !="" && $filter_value != ""){
-            if($filter_field === "username")
-                $filter_field = "a.$filter_field";
-            else{
-                $filter_field = "v.$filter_field";
-            }
-            if($filter_field === "v.vacation" && strtolower($filter_value) === _tr("no")){
-                $where = " WHERE $filter_field ISNULL OR $filter_field like ? ";
-                $filter_value = "no";
-            }else{
-                $where = " WHERE $filter_field like ? ";
-                if(strtolower($filter_value) === _tr("yes"))
-                    $filter_value = "yes";
-            }
-
-            $arrParam = array("$filter_value%");
-        }
-
-        $query   = "SELECT
+        $where = self::_filterClause($filter_field, $filter_value, $arrParam);
+        $limit = max(0, (int)$limit);
+        $offset = max(0, (int)$offset);
+        $query = "SELECT
                       a.username as username,
                       v.vacation as vacation,
                       v.subject as subject,
@@ -119,9 +361,8 @@ class paloSantoVacations {
                    $where
                    ORDER BY a.username
                    LIMIT $limit OFFSET $offset";
-        $result=$this->_DB->fetchTable($query, true, $arrParam);
-
-        if($result==FALSE){
+        $result = $this->_DB->fetchTable($query, true, $arrParam);
+        if (!is_array($result)) {
             $this->errMsg = $this->_DB->errMsg;
             return array();
         }
@@ -129,170 +370,14 @@ class paloSantoVacations {
     }
 
     /*********************************************************************************
-    /* Funcion para subir un script de vacaciones dado los siguientes parametros:
-    /* - $email:        cuenta de email a la cual se subira el script de vacaciones
-    /* - $subject:      titulo del mensaje que se envia como respuesta
-    /* - $body:         cuerpo o contenido del mensaje que se enviara
-    /* - $spamCapture   boleano que indica si esta activo el eveto de captura de spam
-    /*
-    /*********************************************************************************/
-    private function uploadVacationScript($email, $subject, $body, $spamCapture){
-
-        $SIEVE  = array();
-        $SIEVE['HOST'] = "localhost";
-        $SIEVE['PORT'] = 4190;
-        $SIEVE['USER'] = "";
-        $SIEVE['PASS'] = obtenerClaveCyrusAdmin("/var/www/html/");
-        $SIEVE['AUTHTYPE'] = "PLAIN";
-        $SIEVE['AUTHUSER'] = "cyrus";
-        $SIEVE['USER'] = $email;
-
-        $existCron = $this->existCronFile();
-        if(!$existCron)
-            $this->createCronFile();
-
-        $contentVacations  = $this->getVacationScript($subject, $body);
-        $contentSpamFilter = "";
-
-        // si esta activada la captura de spam entonces se deber reemplazar <require "fileinto";> por require ["fileinto","vacation"];
-        if($spamCapture){
-            $contentSpamFilter = $this->_getContentScript();
-            $contentSpamFilter = str_replace("require \"fileinto\";", "require [\"fileinto\",\"vacation\"];", $contentSpamFilter);
-        }else{
-            $contentSpamFilter =  "require [\"fileinto\",\"vacation\"];";
-        }
-        $content = $contentSpamFilter."\n".$contentVacations;
-        $fileScript = "/tmp/vacations.sieve";
-        $fp = fopen($fileScript,'w');
-        fwrite($fp,$content);
-        fclose($fp);
-
-        exec("echo ".escapeshellarg($SIEVE['PASS'])." | sieveshell ".escapeshellarg("--username=".$SIEVE['USER']).
-        " --authname=".$SIEVE['AUTHUSER']." ".$SIEVE['HOST'].":".$SIEVE['PORT'].
-        " -e 'put $fileScript'",$flags, $status);
-        if($status!=0){
-            $this->errMsg = _tr("Error: Impossible upload ")."vacations.sieve";
-            return false;
-        }else{
-            exec("echo ".escapeshellarg($SIEVE['PASS'])." | sieveshell ".escapeshellarg("--username=".$SIEVE['USER']).
-            " --authname=".$SIEVE['AUTHUSER']." ".$SIEVE['HOST'].":".$SIEVE['PORT'].
-            " -e 'activate vacations.sieve'",$flags, $status);
-            if($status!=0){
-                $this->errMsg = _tr("Error: Impossible activate ")."vacations.sieve";
-                return false;
-            }
-        }
-
-        if(is_file($fileScript))
-            unlink($fileScript);
-        return true;
-    }
-
-
-    /*********************************************************************************
-    /* Funcion para eliminar un script de vacaciones dado los siguientes parametros:
-    /* - $email:        cuenta de email a la cual se subira el script de vacaciones
-    /* - $spamCapture   boleano que indica si esta activo el eveto de captura de spam
-    /*
-    /*********************************************************************************/
-    private function deleteVacationScript($email, $spamCapture){
-
-        $SIEVE  = array();
-        $SIEVE['HOST'] = "localhost";
-        $SIEVE['PORT'] = 4190;
-        $SIEVE['USER'] = "";
-        $SIEVE['PASS'] = obtenerClaveCyrusAdmin("/var/www/html/");
-        $SIEVE['AUTHTYPE'] = "PLAIN";
-        $SIEVE['AUTHUSER'] = "cyrus";
-        $SIEVE['USER'] = $email;
-
-        $existCron = $this->existCronFile();
-        if(!$existCron)
-            $this->createCronFile();
-
-        exec("echo ".escapeshellarg($SIEVE['PASS'])." | sieveshell ".escapeshellarg("--username=".$SIEVE['USER']).
-        " --authname=".$SIEVE['AUTHUSER']." ".$SIEVE['HOST'].":".$SIEVE['PORT'].
-        " -e 'deactivate\ndelete vacations.sieve'",$flags, $status);
-
-        if($status!=0){
-            $this->errMsg = _tr("Error: Impossible remove ")."vacations.sieve";
-            return false;
-        }
-
-        if($spamCapture){
-            $contentSpamFilter = $this->_getContentScript();
-            $fileScript = "/tmp/scriptTest.sieve";
-            $fp = fopen($fileScript,'w');
-            fwrite($fp,$contentSpamFilter);
-            fclose($fp);
-
-            exec("echo ".escapeshellarg($SIEVE['PASS'])." | sieveshell ".escapeshellarg("--username=".$SIEVE['USER']).
-            " --authname=".$SIEVE['AUTHUSER']." ".$SIEVE['HOST'].":".$SIEVE['PORT'].
-            " -e 'put $fileScript'",$flags, $status);
-
-            if($status!=0){
-                $this->errMsg = _tr("Error: Impossible upload ")."scriptTest.sieve";
-                return false;
-            }else{
-                exec("echo ".$SIEVE['PASS']." | sieveshell ".escapeshellarg("--username=".$SIEVE['USER']).
-            " --authname=".$SIEVE['AUTHUSER']." ".$SIEVE['HOST'].":".$SIEVE['PORT'].
-            " -e 'activate scriptTest.sieve'",$flags, $status);
-                if($status!=0){
-                    $this->errMsg = _tr("Error: Impossible activate ")."scriptTest.sieve";
-                    return false;
-                }
-            }
-            if(is_file($fileScript))
-                unlink($fileScript);
-        }
-        return true;
-    }
-
-    /*********************************************************************************
-    /* Funcion retorna la plantilla basica del script de vacaciones:
-    /* - $subject:      titulo del mensaje que se envia como respuesta
-    /* - $body:         cuerpo o contenido del mensaje que se enviara
-    /*
-    /*********************************************************************************/
-    private function getVacationScript($subject, $body){
-        $script = <<<SCRIPT
-
- vacation
-        # Reply at most once a day to a same sender
-        :days 1
-
-        # Currently, encode subject, so you can't use
-        # Non-English characters in subject field.
-        # The easiest way is let your webmail do that.
-        :subject "$subject"
-
-        # Use 'mime' parameter to compose utf-8 message, you can use
-        # Non-English characters in mail body.
-        :mime
-"MIME-Version: 1.0
-Content-Type: text/plain; charset=utf-8
-Content-Transfer-Encoding: 8bit
-
-$body
-";
-
-SCRIPT;
-        return $script;
-    }
-
-    /*********************************************************************************
     /* Funcion retorna el mensaje de vacaciones que se ha guardado dado un email:
     /* - $email:      email del usuario issabel en session
-    /*
-    /* Retorna:
-    /* - $result:     El resultado de la consulta realizada
     /*********************************************************************************/
     function getMessageVacationByUser($email)
     {
-        $data = array($email);
         $query = "select * from messages_vacations where account=?";
-        $result=$this->_DB->getFirstRowQuery($query,true,$data);
-        if($result==FALSE){
+        $result = $this->_DB->getFirstRowQuery($query, true, array($email));
+        if (!is_array($result) || count($result) == 0) {
             $this->errMsg = $this->_DB->errMsg;
             return false;
         }
@@ -321,60 +406,38 @@ SCRIPT;
     }
 
     /*********************************************************************************
-    /* Funcion que verifica si el sieve esta corriendo.
-    /* Parametros de entrada:
-    /*
-    /* Retorna:
-    /*  - $result:       El resultado de la consulta realizada
+    /* Funcion que verifica si el servicio IMAP (y su ManageSieve) esta corriendo.
     /*********************************************************************************/
     function verifySieveStatus()
     {
-        $response = array();
-
-        exec("sudo /sbin/service generic-cloexec cyrus-imapd status",$arrConsole,$flagStatus);
-        if($flagStatus != 0){
-            $response['response'] = false;
-            $response['message'] = _tr("Cyrus Imap is down");
-        }else{
-            $response['response'] = true;
-            $response['message'] = _tr("Cyrus Imap is up");
+        $output = NULL;
+        $ret = paloEmail::runCommand(
+            array(self::SYSTEMCTL, 'is-active', '--quiet', 'cyrus-imapd.service'), NULL, $output);
+        if ($ret != 0) {
+            return array('response' => false, 'message' => _tr("Cyrus Imap is down"));
         }
-        return $response;
+        return array('response' => true, 'message' => _tr("Cyrus Imap is up"));
     }
 
-    /*********************************************************************************
-    /* Funcion que verifica si existe el archivo de cron del script de vacaciones:
-    /*
-    /* Retorna:
-    /* - $result:     Un arreglo con los emails con el script de vacaciones activo
-    /*********************************************************************************/
     private function existCronFile()
     {
         $this->errMsg = '';
-        $sComando = '/usr/bin/issabel-helper vacationconfig exist_cron';
-        $output = $ret = NULL;
-        exec($sComando, $output, $ret);
+        $output = NULL;
+        $ret = paloEmail::runHelper(array('vacationconfig', 'exist_cron'), NULL, $output);
         if ($ret != 0) {
-            $this->errMsg = implode('', $output);
+            $this->errMsg = implode(' ', $output);
             return FALSE;
         }
         return TRUE;
     }
 
-    /*********************************************************************************
-    /* Funcion para crear el cron de eliminacion de script de vacaciones automatica:
-    /*
-    /* Retorna:
-    /* - $result:     Un arreglo con los emails con el script de vacaciones activo
-    /*********************************************************************************/
     private function createCronFile()
     {
         $this->errMsg = '';
-        $sComando = '/usr/bin/issabel-helper vacationconfig create_cron';
-        $output = $ret = NULL;
-        exec($sComando, $output, $ret);
+        $output = NULL;
+        $ret = paloEmail::runHelper(array('vacationconfig', 'create_cron'), NULL, $output);
         if ($ret != 0) {
-            $this->errMsg = implode('', $output);
+            $this->errMsg = implode(' ', $output);
             return FALSE;
         }
         return TRUE;
@@ -393,8 +456,8 @@ SCRIPT;
         if (is_null($date)) $date = date('Y-m-d');
 
         $sql = 'SELECT account, ini_date, end_date, subject, body, vacation '.
-            'FROM messages_vacations WHERE vacation = "yes"';
-        $rs = $this->_DB->fetchTable($sql, TRUE);
+            'FROM messages_vacations WHERE vacation = ?';
+        $rs = $this->_DB->fetchTable($sql, TRUE, array('yes'));
         if (!is_array($rs)) {
             $this->errMsg = $this->_DB->errMsg;
             return FALSE;
@@ -436,19 +499,19 @@ SCRIPT;
     private function _updateVacationMessageTupla($tupla, $date)
     {
         // Listar script activo. Se asume antispam si scriptTest.sieve presente.
-        // TODO: reescribir con uso de objeto sieve-php
-        $scripts = $this->existScriptSieve($tupla['account'], 'scriptTest.sieve');
-        $bVacacionActiva = (strpos($scripts['actived'], 'vacations.sieve') !== FALSE);
+        $scripts = $this->existScriptSieve($tupla['account'], self::SCRIPT_SPAM);
+        if (!is_array($scripts)) return FALSE;
+        $bVacacionActiva = ($scripts['actived'] === self::SCRIPT_VACATION);
         $bAntispamActivo = $scripts['status'];
 
         // Evaluar plantillas de fechas
         foreach (array('subject', 'body') as $k) {
-            $tupla[$k] = str_replace("{END_DATE}", $tupla['end_date'], $tupla[$k]);
+            $tupla[$k] = str_replace("{END_DATE}", (string)$tupla['end_date'], (string)$tupla[$k]);
         }
 
         // Reformatear fechas a yyyy-mm-dd para comparar
-        $tupla['ini_date'] = date('Y-m-d', strtotime($tupla['ini_date']));
-        $tupla['end_date'] = date('Y-m-d', strtotime($tupla['end_date']));
+        $tupla['ini_date'] = date('Y-m-d', (int)strtotime((string)$tupla['ini_date']));
+        $tupla['end_date'] = date('Y-m-d', (int)strtotime((string)$tupla['end_date']));
 
         // Nuevo estado de vacaciones
         $bActivarVacacion = ($tupla['vacation'] == 'yes' &&
@@ -476,55 +539,5 @@ SCRIPT;
         }
         return $r;
     }
-
-    private function _getContentScript()
-    {
-        $script = <<<SCRIPT
-require "fileinto";
-if exists "X-Spam-Flag" {
-    if header :is "X-Spam-Flag" "YES" {
-        fileinto "Spam";
-        stop;
-    }
 }
-if exists "X-Spam-Status" {
-    if header :contains "X-Spam-Status" "Yes," {
-        fileinto "Spam";
-        stop;
-    }
-}
-SCRIPT;
-        return $script;
-    }
-
-    function existScriptSieve($email, $search)
-    {
-        $SIEVE  = array();
-        $SIEVE['HOST'] = "localhost";
-        $SIEVE['PORT'] = 4190;
-        $SIEVE['USER'] = "";
-        $SIEVE['PASS'] = obtenerClaveCyrusAdmin("/var/www/html/");
-        $SIEVE['AUTHTYPE'] = "PLAIN";
-        $SIEVE['AUTHUSER'] = "cyrus";
-        $SIEVE['USER'] = $email;
-        $result['status']  = false;
-        $result['actived'] = "";
-
-        exec("echo ".$SIEVE['PASS']." | sieveshell --username=".$SIEVE['USER']." --authname=".$SIEVE['AUTHUSER']." ".$SIEVE['HOST'].":".$SIEVE['PORT']." -e 'list'",$flags, $status);
-
-        if($status != 0){
-            return null;
-        }else{
-            for($i=0; $i<count($flags); $i++){
-                $value = trim($flags[$i]);
-                if(preg_match("/$search/", $value)){
-                    $result['status'] = true;
-                }
-                if(preg_match("/active script/", $value)){
-                    $result['actived'] = $value;
-                }
-            }
-        }
-        return $result;
-    }
-}
+?>

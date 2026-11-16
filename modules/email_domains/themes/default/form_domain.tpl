@@ -31,5 +31,6 @@
   </td>
 </tr>
 </table>
-<input type="hidden" name="id_domain" value="{$id_domain}">
+<input type="hidden" name="id_domain" value="{$id_domain|escape}">
+<input type="hidden" name="email_csrf" value="{$EMAIL_CSRF|escape}">
 </form>

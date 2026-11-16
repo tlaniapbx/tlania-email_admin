@@ -25,6 +25,8 @@ include_once "libs/paloSantoGraphImage.lib.php";
 
 function _moduleContent(&$smarty, $module_name)
 {
+    // the module configuration below fills these globals
+    global $arrConf, $arrConfModule;
     //include module files
     include_once "modules/$module_name/configs/default.conf.php";
 
@@ -45,6 +47,7 @@ function _moduleContent(&$smarty, $module_name)
     $smarty->assign("icon","images/bardoc.png");
     if (isset($_GET['image'])) {
         $_GET['image'] = (int)$_GET['image'];
+        if ($_GET['image'] < 0 || $_GET['image'] > 2) $_GET['image'] = 0;
         displayGraph($module_name, "paloSantoPostfixStats", "postfixStats",array($_GET['image']),"functionCallback");
     } else {
         $listaGraficos = array(
@@ -53,7 +56,8 @@ function _moduleContent(&$smarty, $module_name)
 	    'img_3' =>  2,
         );
         foreach (array_keys($listaGraficos) as $k)
-            $listaGraficos[$k] = "<img alt=\"{$listaGraficos[$k]}\" src=\"?menu=$module_name&amp;image={$listaGraficos[$k]}&rawmode=yes\" />";
+            $listaGraficos[$k] = "<img alt=\"{$listaGraficos[$k]}\" src=\"?menu=".
+                rawurlencode($module_name)."&amp;image={$listaGraficos[$k]}&amp;rawmode=yes\" />";
         $smarty->assign($listaGraficos);
         return $smarty->fetch("$local_templates_dir/form.tpl");
     }

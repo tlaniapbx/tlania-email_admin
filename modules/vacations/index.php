@@ -26,8 +26,11 @@ require_once "libs/paloSantoACL.class.php";
 
 function _moduleContent(&$smarty, $module_name)
 {
+    // the module configuration below fills these globals
+    global $arrConf, $arrConfModule;
     //include module files
     include_once "modules/$module_name/configs/default.conf.php";
+    include_once "modules/email_accounts/libs/paloSantoEmail.class.php";
     include_once "modules/$module_name/libs/paloSantoVacations.class.php";
 
     $base_dir=dirname($_SERVER['SCRIPT_FILENAME']);
@@ -54,6 +57,12 @@ function _moduleContent(&$smarty, $module_name)
     $pACL = new paloACL($pDBACL);
     $email_curr = getEmailCurrentUser($pACL);
     $setany = $pACL->hasModulePrivilege($_SESSION['issabel_user'], $module_name, 'setanyemail');
+    $smarty->assign("EMAIL_CSRF", paloEmail::csrfToken());
+    if (($action == 'activate' || $action == 'disactivate') && !paloEmail::csrfRequestValid()) {
+        $smarty->assign("mb_title", _tr("Error"));
+        $smarty->assign("mb_message", _tr("Invalid or expired form token, please try again"));
+        $action = 'report';
+    }
 
     switch($action){
     case "showAllEmails":
@@ -101,7 +110,7 @@ function viewFormVacations($smarty, $module_name, $local_templates_dir, &$pDB,
     $_DATA   = $_POST;
     $action  = getParameter("action");
     $id      = getParameter("id");
-    $email   = isset($_POST['email'])?$_POST['email']:"";
+    $email   = (isset($_POST['email']) && is_string($_POST['email']))?$_POST['email']:"";
     $link_emails = "";
 
     //$_DATA['ini_date'] = isset($_POST['ini_date'])?$_POST['ini_date']:date("d M Y");
@@ -117,10 +126,10 @@ function viewFormVacations($smarty, $module_name, $local_templates_dir, &$pDB,
         $email = $email_curr;
     }
 
-    if(isset($email) && $email!="" && preg_match("/^[a-z0-9]+([\._\-]?[a-z0-9]+[_\-]?)*@[a-z0-9]+([\._\-]?[a-z0-9]+)*(\.[a-z0-9]{2,6})+$/", $email)){
+    if(isset($email) && $email!="" && emailVacationsValidEmail($email)){
         $_DATA['email'] = $email;
         $rowsVacations = $pVacations->getMessageVacationByUser($email);
-        if(isset($rowsVacations) && $rowsVacations!=""){
+        if(is_array($rowsVacations)){
             $_DATA['subject']  = isset($_POST['subject'])?$_POST['subject']:$rowsVacations['subject'];
             $_DATA['body']     = isset($_POST['body'])?$_POST['body']:$rowsVacations['body'];
             $_DATA['ini_date'] = isset($_POST['ini_date'])?$_POST['ini_date']:$rowsVacations['ini_date'];
@@ -144,18 +153,21 @@ function viewFormVacations($smarty, $module_name, $local_templates_dir, &$pDB,
     }
     $smarty->assign("ID", $id); //persistence id with input hidden in tpl
 
+    $activate = "disabled";
     $statusSieve = $pVacations->verifySieveStatus();
     if(!$statusSieve['response']){
         $smarty->assign("mb_title", _tr("Alert"));
         $smarty->assign("mb_message",$statusSieve['message']);
-    }
-
-    $activate = "disabled";
-    $scripts = $pVacations->existScriptSieve($email, "scriptTest.sieve");
-
-    if($scripts['actived'] != ""){
-        if(preg_match("/vacations.sieve/",$scripts['actived']))
-            $activate = "enabled";
+    } elseif ($email != '') {
+        $scripts = $pVacations->existScriptSieve($email, paloSantoVacations::SCRIPT_SPAM);
+        if (is_array($scripts)) {
+            if ($scripts['actived'] === paloSantoVacations::SCRIPT_VACATION)
+                $activate = "enabled";
+        } elseif ($pVacations->sieveUnavailable) {
+            // Degrade: show the form with a notice instead of failing
+            $smarty->assign("mb_title", _tr("Alert"));
+            $smarty->assign("mb_message", htmlspecialchars($pVacations->errMsg, ENT_QUOTES, 'UTF-8'));
+        }
     }
 
     $timestamp1 = mktime(0,0,0,date("m",strtotime($_DATA['ini_date'])),date("d",strtotime($_DATA['ini_date'])),date("Y",strtotime($_DATA['ini_date'])));
@@ -183,9 +195,30 @@ function viewFormVacations($smarty, $module_name, $local_templates_dir, &$pDB,
     $smarty->assign("days", _tr("day(s)"));
 
     $htmlForm = $oForm->fetchForm("$local_templates_dir/form.tpl",_tr("Vacations"), $_DATA);
-    $content = "<form  method='POST' style='margin-bottom:0;' action='?menu=$module_name'>".$htmlForm."</form>";
+    $content = "<form  method='POST' style='margin-bottom:0;' action='?menu=$module_name'>".
+        paloEmail::csrfField().$htmlForm."</form>";
 
     return $content;
+}
+
+/* Full mailbox address user@domain, checked with the shared validators. */
+function emailVacationsValidEmail($email)
+{
+    return is_string($email) && strpos($email, '@') !== FALSE && paloEmail::validAccountName($email);
+}
+
+/*
+ * Subject and body go into a Sieve script: subject is one line of at most
+ * 255 characters, body at most 8192 bytes, no control characters except
+ * newlines in the body. Returns an error message or NULL.
+ */
+function emailVacationsCheckMessage($subject, $body)
+{
+    if (!paloSantoVacations::validSubject($subject))
+        return _tr('The subject must be one line of text of at most 255 characters');
+    if (!paloSantoVacations::validBody($body))
+        return _tr('The body must be text of at most 8192 bytes without control characters');
+    return NULL;
 }
 
 function updateEmailVacations($smarty, $module_name, $local_templates_dir,
@@ -195,12 +228,11 @@ function updateEmailVacations($smarty, $module_name, $local_templates_dir,
     $arrFormVacations = createFieldForm();
     $oForm = new paloForm($smarty,$arrFormVacations);
 
-    $id         = getParameter("id");
-    $email      = getParameter("email");
-    $subject    = getParameter("subject");
-    $body       = getParameter("body");
-    $ini_date   = getParameter("ini_date");
-    $end_date   = getParameter("end_date");
+    $email      = (string)getParameter("email");
+    $subject    = (string)getParameter("subject");
+    $body       = paloSantoVacations::normalizeBody((string)getParameter("body"));
+    $ini_date   = (string)getParameter("ini_date");
+    $end_date   = (string)getParameter("end_date");
     $result     = "";
 
     $userAccount = isset($_SESSION['issabel_user'])?$_SESSION['issabel_user']:"";
@@ -211,7 +243,7 @@ function updateEmailVacations($smarty, $module_name, $local_templates_dir,
         $arrErrores = $oForm->arrErroresValidacion;
         if(is_array($arrErrores) && count($arrErrores) > 0){
             foreach($arrErrores as $k=>$v) {
-                $strErrorMsg .= "$k: [$v[mensaje]] <br /> ";
+                $strErrorMsg .= htmlspecialchars("$k: [$v[mensaje]]", ENT_QUOTES, 'UTF-8')." <br /> ";
             }
         }
         $smarty->assign("mb_title", _tr("Validation Error"));
@@ -219,7 +251,7 @@ function updateEmailVacations($smarty, $module_name, $local_templates_dir,
         return;
     }
 
-    if(!preg_match("/^[a-z0-9]+([\._\-]?[a-z0-9]+[_\-]?)*@[a-z0-9]+([\._\-]?[a-z0-9]+)*(\.[a-z0-9]{2,6})+$/", $email)){
+    if(!emailVacationsValidEmail($email)){
         $smarty->assign("mb_title", _tr("Error"));
         $smarty->assign("mb_message",_tr('Email is empty or is not correct. Please write the email account.'));
         return;
@@ -233,11 +265,16 @@ function updateEmailVacations($smarty, $module_name, $local_templates_dir,
         }
     }
 
-    $timestamp0 = mktime(0,0,0,date("m"),date("d"),date("Y"));
+    $msgError = emailVacationsCheckMessage($subject, $body);
+    if (!is_null($msgError)) {
+        $smarty->assign("mb_title", _tr("Error"));
+        $smarty->assign("mb_message", $msgError);
+        return;
+    }
+
     $timestamp1 = mktime(0,0,0,date("m",strtotime($ini_date)),date("d",strtotime($ini_date)),date("Y",strtotime($ini_date)));
     $timestamp2 = mktime(0,0,0,date("m",strtotime($end_date)),date("d",strtotime($end_date)),date("Y",strtotime($end_date)));
 
-    $timeSince = $timestamp0 - $timestamp1;
     //resto a una fecha la otra
     $seconds = $timestamp2 - $timestamp1;
     $dias = $seconds / (60 * 60 * 24);
@@ -270,7 +307,8 @@ function updateEmailVacations($smarty, $module_name, $local_templates_dir,
     }else{
         $msgError = $pVacations->errMsg;
         $pDB->rollBack();
-        $smarty->assign("mb_message", $msgError);
+        $smarty->assign("mb_title", _tr("Error"));
+        $smarty->assign("mb_message", htmlspecialchars($msgError, ENT_QUOTES, 'UTF-8'));
     }
     return;
 }
@@ -282,9 +320,9 @@ function showAllEmails($smarty, $module_name, $local_templates_dir, &$pDB,
 
     $pVacations    = new paloSantoVacations($pDB);
     $oGrid         = new paloSantoGrid($smarty);
-    $id            = getParameter("id");
     $filter_field  = getParameter("filter_field");
-    $filter_value  = getParameter("filter_value");
+    $filter_value  = (string)getParameter("filter_value");
+    if (!in_array($filter_field, array('username', 'vacation'), TRUE)) $filter_field = 'username';
 
     $userAccount = isset($_SESSION['issabel_user'])?$_SESSION['issabel_user']:"";
 
@@ -311,7 +349,7 @@ function showAllEmails($smarty, $module_name, $local_templates_dir, &$pDB,
           $oGrid->pagingShow(true); // show paging section.
 
           $offset = $oGrid->calculateOffset();
-          $arrData = null;
+          $arrData = array();
 
           $arrResult =$pVacations->getVacations($limit, $offset, $filter_field, $filter_value);
           $tmpIDs = 1;
@@ -319,7 +357,11 @@ function showAllEmails($smarty, $module_name, $local_templates_dir, &$pDB,
           if(is_array($arrResult) && $total>0){
               foreach($arrResult as $key => $value){
                   $tmpAccountId = $tmpIDs."Id";
-                  $arrTmp[0] = "<a href='javascript:getAccount(\"".$value['username']."\",\"$tmpAccountId\");' class='getAccount' id='$tmpAccountId' >".$value['username']."</a>";
+                  $arrTmp = array();
+                  $jsCall = 'getAccount('.json_encode((string)$value['username'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT).
+                      ',"'.$tmpAccountId.'");';
+                  $arrTmp[0] = "<a href='javascript:".htmlspecialchars($jsCall, ENT_QUOTES, 'UTF-8')."' class='getAccount' id='$tmpAccountId' >".
+                      htmlspecialchars((string)$value['username'], ENT_QUOTES, 'UTF-8')."</a>";
                   $timestamp0 = mktime(0,0,0,date("m"),date("d"),date("Y"));
                   $timestamp1 = mktime(0,0,0,date("m",strtotime($value['ini_date'])),date("d",strtotime($value['ini_date'])),date("Y",strtotime($value['ini_date'])));
                   $timestamp2 = mktime(0,0,0,date("m",strtotime($value['end_date'])),date("d",strtotime($value['end_date'])),date("Y",strtotime($value['end_date'])));
@@ -346,11 +388,11 @@ function showAllEmails($smarty, $module_name, $local_templates_dir, &$pDB,
                   $value['ini_date'] = isset($value['ini_date'])?$value['ini_date']:date("d M Y");
                   $value['end_date'] = isset($value['end_date'])?$value['end_date']:date("d M Y");
                   $infoHtml .= "<div id='".$tmpIDs."Idinfo'>";
-                  $infoHtml .= "<div style='display: none;'>".$value['subject']."</div>";
-                  $infoHtml .= "<div style='display: none;'>".$value['body']."</div>";
-                  $infoHtml .= "<div style='display: none;'>".$value['vacation']."</div>";
-                  $infoHtml .= "<div style='display: none;'>".$value['ini_date']."</div>";
-                  $infoHtml .= "<div style='display: none;'>".$value['end_date']."</div>";
+                  // getAccount() reads these with .text(): escaped HTML round-trips
+                  foreach (array('subject', 'body', 'vacation', 'ini_date', 'end_date') as $k) {
+                      $infoHtml .= "<div style='display: none;'>".
+                          htmlspecialchars((string)$value[$k], ENT_QUOTES, 'UTF-8')."</div>";
+                  }
                   $infoHtml .= "</div>";
                   $arrData[] = $arrTmp;
                   $tmpIDs++;
@@ -373,13 +415,10 @@ function showAllEmails($smarty, $module_name, $local_templates_dir, &$pDB,
                 "vacation" => _tr("Vacations Activated"),
                                 );
 
-          if(!is_null($filter_field)){
-                $nameField = $arrFilter[$filter_field];
-          }else{
-        $nameField = "";
-          }
+          $nameField = isset($arrFilter[$filter_field]) ? $arrFilter[$filter_field] : "";
 
-          $oGrid->addFilterControl(_tr("Filter applied: ").$nameField." = ".$filter_value, $_POST, array("filter_field" => "username" ,"filter_value" => ""));
+          $oGrid->addFilterControl(_tr("Filter applied: ").$nameField." = ".
+              htmlspecialchars($filter_value, ENT_QUOTES, 'UTF-8'), $_POST, array("filter_field" => "username" ,"filter_value" => ""));
           $htmlFilter = $oFilterForm->fetchForm("$local_templates_dir/filterEmailGrid.tpl","",$_POST);
           //end section filter
 

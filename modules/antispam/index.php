@@ -23,12 +23,14 @@
 
 function _moduleContent(&$smarty, $module_name)
 {
+    // the module configuration below fills these globals
+    global $arrConf, $arrConfModule;
     //include issabel framework
     include_once "libs/paloSantoGrid.class.php";
     include_once "libs/paloSantoForm.class.php";
     include_once "libs/paloSantoConfig.class.php";
     include_once "configs/email.conf.php";
-    include_once "libs/cyradm.php";
+    include_once "modules/email_accounts/libs/paloSantoEmail.class.php";
     //include module files
     include_once "modules/$module_name/configs/default.conf.php";
     include_once "modules/$module_name/libs/paloSantoAntispam.class.php";
@@ -44,6 +46,12 @@ function _moduleContent(&$smarty, $module_name)
     $templates_dir=(isset($arrConfModule['templates_dir']))?$arrConfModule['templates_dir']:'themes';
     $local_templates_dir="$base_dir/modules/$module_name/".$templates_dir.'/'.$arrConf['theme'];
     $accion = getAction();
+    $smarty->assign("EMAIL_CSRF", paloEmail::csrfToken());
+    if ($accion == "update" && !paloEmail::csrfRequestValid()) {
+        $smarty->assign("mb_title", _tr("Error"));
+        $smarty->assign("mb_message", _tr("Invalid or expired form token, please try again"));
+        $accion = "report";
+    }
 
     $content = "";
     switch($accion)
@@ -63,21 +71,31 @@ function _moduleContent(&$smarty, $module_name)
 
 function updateAntispam($smarty, $module_name, $local_templates_dir, $arrConf, $arrConfModule)
 {
-    $status    = getParameter("status");
-    $level     = getParameter("levelnum");
-    $header    = getParameter("header");
-    $time_spam = getParameter("time_spam");
-    $politica  = getParameter("politica");
+    $status    = (string)getParameter("status");
+    $level     = (string)getParameter("levelnum");
+    $header    = (string)getParameter("header");
+    $time_spam = (string)getParameter("time_spam");
+    $politica  = (string)getParameter("politica");
 
     $objAntispam = new paloSantoAntispam(
         $arrConfModule['path_postfix'],
         $arrConfModule['path_spamassassin'],
         $arrConfModule['file_master_cf'],
         $arrConfModule['file_local_cf']);
+
+    if (!$objAntispam->isSpamAssassinAvailable()) {
+        $smarty->assign("mb_title", _tr("Alert"));
+        $smarty->assign("mb_message", _tr("SpamAssassin is not installed on this system"));
+        return formAntispam($smarty, $module_name, $local_templates_dir, $arrConf, $arrConfModule);
+    }
+    if (!in_array($politica, array('marcar_asusto', 'capturar_spam'), TRUE)) $politica = 'marcar_asusto';
+    if (!in_array($time_spam, array('one_week', 'two_week', 'one_month'), TRUE)) $time_spam = 'one_month';
+
     $isOk = $objAntispam->changeFileLocal($level,$header);
     if($isOk === false){
         $smarty->assign("mb_title", _tr("Error"));
-        $smarty->assign("mb_message", $objAntispam->errMsg);
+        $smarty->assign("mb_message", htmlspecialchars($objAntispam->errMsg, ENT_QUOTES, 'UTF-8'));
+        return formAntispam($smarty, $module_name, $local_templates_dir, $arrConf, $arrConfModule);
     }
 
     if($status == "on"){
@@ -85,7 +103,7 @@ function updateAntispam($smarty, $module_name, $local_templates_dir, $arrConf, $
 
         if($isOk === false){
             $smarty->assign("mb_title", _tr("Error"));
-            $smarty->assign("mb_message", $objAntispam->errMsg);
+            $smarty->assign("mb_message", htmlspecialchars($objAntispam->errMsg, ENT_QUOTES, 'UTF-8'));
         }else{
             $smarty->assign("mb_title", _tr("Message"));
             $smarty->assign("mb_message", _tr("Successfully Activated Service Antispam"));
@@ -95,7 +113,7 @@ function updateAntispam($smarty, $module_name, $local_templates_dir, $arrConf, $
 
         if($isOk === false){
             $smarty->assign("mb_title", _tr("Error"));
-            $smarty->assign("mb_message", $objAntispam->errMsg);
+            $smarty->assign("mb_message", htmlspecialchars($objAntispam->errMsg, ENT_QUOTES, 'UTF-8'));
         }else{
             $smarty->assign("mb_title", _tr("Message"));
             $smarty->assign("mb_message", _tr("Successfully Desactivated Service Antispam"));
@@ -116,7 +134,12 @@ function formAntispam($smarty, $module_name, $local_templates_dir, $arrConf, $ar
     $smarty->assign("icon", "modules/$module_name/images/email_antispam.png");
 
 
+    $arrData = array();
     $objAntispam = new paloSantoAntispam($arrConfModule['path_postfix'], $arrConfModule['path_spamassassin'],$arrConfModule['file_master_cf'], $arrConfModule['file_local_cf']);
+    if (!$objAntispam->isSpamAssassinAvailable()) {
+        $smarty->assign("mb_title", _tr("Alert"));
+        $smarty->assign("mb_message", _tr("SpamAssassin is not installed on this system"));
+    }
     $activated = $objAntispam->isActiveSpamFilter();
     if($activated){
         $arrData['status'] = "on";
@@ -138,7 +161,8 @@ function formAntispam($smarty, $module_name, $local_templates_dir, $arrConf, $ar
     $smarty->assign("levelNUM", $arrData['levelNUM']);
     $smarty->assign("level", _tr('Level'));
     $htmlForm = $oForm->fetchForm("$local_templates_dir/form.tpl", _tr("Antispam"), $arrData);
-    $contenidoModulo = "<form  method='POST' style='margin-bottom:0;' action='?menu=$module_name'>".$htmlForm."</form>";
+    $contenidoModulo = "<form  method='POST' style='margin-bottom:0;' action='?menu=$module_name'>".
+        paloEmail::csrfField().$htmlForm."</form>";
 
     return $contenidoModulo;
 }

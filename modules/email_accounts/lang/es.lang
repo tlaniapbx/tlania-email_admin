@@ -77,5 +77,10 @@ $arrLangModule=array(
 "Reconstruct MailBox" => "Reconstruir Buzón",
 "Reconstruct" => "Reconstruir",
 "Domain ID is not valid" => "ID del dominio no es válido",
+"Invalid or expired form token, please try again" => "El formulario es inválido o expiró, intente de nuevo",
+"The MailBox couldn't be reconstructed." => "No se pudo reconstruir el buzón.",
+"Username is not valid" => "El nombre de usuario no es válido",
+"Quota is not valid" => "La cuota no es válida",
+"Failed to login to IMAP" => "No se pudo iniciar sesión en IMAP",
 );
 ?>

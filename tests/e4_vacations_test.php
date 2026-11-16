@@ -1,0 +1,200 @@
+<?php
+/*
+ * vacations: Sieve script built from validated subject/body with RFC 5228
+ * string escaping (quotes, backslashes, newlines), uploaded from memory over
+ * a ManageSieve session (no shell, no fixed /tmp file), degraded notice when
+ * ManageSieve is unavailable, CSRF on activate/disactivate.
+ *
+ * Usage: php tests/e4_vacations_test.php   (E4_REPO=<tree> to test another)
+ */
+require __DIR__.'/e4_bootstrap.php';
+
+$lib = "$repo/modules/vacations/libs/paloSantoVacations.class.php";
+$index = "$repo/modules/vacations/index.php";
+require_once $lib;
+load_module($index);
+
+/* Decode the quoted strings of a Sieve script (RFC 5228 2.4.2). */
+function sieve_strings($script)
+{
+    $out = array();
+    $n = strlen($script);
+    for ($i = 0; $i < $n; $i++) {
+        if ($script[$i] == '#') { while ($i < $n && $script[$i] != "\n") $i++; continue; }
+        if ($script[$i] != '"') continue;
+        $s = '';
+        for ($i++; $i < $n && $script[$i] != '"'; $i++) {
+            if ($script[$i] == '\\' && $i + 1 < $n) $i++;
+            $s .= $script[$i];
+        }
+        $out[] = $s;
+    }
+    return $out;
+}
+
+/* Fake ManageSieve session recording every operation. */
+class FakeSieve
+{
+    public $log = array();
+    public $scripts = array();
+    public $active = '';
+    function listScripts() { $this->log[] = 'list'; return array('scripts' => array_keys($this->scripts), 'active' => $this->active); }
+    function putScript($n, $c) { $this->log[] = "put $n"; $this->scripts[$n] = $c; return TRUE; }
+    function setActive($n) { $this->log[] = "active $n"; $this->active = $n; return TRUE; }
+    function deleteScript($n) { $this->log[] = "delete $n"; unset($this->scripts[$n]); return TRUE; }
+    function close() {}
+}
+
+section('script escaping', function () {
+    if (!method_exists('paloSantoVacations', 'buildScript')) { check('paloSantoVacations::buildScript exists', FALSE); return; }
+    $subject = 'Out "of" office \\ back {soon}';
+    $body = "Line \"one\" with \\ backslash\nLine two\n\n\"; fileinto \"x\"; #\n";
+    $script = paloSantoVacations::buildScript($subject, $body, FALSE);
+    $strings = sieve_strings($script);
+    check('subject string decodes to the input', in_array($subject, $strings, TRUE), var_export($strings, TRUE));
+    $mime = '';
+    foreach ($strings as $s) if (strpos($s, 'MIME-Version') === 0) $mime = $s;
+    check('body decodes inside the :mime string', $mime !== '' && strpos(str_replace("\r\n", "\n", $mime), "\n\n".$body) !== FALSE,
+        var_export($mime, TRUE));
+    check('quotes escaped', strpos($script, ':subject "Out \\"of\\" office \\\\ back {soon}"') !== FALSE);
+    $code = preg_replace('/"(?:\\\\.|[^"\\\\])*"/s', '""', $script);
+    check('a body cannot add commands: one vacation action only', substr_count($code, 'fileinto') == 0
+        && preg_match_all('/^\s*vacation\b/m', $code) == 1, $code);
+    check('script uses CRLF line endings', strpos(str_replace("\r\n", '', $script), "\n") === FALSE);
+    $s2 = paloSantoVacations::buildScript("Bad\r\nX-Header: y", 'b', FALSE);
+    check('stored subject with CRLF stays on one line', in_array('Bad X-Header: y', sieve_strings($s2), TRUE));
+    $s3 = paloSantoVacations::buildScript('S', 'B', TRUE);
+    check('spam capture rules kept', strpos($s3, 'fileinto "Spam"') !== FALSE && strpos($s3, 'require ["fileinto","vacation"];') === 0);
+});
+
+section('subject/body validation', function () {
+    if (!method_exists('paloSantoVacations', 'validSubject')) { check('validators exist', FALSE); return; }
+    check('subject ok', paloSantoVacations::validSubject('Auto-Reply: Fuera de la oficina ñ'));
+    check('subject newline refused', !paloSantoVacations::validSubject("a\nb"));
+    check('subject control char refused', !paloSantoVacations::validSubject("a\x07b"));
+    check('subject 255 chars ok', paloSantoVacations::validSubject(str_repeat('é', 255)));
+    check('subject 256 chars refused', !paloSantoVacations::validSubject(str_repeat('a', 256)));
+    check('subject invalid UTF-8 refused', !paloSantoVacations::validSubject("\xff"));
+    check('body newlines ok', paloSantoVacations::validBody("a\r\nb\nc"));
+    check('body control char refused', !paloSantoVacations::validBody("a\x01b"));
+    check('body tab refused', !paloSantoVacations::validBody("a\tb"));
+    check('body over 8192 bytes refused', !paloSantoVacations::validBody(str_repeat('a', 8193)));
+    check('empty body refused', !paloSantoVacations::validBody(''));
+    check('index: message check rejects a newline subject',
+        function_exists('emailVacationsCheckMessage') && !is_null(emailVacationsCheckMessage("x\ny", 'b'))
+        && is_null(emailVacationsCheckMessage('x', "b\nc")));
+});
+
+section('upload over ManageSieve, no fixed temp file', function () {
+    if (!property_exists('paloSantoVacations', 'sieveFactory')) { check('sieve session is injectable', FALSE); return; }
+    reset_state();
+    $fake = new FakeSieve();
+    $fake->scripts['scriptTest.sieve'] = 'x';
+    $fake->active = 'scriptTest.sieve';
+    paloSantoVacations::$sieveFactory = function ($email) use ($fake) { $GLOBALS['sieve_user'] = $email; return $fake; };
+    $today = date('Y-m-d');
+    $GLOBALS['db_handler'] = function ($m, $sql, $p) use ($today) {
+        if ($m == 'getFirstRowQuery' && strpos($sql, 'messages_vacations') !== FALSE)
+            return array('account' => 'ana@example.com', 'ini_date' => $today, 'end_date' => $today,
+                'subject' => 'Away "now"', 'body' => "Back on {END_DATE}\\", 'vacation' => 'yes');
+        return NULL;
+    };
+    $db = new paloDB();
+    $v = new paloSantoVacations($db);
+    $r = $v->updateVacationMessageAccount('ana@example.com');
+    check('activation succeeds', $r === TRUE, (string)$v->errMsg);
+    check('session opened for the account', isset($GLOBALS['sieve_user']) && $GLOBALS['sieve_user'] === 'ana@example.com');
+    check('vacations.sieve uploaded and activated', in_array('put vacations.sieve', $fake->log)
+        && $fake->active === 'vacations.sieve', implode(', ', $fake->log));
+    $script = isset($fake->scripts['vacations.sieve']) ? $fake->scripts['vacations.sieve'] : '';
+    check('uploaded script keeps spam rules and escapes', strpos($script, 'fileinto "Spam"') !== FALSE
+        && in_array('Away "now"', sieve_strings($script), TRUE));
+    foreach ($GLOBALS['run_log'] as $c)
+        check('only argv helper calls: '.implode(' ', $c[0]), $c[0][0] === '/usr/bin/issabel-helper' && is_null($c[1]));
+    check('no /tmp/vacations.sieve left', !file_exists('/tmp/vacations.sieve') || filemtime('/tmp/vacations.sieve') < time() - 60);
+
+    // end of the vacation: script removed, spam script reactivated
+    $fake->log = array();
+    $GLOBALS['db_handler'] = function ($m, $sql, $p) {
+        if ($m == 'getFirstRowQuery') return array('account' => 'ana@example.com', 'ini_date' => '2001-01-01',
+            'end_date' => '2001-01-02', 'subject' => 's', 'body' => 'b', 'vacation' => 'yes');
+        return NULL;
+    };
+    $r = $v->updateVacationMessageAccount('ana@example.com');
+    check('deactivation succeeds', $r === TRUE, (string)$v->errMsg);
+    check('deactivation: removed, spam reactivated', in_array('delete vacations.sieve', $fake->log)
+        && $fake->active === 'scriptTest.sieve', implode(', ', $fake->log));
+    paloSantoVacations::$sieveFactory = NULL;
+});
+
+section('ManageSieve unavailable', function () {
+    if (!property_exists('paloSantoVacations', 'sieveFactory')) { check('sieve session is injectable', FALSE); return; }
+    paloSantoVacations::$sieveFactory = function ($email) { return 'Vacation messages are not available: the ManageSieve library is not installed'; };
+    $db = new paloDB();
+    $v = new paloSantoVacations($db);
+    check('existScriptSieve: NULL', is_null($v->existScriptSieve('ana@example.com', 'scriptTest.sieve')));
+    check('flagged unavailable with a notice', $v->sieveUnavailable && strpos($v->errMsg, 'not available') !== FALSE);
+    check('hostile account refused before connecting', is_null($v->existScriptSieve("a@b.com\r\nLOGOUT", 'x')) && !$v->sieveUnavailable);
+    paloSantoVacations::$sieveFactory = NULL;
+});
+
+section('grid filter is not SQL', function () {
+    reset_state();
+    $db = new paloDB();
+    $v = new paloSantoVacations($db);
+    $v->getVacations(10, 0, 'username = 1 OR 1; --', 'x');
+    $v->getVacations('10; DROP', '0', 'username', 'ab');
+    $sqls = array();
+    foreach ($GLOBALS['db_log'] as $q) $sqls[] = $q[1];
+    check('unknown filter field ignored', strpos($sqls[0], 'OR 1') === FALSE, $sqls[0]);
+    check('limit forced to int', strpos($sqls[1], 'DROP') === FALSE && $GLOBALS['db_log'][1][2] === array('ab%'));
+});
+
+section('index: csrf on activate', function () use ($repo) {
+    if (!function_exists('_moduleContent')) { check('index loaded', FALSE); return; }
+    $fake = new FakeSieve();
+    paloSantoVacations::$sieveFactory = function ($email) use ($fake) { return $fake; };
+    $GLOBALS['acl_profile'] = array('login' => 'ana', 'domain' => 'example.com');
+    $GLOBALS['acl_setany'] = FALSE;
+    $smarty = new FakeSmarty();
+    chdir($repo);
+    $post = array('activate' => '1', 'email' => 'ana@example.com', 'subject' => 'S',
+        'body' => 'B', 'ini_date' => date('d M Y'), 'end_date' => date('d M Y'));
+
+    reset_state();
+    $_POST = $post;
+    _moduleContent($smarty, 'vacations');
+    $writes = 0;
+    foreach ($GLOBALS['db_log'] as $q) if ($q[0] == 'genQuery') $writes++;
+    check('no token: nothing written', $writes == 0 && !in_array('put vacations.sieve', $fake->log));
+    check('no token: error shown', isset($smarty->vars['mb_message']) && strpos($smarty->vars['mb_message'], 'token') !== FALSE);
+
+    reset_state();
+    $_POST = $post + array('email_csrf' => csrf_token());
+    $_POST['subject'] = "Bad\nsubject";
+    _moduleContent($smarty, 'vacations');
+    $writes = 0;
+    foreach ($GLOBALS['db_log'] as $q) if ($q[0] == 'genQuery') $writes++;
+    check('token + bad subject: refused before saving', $writes == 0);
+
+    reset_state();
+    $_POST = $post + array('email_csrf' => csrf_token());
+    $html = _moduleContent($smarty, 'vacations');
+    $writes = 0;
+    foreach ($GLOBALS['db_log'] as $q) if ($q[0] == 'genQuery') $writes++;
+    check('token: message saved', $writes >= 2, var_export($GLOBALS['db_log'], TRUE));
+    check('form carries the token', strpos((string)$html, csrf_token()) !== FALSE);
+    paloSantoVacations::$sieveFactory = NULL;
+    chdir(sys_get_temp_dir());
+});
+
+section('source', function () use ($lib, $index) {
+    foreach (array($lib, $index) as $f) {
+        $src = file_get_contents($f);
+        check(basename(dirname($f)).'/'.basename($f).': no shell', !preg_match('/\b(exec|shell_exec|system|passthru|popen)\s*\(/', $src));
+        check(basename($f).': no fixed /tmp path', strpos($src, '/tmp/') === FALSE);
+        check(basename($f).': no sudo service', strpos($src, 'sudo') === FALSE);
+    }
+});
+
+finish();

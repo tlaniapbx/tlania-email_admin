@@ -25,11 +25,12 @@
 
 function _moduleContent(&$smarty, $module_name)
 {
+    // the module configuration below fills these globals
+    global $arrConf, $arrConfModule;
     include_once "libs/paloSantoGrid.class.php";
-    include_once "libs/paloSantoEmail.class.php";
+    include_once "modules/email_accounts/libs/paloSantoEmail.class.php";
     include_once "libs/paloSantoConfig.class.php";
     include_once "libs/paloSantoForm.class.php";
-    include_once "libs/cyradm.php";
     include_once "configs/email.conf.php";
     //include module files
     include_once "modules/$module_name/configs/default.conf.php";
@@ -50,13 +51,16 @@ function _moduleContent(&$smarty, $module_name)
     $pDB = new paloDB($arrConf['dsn_conn_database']);
 
     if(!empty($pDB->errMsg)) {
-        echo "ERROR DE DB: $pDB->errMsg <br>";
+        $smarty->assign("mb_title", _tr("Error"));
+        $smarty->assign("mb_message", htmlspecialchars($pDB->errMsg, ENT_QUOTES, 'UTF-8'));
     }
 
     $virtual_postfix = FALSE; // indica si se debe escribir el archivo /etc/postfix/virtual
 
     $content = "";
     $accion = getAction();
+    $smarty->assign("EMAIL_CSRF", paloEmail::csrfToken());
+    if (!emailDomainsCsrfGuard($smarty, $accion)) $accion = "report";
     switch($accion)
     {
 
@@ -85,12 +89,22 @@ function _moduleContent(&$smarty, $module_name)
 }
 
 
+/* Write actions need the session CSRF token; FALSE (with a message) when missing. */
+function emailDomainsCsrfGuard($smarty, $accion)
+{
+    if (!in_array($accion, array('save', 'delete'), TRUE)) return TRUE;
+    if (paloEmail::csrfRequestValid()) return TRUE;
+    $smarty->assign("mb_title", _tr("Error"));
+    $smarty->assign("mb_message", _tr("Invalid or expired form token, please try again"));
+    return FALSE;
+}
+
 function viewFormDomain($smarty, $module_name, $local_templates_dir, &$pDB, $arrConf)
 {
     $pEmail = new paloEmail($pDB);
     $oGrid  = new paloSantoGrid($smarty);
     $arrDomains = $pEmail->getDomains();
-    $end = count($arrDomains);
+    $end = is_array($arrDomains) ? count($arrDomains) : 0;
 
     $arrData = array();
     $oGrid->pagingShow(true);
@@ -117,7 +131,8 @@ function viewFormDomain($smarty, $module_name, $local_templates_dir, &$pDB, $arr
 	    if($cont > $limitSuperior)
 		break;
 	    if($cont >= $limitInferior & $cont <= $limitSuperior){
-		$arrTmp[0] = "&nbsp;<a href='?menu=email_domains&action=view&id=".$domain[0]."'>$domain[1]</a>";
+		$arrTmp[0] = "&nbsp;<a href='?menu=email_domains&amp;action=view&amp;id=".(int)$domain[0]."'>".
+		    htmlspecialchars((string)$domain[1], ENT_QUOTES, 'UTF-8')."</a>";
 		//obtener el numero de cuentas que posee ese email
 		$arrTmp[1] = $pEmail->getNumberOfAccounts($domain[0]);
 		$arrData[] = $arrTmp;
@@ -155,11 +170,17 @@ function newDomain($smarty, $module_name, $local_templates_dir, &$pDB, $arrConf)
     $formValues['domain_name']='';
 
     if($action=="view" || $action=="view_edit"){ // the action is to view or view_edit.
-	 $arrDomain = $pEmail->getDomains($id);
+        $arrDomain = ctype_digit((string)$id) ? $pEmail->getDomains($id) : FALSE;
+        if (!is_array($arrDomain) || count($arrDomain) == 0) {
+            $smarty->assign('mb_title', _tr('Error'));
+            $smarty->assign('mb_message', _tr('Domain not found by ID'));
+            return viewFormDomain($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
+        }
         // Conversion de formato
         $arrTmp['domain_name']  = $arrDomain[0][1];
         $arrTmp['id_domain']    = $arrDomain[0][0];
-	$formValues = $arrTmp;
+        $smarty->assign('id_domain', $arrDomain[0][0]);
+        $formValues = $arrTmp;
     }
 
     $smarty->assign("SAVE", _tr("Save"));
@@ -192,16 +213,18 @@ function deleteDomain($smarty, $module_name, $local_templates_dir, &$pDB, $arrCo
         if (is_array($arrList) && count($arrList) > 0) {
             /*** 1) Existen listas creadas asignadas a ese dominio **/
             $smarty->assign("mb_title",_tr("Error"));
-            $smarty->assign("mb_message", _tr("Please before to delete a domain delete all email lists asociated to ").$sNombreDominio);
+            $smarty->assign("mb_message", _tr("Please before to delete a domain delete all email lists asociated to ").
+                htmlspecialchars($sNombreDominio, ENT_QUOTES, 'UTF-8'));
         } elseif(is_array($arrAccounts) && count($arrAccounts) > 0) {
             /*** 2) Existen creada cuentas de correos que corresponden a ese dominio ***/
             $smarty->assign("mb_title",_tr("Error"));
-            $smarty->assign("mb_message", _tr("Please before to delete a domain delete all email accounts asociated to ").$sNombreDominio);
+            $smarty->assign("mb_message", _tr("Please before to delete a domain delete all email accounts asociated to ").
+                htmlspecialchars($sNombreDominio, ENT_QUOTES, 'UTF-8'));
         } else {
             $bExito = $pEmail->deleteDomain($sNombreDominio);
             if (!$bExito) {
         	   $smarty->assign("mb_title",_tr("Error"));
-        	   $smarty->assign("mb_message", $pEmail->errMsg);
+        	   $smarty->assign("mb_message", htmlspecialchars($pEmail->errMsg, ENT_QUOTES, 'UTF-8'));
             } else {
         	   $smarty->assign("mb_message", _tr("Domain has been deleted"));
             }
@@ -227,18 +250,19 @@ function saveDomain($smarty, $module_name, $local_templates_dir, &$pDB, $arrConf
         $strErrorMsg = "<b>"._tr("The following fields contain errors").":</b><br/>";
         if(is_array($arrErrores) && count($arrErrores) > 0){
             foreach($arrErrores as $k=>$v)
-                $strErrorMsg .= "$k, ";
+                $strErrorMsg .= htmlspecialchars($k, ENT_QUOTES, 'UTF-8').", ";
         }
         $smarty->assign("mb_message", $strErrorMsg);
         $content = $oForm->fetchForm("$local_templates_dir/form_domain.tpl", _tr("New Domain"), $_POST);
     }
     else{
+	$error = '';
 	$pDB->beginTransaction();
 	$bExito=create_email_domain($pDB,$error);
 	if (!$bExito){
 	    $pDB->rollBack();
 	    $smarty->assign("mb_title",_tr("Error"));
-	    $smarty->assign("mb_message", $error);
+	    $smarty->assign("mb_message", htmlspecialchars($error, ENT_QUOTES, 'UTF-8'));
 	    $content = $oForm->fetchForm("$local_templates_dir/form_domain.tpl", _tr("New Domain"), $_POST);
 	}
 	else{
@@ -273,7 +297,8 @@ function create_email_domain($pDB,&$errMsg)
     $bReturn=FALSE;
     $pEmail = new paloEmail($pDB);
 
-    $bExito = $pEmail->createDomain(strtolower($_POST['domain_name']));
+    $domain = isset($_POST['domain_name']) ? strtolower(trim((string)$_POST['domain_name'])) : '';
+    $bExito = $pEmail->createDomain($domain);
     if (!$bExito) $errMsg = _tr($pEmail->errMsg);
     return $bExito;
 }

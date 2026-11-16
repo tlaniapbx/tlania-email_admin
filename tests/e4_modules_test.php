@@ -1,0 +1,298 @@
+<?php
+/*
+ * Module pages: CSRF rejected on email_accounts / email_domains / antispam
+ * writes, CSV import parsed with an explicit escape and read in place (no
+ * fixed /tmp copy), escaped grids, antispam notice when SpamAssassin is
+ * missing (spamd absent or spamconfig exit 2), email_stats E_ALL clean,
+ * webmail plugin never echoes a password.
+ *
+ * The module index.php files define functions with the same names, so each
+ * part runs in its own PHP process: `php tests/e4_modules_test.php` runs all
+ * of them; `php tests/e4_modules_test.php <part>` runs one.
+ * E4_REPO=<tree> tests another checkout.
+ */
+$parts = array('accounts', 'domains', 'antispam', 'stats', 'webmail');
+
+if ($argc < 2) {
+    $rc = 0;
+    foreach ($parts as $p) {
+        echo "== $p\n";
+        passthru(escapeshellarg(PHP_BINARY).' '.escapeshellarg(__FILE__).' '.escapeshellarg($p), $r);
+        if ($r != 0) $rc = 1;
+    }
+    echo ($rc == 0) ? "ALL PARTS PASS\n" : "SOME PARTS FAILED\n";
+    exit($rc);
+}
+
+require __DIR__.'/e4_bootstrap.php';
+$part = $argv[1];
+
+function run_module($module)
+{
+    global $repo;
+    $smarty = new FakeSmarty();
+    chdir($repo);
+    $html = _moduleContent($smarty, $module);
+    chdir(sys_get_temp_dir());
+    return array($smarty, (string)$html);
+}
+
+function token_error($smarty)
+{
+    return isset($smarty->vars['mb_message']) && strpos($smarty->vars['mb_message'], 'token') !== FALSE;
+}
+
+if ($part == 'accounts') {
+    load_module("$repo/modules/email_accounts/index.php");
+
+    section('accounts: csrf', function () {
+        $writes = array(
+            'delete' => array('delete' => '1', 'username' => 'bob@example.com'),
+            'save' => array('save' => '1', 'domain_name' => 'example.com', 'address' => 'bob',
+                'password1' => 'pw', 'password2' => 'pw', 'quota' => '100'),
+            'edit_quota' => array('edit_quota' => '1', 'username' => 'bob@example.com', 'quota' => '5', 'old_quota' => '1'),
+        );
+        foreach ($writes as $name => $post) {
+            reset_state();
+            $_POST = $post;
+            list($smarty) = run_module('email_accounts');
+            check("$name without token: no helper call", count(helper_calls()) == 0, var_export($GLOBALS['run_log'], TRUE));
+            check("$name without token: error shown", token_error($smarty));
+        }
+        reset_state();
+        $_GET = array('action' => 'reconstruir', 'username' => 'bob@example.com');
+        run_module('email_accounts');
+        check('reconstruct link without token: no helper call', count(helper_calls()) == 0);
+
+        reset_state();
+        $_POST = $writes['delete'] + array('email_csrf' => csrf_token());
+        run_module('email_accounts');
+        $c = helper_calls();
+        check('delete with token: helper called', count($c) == 1 && in_array('--deleteaccount', $c[0][0]));
+
+        reset_state();
+        $_POST = $writes['save'] + array('email_csrf' => csrf_token());
+        run_module('email_accounts');
+        $c = helper_calls();
+        check('save with token: account created, password on stdin', count($c) == 1
+            && in_array('--password-stdin', $c[0][0]) && $c[0][1] === "pw\n" && !in_array('pw', $c[0][0], TRUE),
+            var_export($GLOBALS['run_log'], TRUE));
+    });
+
+    section('accounts: csv import', function () {
+        if (!function_exists('emailAccountsReadCsvRow')) { check('emailAccountsReadCsvRow exists', FALSE); return; }
+        $f = $GLOBALS['scratch'].'/import.csv';
+        file_put_contents($f, "u1,\"p\\\",100\nu2,\"a,b\"\"c\",200\n");
+        $h = fopen($f, 'r');
+        $r1 = emailAccountsReadCsvRow($h);
+        $r2 = emailAccountsReadCsvRow($h);
+        fclose($h);
+        check('backslash before the closing quote is data', $r1 === array('u1', 'p\\', '100'), var_export($r1, TRUE));
+        check('RFC 4180 doubled quote', $r2 === array('u2', 'a,b"c', '200'), var_export($r2, TRUE));
+
+        reset_state();
+        $name = 'e4_import_'.getmypid().'.csv';
+        $GLOBALS['EMAIL_ADMIN_IS_UPLOAD'] = function ($p) use ($f) { return $p === $f; };
+        $_FILES = array('file_accounts' => array('name' => $name, 'tmp_name' => $f, 'error' => 0));
+        $_POST = array('save' => '1', 'option_create_account' => 'by_file', 'domain_name' => 'example.com',
+            'email_csrf' => csrf_token());
+        list($smarty) = run_module('email_accounts');
+        $c = helper_calls();
+        check('import: one createaccount per row, passwords on stdin', count($c) == 2
+            && $c[0][1] === "p\\\n" && $c[1][1] === "a,b\"c\n", var_export($GLOBALS['run_log'], TRUE));
+        check('import: upload read in place, no /tmp copy', !file_exists("/tmp/$name") && is_file($f));
+
+        reset_state();
+        file_put_contents($f, "<script>x</script>,p,1\n");
+        $_FILES = array('file_accounts' => array('name' => $name, 'tmp_name' => $f, 'error' => 0));
+        $_POST = array('save' => '1', 'option_create_account' => 'by_file', 'domain_name' => 'example.com',
+            'email_csrf' => csrf_token());
+        list($smarty) = run_module('email_accounts');
+        check('import: hostile name refused and escaped in the report', count(helper_calls()) == 0
+            && strpos($smarty->vars['mb_message'], '<script>') === FALSE
+            && strpos($smarty->vars['mb_message'], '&lt;script&gt;') !== FALSE, $smarty->vars['mb_message']);
+        unset($GLOBALS['EMAIL_ADMIN_IS_UPLOAD']);
+    });
+
+    section('accounts: grid escaping', function () {
+        reset_state();
+        $GLOBALS['db_handler'] = function ($m, $sql, $p) {
+            if ($m == 'fetchTable' && strpos($sql, 'FROM accountuser') !== FALSE)
+                return array(array("x'><script>alert(1)</script>@example.com", 'p', 1, 10));
+            return NULL;
+        };
+        run_module('email_accounts');
+        $cells = is_array($GLOBALS['grid_data']) ? json_encode($GLOBALS['grid_data']) : '';
+        check('grid: account name escaped', $cells !== '' && strpos($cells, '<script>') === FALSE
+            && strpos($cells, "x'>") === FALSE, $cells);
+        check('grid: reconstruct link carries the token', strpos($cells, csrf_token()) !== FALSE);
+    });
+
+    section('accounts: templates carry the token', function () use ($repo) {
+        foreach (array('form_account.tpl', 'edit_quota.tpl') as $t) {
+            $s = file_get_contents("$repo/modules/email_accounts/themes/default/$t");
+            check("$t: email_csrf field", strpos($s, 'name="email_csrf" value="{$EMAIL_CSRF|escape}"') !== FALSE);
+            check("$t: username escaped", strpos($s, '{$username}') === FALSE);
+        }
+    });
+}
+
+if ($part == 'domains') {
+    load_module("$repo/modules/email_domains/index.php");
+
+    section('domains: csrf', function () {
+        foreach (array('save' => array('save' => '1', 'domain_name' => 'example.org'),
+                       'delete' => array('delete' => '1')) as $name => $post) {
+            reset_state();
+            $_POST = $post;
+            $_GET = array('id' => '1');
+            list($smarty) = run_module('email_domains');
+            check("$name without token: no helper call", count(helper_calls()) == 0);
+            check("$name without token: error shown", token_error($smarty));
+        }
+        reset_state();
+        $_POST = array('save' => '1', 'domain_name' => 'Example.ORG', 'email_csrf' => csrf_token());
+        run_module('email_domains');
+        $c = helper_calls();
+        check('save with token: domain created lowercase', count($c) == 1
+            && $c[0][0] === array('/usr/bin/issabel-helper', 'email_account', '--createdomain', 'example.org'),
+            var_export($GLOBALS['run_log'], TRUE));
+
+        reset_state();
+        $_POST = array('save' => '1', 'domain_name' => "x.org\nrelayhost=evil", 'email_csrf' => csrf_token());
+        run_module('email_domains');
+        check('save with token: hostile domain refused before the helper', count(helper_calls()) == 0);
+    });
+
+    section('domains: grid escaping', function () {
+        reset_state();
+        $GLOBALS['db_handler'] = function ($m, $sql, $p) {
+            if ($m == 'fetchTable' && strpos($sql, 'FROM domain') !== FALSE) return array(array(1, '<b>x</b>.com'));
+            if ($m == 'getFirstRowQuery') return array(0);
+            return NULL;
+        };
+        run_module('email_domains');
+        $cells = json_encode($GLOBALS['grid_data']);
+        check('grid: domain escaped', strpos($cells, '<b>') === FALSE && strpos($cells, '&lt;b&gt;') !== FALSE, $cells);
+    });
+}
+
+if ($part == 'antispam') {
+    load_module("$repo/modules/antispam/index.php");
+    require_once "$repo/modules/antispam/libs/paloSantoAntispam.class.php";
+    $spamd = $GLOBALS['scratch'].'/spamd';
+    file_put_contents($spamd, "#!/bin/sh\n");
+    chmod($spamd, 0755);
+
+    $post = array('update' => '1', 'status' => 'on', 'levelnum' => '5', 'header' => '[SPAM]',
+        'politica' => 'capturar_spam', 'time_spam' => 'one_week');
+
+    section('antispam: csrf', function () use ($post, $spamd) {
+        $GLOBALS['EMAIL_ADMIN_PATHS']['spamd'] = $spamd;
+        reset_state();
+        $_POST = $post;
+        list($smarty) = run_module('antispam');
+        $sets = 0;
+        foreach (helper_calls() as $c) if (!in_array('--getdeleteperiod', $c[0])) $sets++;
+        check('update without token: no spamconfig change', $sets == 0, var_export($GLOBALS['run_log'], TRUE));
+        check('update without token: error shown', token_error($smarty));
+
+        reset_state();
+        $_POST = $post + array('email_csrf' => csrf_token());
+        list($smarty, $html) = run_module('antispam');
+        $argvs = array_map(function ($c) { return $c[0]; }, helper_calls());
+        check('update with token: level/header argv', in_array(array('/usr/bin/issabel-helper', 'spamconfig',
+            '--setlevelheader', '--requiredhits', '5', '--headersubject', '[SPAM]'), $argvs, TRUE), var_export($argvs, TRUE));
+        check('update with token: enable with delete period', in_array(array('/usr/bin/issabel-helper', 'spamconfig',
+            '--enablespamfilter', '--deleteperiod', '7'), $argvs, TRUE));
+        check('form carries the token', strpos($html, csrf_token()) !== FALSE);
+
+        reset_state();
+        $_POST = array_merge($post, array('header' => "x\nloadplugin Evil", 'email_csrf' => csrf_token()));
+        run_module('antispam');
+        $sets = 0;
+        foreach (helper_calls() as $c) if (!in_array('--getdeleteperiod', $c[0])) $sets++;
+        check('hostile header refused before spamconfig', $sets == 0);
+    });
+
+    section('antispam: degrade without SpamAssassin', function () use ($post, $spamd) {
+        $GLOBALS['EMAIL_ADMIN_PATHS']['spamd'] = $GLOBALS['scratch'].'/no-spamd';
+        reset_state();
+        $_POST = $post + array('email_csrf' => csrf_token());
+        list($smarty) = run_module('antispam');
+        $sets = 0;
+        foreach (helper_calls() as $c) if (!in_array('--getdeleteperiod', $c[0])) $sets++;
+        check('spamd missing: no change attempted', $sets == 0);
+        check('spamd missing: notice', strpos($smarty->vars['mb_message'], 'not installed') !== FALSE);
+
+        $GLOBALS['EMAIL_ADMIN_PATHS']['spamd'] = $spamd;
+        reset_state();
+        $GLOBALS['run_handler'] = function ($argv, $stdin) {
+            return (isset($argv[1]) && $argv[1] == 'spamconfig') ? array(2, array('ERR: spamassassin missing')) : array(0, array());
+        };
+        $_POST = $post + array('email_csrf' => csrf_token());
+        list($smarty) = run_module('antispam');
+        check('spamconfig exit 2: notice', strpos($smarty->vars['mb_message'], 'not installed') !== FALSE,
+            (string)$smarty->vars['mb_message']);
+        foreach ($GLOBALS['run_log'] as $c) if ($c[0][0] !== '/usr/bin/issabel-helper')
+            check('service status via systemctl argv', $c[0] === array('/usr/bin/systemctl', 'is-active', '--quiet', 'spamassassin.service'));
+    });
+
+    section('antispam: source', function () use ($repo) {
+        $src = file_get_contents("$repo/modules/antispam/libs/paloSantoAntispam.class.php");
+        check('no shell, no sudo service', !preg_match('/\b(exec|shell_exec|system|passthru)\s*\(/', $src) && strpos($src, 'sudo') === FALSE);
+        check('nothing loaded from the module copy of sieve-php', strpos($src, 'antispam/libs/sieve-php') === FALSE);
+    });
+}
+
+if ($part == 'stats') {
+    section('email_stats', function () use ($repo) {
+        reset_state();
+        require_once "$repo/modules/email_stats/libs/paloSantoPostfixStats.class.php";
+        $GLOBALS['db_handler'] = function ($m, $sql, $p) {
+            return ($m == 'fetchTable') ? array(array('unix_time' => '100', 'total' => '3'), array('unix_time' => '200', 'total' => '4')) : NULL;
+        };
+        $pdb = new paloDB();
+        $s = new paloSantoPostfixStats($pdb);
+        $r = $s->postfixStats(7);
+        check('out-of-range graph id falls back', isset($r['ATTRIBUTES']['TITLE']) && $r['ATTRIBUTES']['TITLE'] !== '');
+        check('statistics table read with placeholders', strpos($GLOBALS['db_log'][0][1], 'from statistics where unix_time>=? and type=?') !== FALSE
+            && is_int($GLOBALS['db_log'][0][2][0]));
+        check('data points', isset($r['DATA']['DAT_1']['VALUES']) && $r['DATA']['DAT_1']['VALUES'] === array(100 => 3, 200 => 4));
+        check('callback', is_string($s->functionCallback('1700000000')));
+        load_module("$repo/modules/email_stats/index.php");
+        $smarty = new FakeSmarty();
+        chdir($repo);
+        $html = _moduleContent($smarty, 'email_stats');
+        chdir(sys_get_temp_dir());
+        check('page renders', $html === 'TPL:form.tpl' && strpos($smarty->vars['img_1'], '&amp;rawmode=yes') !== FALSE);
+    });
+}
+
+if ($part == 'webmail') {
+    section('webmail plugin', function () use ($repo) {
+        eval('class paloSantoUserPluginBase { protected $_pACL; function __construct($pACL) { $this->_pACL = $pACL; } }');
+        require_once "$repo/modules/userlist/plugins/webmail/index.php";
+        $GLOBALS['acl_profile'] = array('login' => 'ana', 'domain' => 'example.com', 'password' => 'Real-Secret');
+        $p = new paloUserPlugin_webmail(new paloACL());
+        reset_state();
+        $p->loadFormEditValues('ana', 2);
+        check('stored password shown as placeholder', $_POST['webmailpassword1'] === '********');
+        $smarty = new FakeSmarty();
+        $oForm = new paloForm($smarty, array());
+        $p->fetchForm($smarty, $oForm, '/tpl', array('webmailpassword1' => 'Typed-Secret', 'webmailuser' => 'ana'));
+        $vals = end($GLOBALS['form_log'])[1];
+        check('typed password not echoed back', $vals['webmailpassword1'] === '' && $vals['webmailuser'] === 'ana',
+            var_export($vals, TRUE));
+        $p->fetchForm($smarty, $oForm, '/tpl', array('webmailpassword1' => '********'));
+        check('placeholder kept', end($GLOBALS['form_log'])[1]['webmailpassword1'] === '********');
+        $_POST = array('webmailuser' => 'ana', 'webmailpassword1' => '********', 'webmaildomain' => 'example.com');
+        check('placeholder submit keeps the stored password', $p->runPostUpdateUser($smarty, 'ana', 2, TRUE)
+            && !array_key_exists('password', $GLOBALS['acl_saved']) && $GLOBALS['acl_saved']['login'] === 'ana');
+        $_POST['webmailpassword1'] = 'New-Pass';
+        $p->runPostUpdateUser($smarty, 'ana', 2, TRUE);
+        check('new password stored', $GLOBALS['acl_saved']['password'] === 'New-Pass');
+    });
+}
+
+finish();

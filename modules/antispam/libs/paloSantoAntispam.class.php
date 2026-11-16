@@ -23,8 +23,7 @@
   $Id: paloSantoAntispam.class.php, Thu 20 May 2021 08:21:22 AM EDT, nicolas@issabel.com
 */
 
-include_once "/var/www/html/libs/cyradm.php";
-include_once "/var/www/html/modules/antispam/libs/sieve-php.lib.php";
+if (!class_exists('paloEmail', FALSE)) include_once "modules/email_accounts/libs/paloSantoEmail.class.php";
 
 class paloSantoAntispam {
     var $fileMaster;
@@ -32,6 +31,12 @@ class paloSantoAntispam {
     var $folderPostfix;
     var $folderSpamassassin;
     var $errMsg;
+
+    /* TRUE after a helper answered "SpamAssassin not installed" (exit 2). */
+    var $unavailable = FALSE;
+
+    const SPAMD = '/usr/bin/spamd';
+    const SYSTEMCTL = '/usr/bin/systemctl';
 
     function __construct($pathPostfix,$pathSpamassassin,$fileMaster,$fileLocal)
     {
@@ -41,96 +46,102 @@ class paloSantoAntispam {
         $this->folderSpamassassin = $pathSpamassassin;
     }
 
-    /*HERE YOUR FUNCTIONS*/
+    /**
+     * SpamAssassin is a weak dependency (EPEL): TRUE when spamd is installed.
+     * Tests override the path with $GLOBALS['EMAIL_ADMIN_PATHS']['spamd'].
+     */
+    function isSpamAssassinAvailable()
+    {
+        $spamd = isset($GLOBALS['EMAIL_ADMIN_PATHS']['spamd'])
+            ? $GLOBALS['EMAIL_ADMIN_PATHS']['spamd'] : self::SPAMD;
+        return is_file($spamd) && is_executable($spamd);
+    }
 
     function isActiveSpamFilter()
     {
-        $output = $retval = NULL;
-        exec('sudo /sbin/service generic-cloexec spamassassin status',
-            $output, $retval);
-        return ($retval == 0);
+        if (!$this->isSpamAssassinAvailable()) return FALSE;
+        $output = NULL;
+        $ret = paloEmail::runCommand(
+            array(self::SYSTEMCTL, 'is-active', '--quiet', 'spamassassin.service'),
+            NULL, $output);
+        return ($ret == 0);
     }
 
     function getValueRequiredHits()
     {
-        // Trato de abrir el archivo de configuracion
-        $data = array();
-        if($fh = @fopen($this->fileLocal, "r")) {
-            while($line_file = fgets($fh, 4096)) {
+        $data = array('level' => '', 'header' => '');
+        if (is_readable($this->fileLocal) && ($fh = @fopen($this->fileLocal, "r"))) {
+            while (($line_file = fgets($fh, 4096)) !== FALSE) {
+                $arrReg = $arrReg2 = NULL;
                 //line to valid:required_hits 5
-                if(preg_match("/[[:space:]]*required_hits[[:space:]]+([[:digit:]]{0,2})/",$line_file,$arrReg)){
-                        $data['level'] = $arrReg[1];
+                if (preg_match("/^[[:space:]]*required_hits[[:space:]]+([[:digit:]]{0,2})/", $line_file, $arrReg)) {
+                    $data['level'] = $arrReg[1];
                 }
-                if(preg_match("/[[:space:]]*rewrite_header[[:space:]]*Subject[[:space:]]+(.*)/",$line_file,$arrReg2)){
-                        $data['header'] = $arrReg2[1];
+                if (preg_match("/^[[:space:]]*rewrite_header[[:space:]]*Subject[[:space:]]+(.*)/", $line_file, $arrReg2)) {
+                    $data['header'] = rtrim($arrReg2[1]);
                 }
             }
+            fclose($fh);
         }
         return $data;
     }
 
+    /* Run spamconfig; exit code 2 means SpamAssassin is not installed. */
+    private function _spamconfig(array $args)
+    {
+        $this->errMsg = '';
+        $output = NULL;
+        array_unshift($args, 'spamconfig');
+        $ret = paloEmail::runHelper($args, NULL, $output);
+        if ($ret == 2) {
+            $this->unavailable = TRUE;
+            $this->errMsg = _tr('SpamAssassin is not installed on this system');
+            return FALSE;
+        }
+        if ($ret != 0) {
+            $this->errMsg = paloEmail::helperError($output);
+            return FALSE;
+        }
+        return TRUE;
+    }
+
     function activateSpamFilter($time_spam = NULL)
     {
-    	$this->errMsg = '';
-        $output = $retval = NULL;
         if (!is_null($time_spam)) switch ($time_spam) {
         case 'one_week': $time_spam = 7; break;
         case 'two_week': $time_spam = 14; break;
         case 'one_month':
         default:         $time_spam = 30; break;
         }
-        exec('/usr/bin/issabel-helper spamconfig --enablespamfilter'.
-            (is_null($time_spam) ? '' : ' --deleteperiod '.escapeshellarg($time_spam)),
-            $output, $retval);
-        if ($retval != 0) {
-            foreach ($output as $s) {
-                $regs = NULL;
-                if (preg_match('/^ERR: (.+)$/', trim($s), $regs)) {
-                    $this->errMsg = $regs[1];
-                }
-            }
-        	return FALSE;
+        $args = array('--enablespamfilter');
+        if (!is_null($time_spam)) {
+            $args[] = '--deleteperiod';
+            $args[] = (string)$time_spam;
         }
-        return TRUE;
+        return $this->_spamconfig($args);
     }
 
     function disactivateSpamFilter()
     {
-        $this->errMsg = '';
-        $output = $retval = NULL;
-        exec('/usr/bin/issabel-helper spamconfig --disablespamfilter',
-            $output, $retval);
-        if ($retval != 0) {
-            foreach ($output as $s) {
-                $regs = NULL;
-                if (preg_match('/^ERR: (.+)$/', trim($s), $regs)) {
-                    $this->errMsg = $regs[1];
-                }
-            }
-            return FALSE;
-        }
-        return TRUE;
+        return $this->_spamconfig(array('--disablespamfilter'));
     }
 
     function changeFileLocal($level, $header)
     {
-    	$this->errMsg = '';
-        $output = $retval = NULL;
-        exec('/usr/bin/issabel-helper spamconfig --setlevelheader'.
-            ' --requiredhits '.escapeshellarg($level).
-            ' --headersubject '.escapeshellarg($header),
-            $output, $retval);
-        if ($retval != 0) {
-            foreach ($output as $s) {
-                $regs = NULL;
-                if (preg_match('/^ERR: (.+)$/', trim($s), $regs)) {
-                    $this->errMsg = $regs[1];
-                }
-            }
-        	$this->errMsg .= ' '._tr('The command failed when attempting to change the header');
+        $this->errMsg = '';
+        if (!is_string($level) || !preg_match('/^\d{1,2}$/D', $level)) {
+            $this->errMsg = _tr('Invalid spam level');
             return FALSE;
         }
-        return TRUE;
+        if (!is_string($header) || $header === '' || !paloEmail::valid('header_text', $header)) {
+            $this->errMsg = _tr('Invalid rewrite header');
+            return FALSE;
+        }
+        $r = $this->_spamconfig(array('--setlevelheader',
+            '--requiredhits', $level, '--headersubject', $header));
+        if (!$r && !$this->unavailable)
+            $this->errMsg .= ' '._tr('The command failed when attempting to change the header');
+        return $r;
     }
 
 /********************************************************************************************************************/
@@ -138,9 +149,9 @@ class paloSantoAntispam {
     function getEmailList($pDB)
     {
         $query = "SELECT username, password FROM accountuser";
-        $result=$pDB->fetchTable($query, true);
+        $result = $pDB->fetchTable($query, true);
 
-        if($result==FALSE){
+        if (!is_array($result)) {
             $this->errMsg = $pDB->errMsg;
             return array();
         }
@@ -150,47 +161,47 @@ class paloSantoAntispam {
     //funcion que crea la carpeta de Spam dado un email en el servidor IMAP mediante telnet, y la fecha desde donde no va a borrar los mensajes
     function deleteSpamMessages($email, $dateSince)
     {
-        global $CYRUS;
+        // Both values go into the IMAP command stream: refuse anything that
+        // is not a plain account name or an IMAP date (01-Jan-2024).
+        if (!paloEmail::validAccountName((string)$email) || strpos((string)$email, '@') === FALSE)
+            return "Invalid email account<br>";
+        if (!is_string($dateSince) || !preg_match('/^\d{1,2}-[A-Za-z]{3}-\d{4}$/D', $dateSince))
+            return "Invalid date<br>";
+        if (!paloEmail::loadCyradm()) return "IMAP login error<br>";
+
         $cyr_conn = new cyradm;
         $error_msg = "";
         $error = $cyr_conn->imap_login();
-        $dataEmail = explode("@",$email);
-        if ($error===FALSE){
-            $error_msg = "IMAP login error: $error <br>";
-        }else{
+        $dataEmail = explode("@", $email);
+        if ($error === FALSE) {
+            $error_msg = "IMAP login error<br>";
+        } else {
             $seperator  = '/';
-            $bValido=$cyr_conn->command(". select \"user" . $seperator . $dataEmail[0] . $seperator . "Spam@" . $dataEmail[1] ."\"");
-            if(!$bValido)
+            $bValido = $cyr_conn->command(". select \"user" . $seperator . $dataEmail[0] . $seperator . "Spam@" . $dataEmail[1] ."\"");
+            if (!$bValido)
                 $error_msg = "Error selected Spam folder:".$cyr_conn->getMessage()."<br>";
-            else{
-                $bValido=$cyr_conn->command(". SEARCH NOT SINCE $dateSince"); // busca los email que no empiecen desde la fecha dada
-                if(!$bValido)
+            else {
+                $bValido = $cyr_conn->command(". SEARCH NOT SINCE $dateSince"); // busca los email que no empiecen desde la fecha dada
+                if (!$bValido)
                     $error_msg = "error cannot be added flags Deleted to the messages of Spam folder for $email:".$cyr_conn->getMessage()."<br>";
-                else{
+                else {
                     $sal  = explode("SEARCH", $bValido[0]);
-                    $uids = trim($sal[1]); //ids de mensajes
-                    if($uids != ""){
-                        //$bValido=$cyr_conn->command(". store 1:* +flags \Deleted");
-                        $uids = trim($uids);
-                        $uids = str_replace(" ", ",",$uids);
-                        if(strlen($uids)>100){
-                            $arrID = explode(",","$uids");
+                    $uids = isset($sal[1]) ? trim($sal[1]) : ''; //ids de mensajes
+                    if ($uids != "" && preg_match('/^[\d ]+$/D', $uids)) {
+                        $uids = str_replace(" ", ",", $uids);
+                        if (strlen($uids) > 100) {
+                            $arrID = explode(",", "$uids");
                             $size = count($arrID);
                             $limitID = $arrID[0].":".$arrID[$size-1];
-                            $bValido=$cyr_conn->command(". store $limitID +flags \Deleted");
-                        }else
-                            $bValido=$cyr_conn->command(". store $uids +flags \Deleted"); // messages $uids = 1 2 4 5 7 8
-                        if(!$bValido)
+                            $bValido = $cyr_conn->command(". store $limitID +flags \\Deleted");
+                        } else
+                            $bValido = $cyr_conn->command(". store $uids +flags \\Deleted"); // messages $uids = 1 2 4 5 7 8
+                        if (!$bValido)
                             $error_msg = "error cannot be deleted the messages of Spam folder for $email:".$cyr_conn->getMessage()."<br>";
-                        else{
-                            $bValido=$cyr_conn->command(". expunge");
-                            if(!$bValido)
+                        else {
+                            $bValido = $cyr_conn->command(". expunge");
+                            if (!$bValido)
                                 $error_msg = "error cannot be deleted the messages of Spam folder for $email:".$cyr_conn->getMessage()."<br>";
-                            /*else{
-                                $bValido=$cyr_conn->command(". noop");
-                                if(!$bValido)
-                                    $error_msg = "error cannot be deleted the messages of Spam folder for $email:".$cyr_conn->getMessage()."<br>";
-                            }*/
                         }
                     }
                 }
@@ -202,9 +213,9 @@ class paloSantoAntispam {
 
     function getTimeDeleteSpam()
     {
-        $output = $retval = NULL;
-        exec('/usr/bin/issabel-helper spamconfig --getdeleteperiod 2>&1', $output, $retval);
-        if ($retval != 0 || count($output) < 1) return '';
+        $output = NULL;
+        $ret = paloEmail::runHelper(array('spamconfig', '--getdeleteperiod'), NULL, $output);
+        if ($ret != 0 || count($output) < 1) return '';
         switch (trim($output[0])) {
         case '7':   return 'one_week';
         case '14':  return 'two_week';

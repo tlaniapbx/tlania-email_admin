@@ -22,6 +22,8 @@
   </td>
 </tr>
 </table>
-<input type="hidden" name="old_quota" value="{$old_quota}">
-<input type="hidden" name="username" value="{$username}">
+<input type="hidden" name="old_quota" value="{$old_quota|escape}">
+<input type="hidden" name="username" value="{$username|escape}">
+<input type="hidden" name="domain" value="{$domain|escape}">
+<input type="hidden" name="email_csrf" value="{$EMAIL_CSRF|escape}">
 </form>

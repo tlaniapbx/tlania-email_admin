@@ -58,5 +58,10 @@ $arrLangModule=array(
 "Delete Spam for more than one week" => "Delete spam messages older than one week",
 "Delete Spam for more than two week" => "Delete spam messages older than two weeks",
 "Delete Spam for more than one month" => "Delete spam messages older than one month",
+"Invalid or expired form token, please try again" => "Invalid or expired form token, please try again",
+"SpamAssassin is not installed on this system" => "SpamAssassin is not installed on this system",
+"Invalid spam level" => "Invalid spam level",
+"Invalid rewrite header" => "Invalid rewrite header",
+"Alert" => "Alert",
 );
 ?>

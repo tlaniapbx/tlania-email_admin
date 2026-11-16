@@ -27,6 +27,6 @@
     </tr>
 </table>
 
-<input type="hidden" value="{$levelNUM}" id="levelnum" name="levelnum" />
+<input type="hidden" value="{$levelNUM|escape}" id="levelnum" name="levelnum" />
 <input type="hidden" value="{$statusSpam}" id="statusSpam" name="statusSpam" />
 <input type="hidden" value="{$statusSieve}" id="statusSieve" name="statusSieve" />

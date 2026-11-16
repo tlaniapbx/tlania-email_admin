@@ -39,5 +39,6 @@ $arrLangModule=array(
 "Domain has been created" => "Domain has been created",
 "Please before to delete a domain delete all email lists asociated to " => "Please before deleting a domain delete all email lists associated to ",
 "Please before to delete a domain delete all email accounts asociated to " => "Please before deleting a domain delete all email accounts associated to ",
+"Invalid or expired form token, please try again" => "Invalid or expired form token, please try again",
 );
 ?>

@@ -73,6 +73,11 @@ $arrLangModule=array(
 "Edit quota" => "Edit quota",
 "The following account does not exist" => "The following account does not exist",
 "Edit quota to" => "Edit quota to",
-"The passwords must not be empty" => "The passwords must not be empty"
+"The passwords must not be empty" => "The passwords must not be empty",
+"Invalid or expired form token, please try again" => "Invalid or expired form token, please try again",
+"The MailBox couldn't be reconstructed." => "The mailbox could not be reconstructed.",
+"Username is not valid" => "Username is not valid",
+"Quota is not valid" => "Quota is not valid",
+"Failed to login to IMAP" => "Failed to login to IMAP",
 );
 ?>

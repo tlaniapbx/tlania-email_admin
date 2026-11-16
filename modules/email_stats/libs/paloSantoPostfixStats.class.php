@@ -58,6 +58,8 @@ class paloSantoPostfixStats{
 	$arrayResult = array();
 	$arrStyle = array();
 	$endtime = time();
+	$id = (int)$id;
+	if ($id < 0 || $id > 2) $id = 0;
 	switch($id){
 	    case 0:	
 		$starttime = $endtime - 28*60*60;
@@ -85,8 +87,9 @@ class paloSantoPostfixStats{
 	$arrDat_N = array();
 
 	$arrValues = array();
-	foreach($data as $key => $value)
-	    $arrValues[$value["unix_time"]] = (int)$value['total'];
+	foreach($data as $value)
+	    if (isset($value['unix_time'], $value['total']))
+	        $arrValues[(int)$value["unix_time"]] = (int)$value['total'];
 
 	$arrStyle['COLOR'] = "#0000cc";
 	$arrStyle['STYLE_STEP'] = true;
@@ -107,8 +110,8 @@ class paloSantoPostfixStats{
     function getStats($timestamp,$type)
     {
 	$query = "select * from statistics where unix_time>=? and type=? order by unix_time";
-	$result = $this->_DB->fetchTable($query,true,array($timestamp,$type));
-	if($result === FALSE)
+	$result = $this->_DB->fetchTable($query,true,array((int)$timestamp,(int)$type));
+	if(!is_array($result))
         {
             $this->errMsg = $this->_DB->errMsg;
             return array();
@@ -118,6 +121,7 @@ class paloSantoPostfixStats{
 
     function functionCallback($value)
     {
+	$value = (int)$value;
 	$date = date('d/H',$value);
 	$date = explode("/",$date);
 	if(($date[0] == "01" || $date[0] == "15") && $date[1] == "00")

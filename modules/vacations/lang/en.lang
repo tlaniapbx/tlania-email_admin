@@ -61,5 +61,10 @@ $arrLangModule=array(
 "End date should be greater than the initial date" => "End date should be greater than the initial date",
 "day(s)" => "day(s)",
 "Period" => "Period",
+"Invalid or expired form token, please try again" => "Invalid or expired form token, please try again",
+"Vacation messages are not available: the ManageSieve library is not installed" => "Vacation messages are not available: the ManageSieve library is not installed",
+"Could not connect to the ManageSieve service" => "Could not connect to the ManageSieve service",
+"The subject must be one line of text of at most 255 characters" => "The subject must be one line of text of at most 255 characters",
+"The body must be text of at most 8192 bytes without control characters" => "The body must be text of at most 8192 bytes without control characters",
 );
 ?>

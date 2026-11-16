@@ -24,11 +24,12 @@
 
 function _moduleContent(&$smarty, $module_name)
 {
+    // the module configuration below fills these globals
+    global $arrConf, $arrConfModule;
     include_once "libs/paloSantoGrid.class.php";
-    include_once "libs/paloSantoEmail.class.php";
+    include_once "modules/email_accounts/libs/paloSantoEmail.class.php";
     include_once "libs/paloSantoConfig.class.php";
     include_once "libs/paloSantoForm.class.php";
-    include_once "libs/cyradm.php";
     include_once "configs/email.conf.php";
 
     //include module files
@@ -61,6 +62,8 @@ function _moduleContent(&$smarty, $module_name)
 
     $content = "";
     $accion = getAction();
+    $smarty->assign("EMAIL_CSRF", paloEmail::csrfToken());
+    if (!emailAccountsCsrfGuard($smarty, $accion)) $accion = "report";
     switch($accion)
     {
         case "new":
@@ -102,6 +105,17 @@ function _moduleContent(&$smarty, $module_name)
 }
 
 
+/* Write actions need the session CSRF token; FALSE (with a message) when missing. */
+function emailAccountsCsrfGuard($smarty, $accion)
+{
+    if (!in_array($accion, array('save', 'delete', 'apply_changes', 'edit_quota', 'reconstruir'), TRUE))
+        return TRUE;
+    if (paloEmail::csrfRequestValid()) return TRUE;
+    $smarty->assign("mb_title", _tr("Error"));
+    $smarty->assign("mb_message", _tr("Invalid or expired form token, please try again"));
+    return FALSE;
+}
+
 function viewFormAccount($smarty, $module_name, $local_templates_dir, &$pDB, $arrConf)
 {
     $pEmail = new paloEmail($pDB);
@@ -121,9 +135,10 @@ function viewFormAccount($smarty, $module_name, $local_templates_dir, &$pDB, $ar
     $arrDominios    = array("0"=>'-- '._tr("Select a domain").' --');
 
     $arrDomains = $pEmail->getDomains();
-    foreach($arrDomains as $domain) {
+    if (is_array($arrDomains)) foreach($arrDomains as $domain) {
         $arrDominios[$domain[0]] = $domain[1];
     }
+    if (!ctype_digit("$id_domain")) $id_domain = 0;
 
     $arrFormElements = createFieldFormAccount($arrDominios);
 
@@ -161,20 +176,24 @@ function viewFormAccount($smarty, $module_name, $local_templates_dir, &$pDB, $ar
         //username, password, id_domain, quota
         $end = count($arrAccounts);
         //$configPostfix2 = isPostfixToIssabel2();// in misc.lib.php
+        $csrf = paloEmail::csrfToken();
         foreach($arrAccounts as $account) {
             $arrTmp    = array();
-            $username=$account[0];
-            $arrTmp[0] = "&nbsp;<a href='?menu=$module_name&action=view&username=$username'>$username</a>";
+            $username = (string)$account[0];
+            $hUser = htmlspecialchars($username, ENT_QUOTES, 'UTF-8');
+            $qView = htmlspecialchars(http_build_query(array(
+                'menu' => $module_name, 'action' => 'view', 'username' => $username)), ENT_QUOTES, 'UTF-8');
+            $qRebuild = htmlspecialchars(http_build_query(array(
+                'menu' => $module_name, 'action' => 'reconstruir', 'username' => $username,
+                'domain' => $id_domain, paloEmail::CSRF_FIELD => $csrf)), ENT_QUOTES, 'UTF-8');
+            $arrTmp[0] = "&nbsp;<a href='?$qView'>$hUser</a>";
             $arrTmp[1] = obtener_quota_usuario($pEmail, $username,$module_name,$id_domain);
-            $arrTmp[2] = "&nbsp;<a href='?menu=$module_name&action=reconstruir&username=$username&domain=$id_domain'>$reconstruir</a>";
-            $link_agregar_direccion="<a href='?action=add_address&id_domain=$id_domain&username=$username'>Add Address</a>";
-            $link_modificar_direccion="<a href='?action=edit_addresses&id_domain=$id_domain&username=$username'>Addresses</a>";
-            //$arrTmp[3]=$link_agregar_direccion."&nbsp;&nbsp; ".$link_modificar_direccion;
+            $arrTmp[2] = "&nbsp;<a href='?$qRebuild'>".htmlspecialchars($reconstruir, ENT_QUOTES, 'UTF-8')."</a>";
             $arrData[] = $arrTmp;
         }
     }else{
         $smarty->assign("mb_title", _tr("Error"));
-        $smarty->assign("mb_message", _tr($pEmail->errMsg));
+        $smarty->assign("mb_message", htmlspecialchars(_tr($pEmail->errMsg), ENT_QUOTES, 'UTF-8'));
     }
 
     $total = count($arrData);
@@ -221,7 +240,8 @@ function reconstruir_mailBox($smarty, $module_name, $local_templates_dir, &$pDB,
         $smarty->assign("mb_message", _tr("The MailBox was reconstructed succefully"));
     }else{
         $smarty->assign("mb_title", _tr('ERROR').":");
-        $smarty->assign("mb_message",_tr("The MailBox couldn't be reconstructed.\n".$pEmail->errMsg));
+        $smarty->assign("mb_message", _tr("The MailBox couldn't be reconstructed.")." ".
+            htmlspecialchars($pEmail->errMsg, ENT_QUOTES, 'UTF-8'));
     }
 
     unset($_GET['action']);
@@ -281,6 +301,12 @@ function viewDetailAccount($smarty, $module_name, $local_templates_dir, &$pDB, $
 
     if($oForm->modo == "view" || $oForm->modo == "edit"){
         $arrAccount = $pEmail->getAccount($userName);
+        if (!is_array($arrAccount) || count($arrAccount) == 0) {
+            $smarty->assign("mb_title", _tr("Error"));
+            $smarty->assign("mb_message", _tr("The following account does not exist").": ".
+                htmlspecialchars((string)$userName, ENT_QUOTES, 'UTF-8'));
+            return viewFormAccount($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
+        }
         //username, password, id_domain, quota
         $arrTmp['username']  = $arrAccount[0][0];
         if($oForm->modo == "view"){
@@ -328,21 +354,23 @@ function saveAccount($smarty, $module_name, $local_templates_dir, &$pDB, $arrCon
                     $smarty->assign("mb_message", _tr("Possible file upload attack. The file must end in .csv"));
                     return viewDetailAccount($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
                 }
-                if(!move_uploaded_file($_FILES['file_accounts']['tmp_name'], "/tmp/$_FILES[file_accounts][name]")){
+                // Read the upload in place: no copy under a fixed /tmp name
+                if (!emailAccountsIsUpload($_FILES['file_accounts']['tmp_name'])) {
                     $smarty->assign("mb_title", _tr('ERROR').":");
                     $smarty->assign("mb_message", _tr("Possible file upload attack. The file must end in .csv"));
                     return viewDetailAccount($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
                 }
-                $handler = fopen("/tmp/$_FILES[file_accounts][name]","r");
+                $handler = fopen($_FILES['file_accounts']['tmp_name'], "r");
                 $arrErrorAccounts = array();
                 $arrAccounts = array();
                 if($handler !== false){
-                    while(($data = fgetcsv($handler,10000)) !== false){
+                    while(($data = emailAccountsReadCsvRow($handler)) !== false){
+                        if (count($data) == 1 && ($data[0] === NULL || trim((string)$data[0]) === '')) continue;
                         if(count($data) >= 3){
                             $_POST["address"] = $data[0];
                             $_POST["password1"] = $data[1];
                             $_POST["password2"] = $data[1];
-                            $_POST["quota"] = (int)$data[2];
+                            $_POST["quota"] = (int)trim((string)$data[2]);
                             $quotaIsTooGreat = false;
                             if($_POST["quota"] > 5242880){
                                 $quotaIsTooGreat = true;
@@ -354,7 +382,9 @@ function saveAccount($smarty, $module_name, $local_templates_dir, &$pDB, $arrCon
                             else
                                 $username=$_POST['address'].'.'.$domain;
                             $arrAccount=$pEmail->getAccount($username);
-                            if (is_array($arrAccount) && count($arrAccount)>0 )
+                            if (!paloEmail::valid('user', (string)$data[0]))
+                                $arrErrorAccounts[] = $data[0]."@$domain : "._tr("Wrong format for username");
+                            elseif (is_array($arrAccount) && count($arrAccount)>0 )
                                 $arrErrorAccounts[] = $data[0]."@$domain : "._tr("The e-mail address already exists");
                             else{
                                 if(saveOneAccount($smarty, $pDB, true)){
@@ -370,6 +400,7 @@ function saveAccount($smarty, $module_name, $local_templates_dir, &$pDB, $arrCon
                         else
                             $arrErrorAccounts[] = $data[0]."@$domain : "._tr("At least three parameters are needed");
                     }
+                    fclose($handler);
                 }
                 else{
                     $smarty->assign("mb_title", _tr('ERROR').":");
@@ -380,15 +411,14 @@ function saveAccount($smarty, $module_name, $local_templates_dir, &$pDB, $arrCon
                 if(count($arrAccounts)>0){
                     $message .= "<b>"._tr("The following accounts were created").":</b><br />";
                     foreach($arrAccounts as $account)
-                        $message .= htmlentities($account)."<br />";
+                        $message .= htmlspecialchars($account, ENT_QUOTES, 'UTF-8')."<br />";
                 }
                 if(count($arrErrorAccounts)>0){
                     $message .= "<b>"._tr("The following accounts could not be created").":</b><br />";
                     foreach($arrErrorAccounts as $errAccounts)
-                        $message .= $errAccounts."<br />";
+                        $message .= htmlspecialchars($errAccounts, ENT_QUOTES, 'UTF-8')."<br />";
                 }
                 $smarty->assign("mb_message",$message);
-                unlink("/tmp/$_FILES[file_accounts][name]");
                 return viewFormAccount($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
             }
             else{
@@ -442,20 +472,20 @@ function saveOneAccount($smarty, &$pDB, $isFromFile)
             $arrErrores=$oForm->arrErroresValidacion;
             $strErrorMsg = "<b>"._tr('The following fields contain errors').":</b><br>";
             foreach($arrErrores as $k=>$v) {
-                $strErrorMsg .= "$k, ";
+                $strErrorMsg .= htmlspecialchars($k, ENT_QUOTES, 'UTF-8').", ";
             }
             $strErrorMsg .= "";
             $smarty->assign("mb_title", _tr("Validation Error"));
             $smarty->assign("mb_message", $strErrorMsg);
         }
         $content = false;
-    }elseif(!preg_match("/^[a-z0-9]+([\._\-]?[a-z0-9]+[_\-]?)*$/",$address) && isset($address) && $address!=""){
+    }elseif(isset($address) && $address!="" && !paloEmail::valid('user', (string)$address)){
         if(!$isFromFile){
             $smarty->assign("mb_title", _tr("Validation Error"));
             $smarty->assign("mb_message", _tr("Wrong format for username"));
         }
         $content = false;
-    }elseif($quota <= 0){
+    }elseif(!ctype_digit((string)$quota) || (int)$quota <= 0){
         if(!$isFromFile){
             $smarty->assign("mb_title", _tr("Validation Error"));
             $smarty->assign("mb_message", _tr("Quota must be greater than 0"));
@@ -489,7 +519,8 @@ function saveOneAccount($smarty, &$pDB, $isFromFile)
             if (!$bExito || ($bExito && !empty($error))){
                 if(!$isFromFile){
                     $smarty->assign("mb_title", _tr('ERROR').":");
-                    $smarty->assign("mb_message", _tr("Error applying changes").". ".$error);
+                    $smarty->assign("mb_message", _tr("Error applying changes").". ".
+                        htmlspecialchars((string)$error, ENT_QUOTES, 'UTF-8'));
                 }
             }
             else{
@@ -519,7 +550,8 @@ function viewFormEditQuota($smarty, $module_name, $local_templates_dir, &$pDB, $
     $quota    = getParameter("quota");
     if(!$pEmail->accountExists($username)){
         $smarty->assign("mb_title", _tr("ERROR"));
-        $smarty->assign("mb_message", _tr("The following account does not exist").": $username");
+        $smarty->assign("mb_message", _tr("The following account does not exist").": ".
+            htmlspecialchars((string)$username, ENT_QUOTES, 'UTF-8'));
         return viewFormAccount($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
     }
     $arrFormElements = createFieldFormEditQuota();
@@ -532,7 +564,7 @@ function viewFormEditQuota($smarty, $module_name, $local_templates_dir, &$pDB, $
     $smarty->assign("icon", "images/list.png");
 
     $id_domain=getParameter('domain');
-    if($id_domain==null)
+    if(!ctype_digit((string)$id_domain))
         $id_domain=0;
     $smarty->assign('domain', $id_domain);
 
@@ -550,7 +582,8 @@ function edit_quota($smarty, $module_name, $local_templates_dir, &$pDB, $arrConf
     $old_quota = getParameter("old_quota");
     if(!$pEmail->accountExists($username)){
         $smarty->assign("mb_title", _tr("ERROR"));
-        $smarty->assign("mb_message", _tr("The following account does not exist").": $username");
+        $smarty->assign("mb_message", _tr("The following account does not exist").": ".
+            htmlspecialchars((string)$username, ENT_QUOTES, 'UTF-8'));
         return viewFormAccount($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
     }
     $arrFormElements = createFieldFormEditQuota();
@@ -561,7 +594,7 @@ function edit_quota($smarty, $module_name, $local_templates_dir, &$pDB, $arrConf
         $arrErrores = $oForm->arrErroresValidacion;
         if(is_array($arrErrores) && count($arrErrores) > 0){
             foreach($arrErrores as $k=>$v) {
-                $strErrorMsg .= "$k: [$v[mensaje]] <br /> ";
+                $strErrorMsg .= htmlspecialchars("$k: [$v[mensaje]]", ENT_QUOTES, 'UTF-8')." <br /> ";
             }
         }
         $smarty->assign("mb_title", _tr("Validation Error"));
@@ -576,7 +609,8 @@ function edit_quota($smarty, $module_name, $local_templates_dir, &$pDB, $arrConf
     }
     if(!$bExito){
         $smarty->assign("mb_title", _tr("ERROR"));
-        $smarty->assign("mb_message", _tr("Error applying changes").". $error");
+        $smarty->assign("mb_message", _tr("Error applying changes").". ".
+            htmlspecialchars((string)$error, ENT_QUOTES, 'UTF-8'));
     }else
         $smarty->assign("mb_message", _tr("Changes Applied successfully"));
     return viewFormAccount($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
@@ -586,6 +620,7 @@ function exportAccounts($smarty, $module_name, $local_templates_dir, &$pDB, $arr
 {
     $pEmail = new paloEmail($pDB);
     $id_domain = getParameter("domain");
+    if (!ctype_digit((string)$id_domain)) $id_domain = '0';
     $arrAccounts = $pEmail->getAccountsByDomain($id_domain);
     $domainName = $pEmail->getDomains($id_domain);
     if(isset($domainName[0][1]))
@@ -614,7 +649,8 @@ function exportAccounts($smarty, $module_name, $local_templates_dir, &$pDB, $arr
     header("Cache-Control: public");
     header("Content-Description: csv file");
     header("Content-Type: application/download");
-    header("Content-Disposition: attachment; filename=$domainName"."_accounts.csv");
+    $fileName = preg_replace('/[^A-Za-z0-9._-]/', '_', $domainName);
+    header("Content-Disposition: attachment; filename=\"".$fileName."_accounts.csv\"");
     header("Content-Transfer-Encoding: binary");
     header("Content-length: ".strlen($text));
     echo $text;
@@ -624,10 +660,10 @@ function deleteAccount($smarty, $module_name, $local_templates_dir, &$pDB, $arrC
 {
     $pEmail   = new paloEmail($pDB);
     $username = getParameter("username");
-    $errMsg = "";
     $bExito = $pEmail->deleteAccount($username);
     if (!$bExito){
-        $smarty->assign("mb_message", _tr("Error appliying changes").". ".$errMsg);
+        $smarty->assign("mb_message", _tr("Error appliying changes").". ".
+            htmlspecialchars($pEmail->errMsg, ENT_QUOTES, 'UTF-8'));
         $content = viewDetailAccount($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
     }
     else{
@@ -661,7 +697,7 @@ function create_email_account($pDB,$domain_name,&$errMsg)
 
     if (is_array($arrAccount) && count($arrAccount)>0 ){
        //YA EXISTE ESA CUENTA
-        $errMsg = _tr('The e-mail address already exists').": $_POST[address]@$domain_name";
+        $errMsg = _tr('The e-mail address already exists').": ".$_POST['address']."@".$domain_name;
         return FALSE;
     }
     $bReturn = $pEmail->createAccount($domain_name, $_POST['address'],
@@ -683,7 +719,11 @@ function obtener_quota_usuario($pEmail, $username,$module_name,$id_domain)
             $q_total = intval($quota['qmax']);
             if (! $q_total == 0){
                 $q_percent = number_format((100*$q_used/$q_total),2);
-                $tamano_usado="$quota[used] KB / <a href='?menu=$module_name&action=viewFormEditQuota&username=$username&domain=$id_domain' title='$edit_quota'>$quota[qmax] KB</a> ($q_percent%)";
+                $qEdit = htmlspecialchars(http_build_query(array(
+                    'menu' => $module_name, 'action' => 'viewFormEditQuota',
+                    'username' => $username, 'domain' => $id_domain)), ENT_QUOTES, 'UTF-8');
+                $tamano_usado = $q_used." KB / <a href='?$qEdit' title='".
+                    htmlspecialchars($edit_quota, ENT_QUOTES, 'UTF-8')."'>".$q_total." KB</a> ($q_percent%)";
             }
             else {
                 $tamano_usado=_tr("Could not obtain used disc space");
@@ -704,15 +744,17 @@ function edit_email_account($pDB,&$error)
     $pEmail = new paloEmail($pDB);
     if (isset($_POST['password1']) && trim($_POST['password1'])!="")
     {
-        $username = $_POST['username'];
+        $username = isset($_POST['username']) ? (string)$_POST['username'] : '';
         $bool = $pEmail->setAccountPassword($username, $_POST['password1']);
         if(!$bool){
             $error_pwd = _tr('Password could not be changed').': '.$pEmail->errMsg;
             $bExito = FALSE;
         }
     }
-    if ($_POST['old_quota'] != $_POST['quota']) {
-        $bExito = $pEmail->setAccountQuota($_POST['username'], $_POST['quota']);
+    if (!isset($_POST['old_quota']) || !isset($_POST['quota']) || $_POST['old_quota'] != $_POST['quota']) {
+        $bExito = $pEmail->setAccountQuota(
+            isset($_POST['username']) ? (string)$_POST['username'] : '',
+            isset($_POST['quota']) ? (string)$_POST['quota'] : '');
         if (!$bExito) {
         	$error = _tr($pEmail->errMsg);
         }
@@ -720,6 +762,20 @@ function edit_email_account($pDB,&$error)
     if ($bExito && !empty($error_pwd))
         $error=$error_pwd;
     return $bExito;
+}
+
+/* Upload check, replaceable in tests through $GLOBALS['EMAIL_ADMIN_IS_UPLOAD']. */
+function emailAccountsIsUpload($path)
+{
+    if (isset($GLOBALS['EMAIL_ADMIN_IS_UPLOAD']) && is_callable($GLOBALS['EMAIL_ADMIN_IS_UPLOAD']))
+        return (bool)call_user_func($GLOBALS['EMAIL_ADMIN_IS_UPLOAD'], $path);
+    return is_string($path) && is_uploaded_file($path);
+}
+
+/* One CSV row of the import file: RFC 4180 quoting, no backslash escape. */
+function emailAccountsReadCsvRow($handler)
+{
+    return fgetcsv($handler, 10000, ',', '"', '');
 }
 
 function createFieldFormNewAccount()

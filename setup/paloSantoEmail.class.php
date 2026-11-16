@@ -33,6 +33,24 @@ if (isset($arrConf['basePath'])) {
 
 class paloEmail {
 
+    const HELPER = '/usr/bin/issabel-helper';
+
+    /* Root-owned shared libraries (cyradm.php, sieve-php.lib.php,
+     * emailValidate.php). Tests override it with
+     * $GLOBALS['EMAIL_ADMIN_PATHS']['libdir']. */
+    const LIBDIR = '/usr/share/issabel/libs/email';
+
+    /* Session key and form field of the CSRF token shared by the modules. */
+    const CSRF_SESSION = 'email_admin_csrf';
+    const CSRF_FIELD = 'email_csrf';
+
+    /**
+     * Optional replacement for process execution:
+     * callable(array $argv, string|NULL $stdin) returning
+     * array(int $exitcode, array $outputLines).
+     */
+    public static $runner = NULL;
+
     private $_DB; // instancia de la clase paloDB
     var $errMsg;
 
@@ -48,12 +66,169 @@ class paloEmail {
 
             if (!$this->_DB->connStatus) {
                 $this->errMsg = $this->_DB->errMsg;
-                // debo llenar alguna variable de error
-            } else {
-                // debo llenar alguna variable de error
             }
         }
     }
+
+    /* ------------------------------------------------------------ helpers */
+
+    /** Path of one of the root-owned email libraries. */
+    static function libPath($file)
+    {
+        $dir = isset($GLOBALS['EMAIL_ADMIN_PATHS']['libdir'])
+            ? $GLOBALS['EMAIL_ADMIN_PATHS']['libdir'] : self::LIBDIR;
+        return rtrim($dir, '/').'/'.$file;
+    }
+
+    /**
+     * Run one of the shared validators of emailValidate.php
+     * (email_valid_<kind>). Fails closed when the library is missing.
+     */
+    static function valid($kind, $value)
+    {
+        if (!is_string($value) && !is_int($value)) return FALSE;
+        $fn = 'email_valid_'.$kind;
+        if (!function_exists($fn)) {
+            $f = self::libPath('emailValidate.php');
+            if (is_readable($f)) require_once $f;
+        }
+        if (!function_exists($fn)) return FALSE;
+        return (bool)call_user_func($fn, (string)$value);
+    }
+
+    /**
+     * Mail account name as stored in accountuser: user@domain (virtual
+     * domains) or the legacy user.domain form.
+     */
+    static function validAccountName($username)
+    {
+        if (!is_string($username) || $username === '') return FALSE;
+        $p = strrpos($username, '@');
+        if ($p === FALSE) return self::valid('user', $username);
+        return self::valid('user', substr($username, 0, $p))
+            && self::valid('domain', substr($username, $p + 1));
+    }
+
+    /** Passwords travel on the helper's stdin: one line, no NUL. */
+    static function validPassword($password)
+    {
+        return is_string($password) && $password !== ''
+            && strlen($password) <= 1024
+            && strpbrk($password, "\r\n\0") === FALSE;
+    }
+
+    /** Make sure the cyradm class is loaded (root-owned copy first). */
+    static function loadCyradm()
+    {
+        if (class_exists('cyradm', FALSE)) return TRUE;
+        $f = self::libPath('cyradm.php');
+        if (is_readable($f)) require_once $f;
+        return class_exists('cyradm', FALSE);
+    }
+
+    /**
+     * Run a command from an argv array (no shell). $stdin, when not NULL, is
+     * written to the process standard input (used for passwords, which never
+     * go on the command line). $output receives stdout+stderr in lines.
+     * Returns the exit code, -1 when the process could not be started.
+     */
+    static function runCommand(array $argv, $stdin = NULL, &$output = NULL)
+    {
+        $argv = array_map('strval', array_values($argv));
+        $output = array();
+
+        if (is_callable(self::$runner)) {
+            $r = call_user_func(self::$runner, $argv, $stdin);
+            $output = isset($r[1]) ? (array)$r[1] : array();
+            return isset($r[0]) ? (int)$r[0] : -1;
+        }
+
+        $spec = array(
+            0 => is_null($stdin) ? array('file', '/dev/null', 'r') : array('pipe', 'r'),
+            1 => array('pipe', 'w'),
+            2 => array('redirect', 1),
+        );
+        $proc = @proc_open($argv, $spec, $pipes);
+        if (!is_resource($proc)) return -1;
+        if (!is_null($stdin)) {
+            fwrite($pipes[0], (string)$stdin);
+            fclose($pipes[0]);
+        }
+        $data = stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        $ret = proc_close($proc);
+        $data = rtrim((string)$data, "\n");
+        $output = ($data === '') ? array() : explode("\n", $data);
+        return $ret;
+    }
+
+    /** Run issabel-helper with the given arguments (helper name first). */
+    static function runHelper(array $args, $stdin = NULL, &$output = NULL)
+    {
+        array_unshift($args, self::HELPER);
+        return self::runCommand($args, $stdin, $output);
+    }
+
+    /** Plain-text error from helper output: last "ERR: ..." line or all output. */
+    static function helperError(array $output)
+    {
+        $msg = '';
+        foreach ($output as $s) {
+            $regs = NULL;
+            if (preg_match('/^ERR: (.+)$/', trim($s), $regs)) $msg = $regs[1];
+        }
+        if ($msg == '') $msg = trim(implode(' ', $output));
+        return $msg;
+    }
+
+    private function _helper(array $args, $stdin = NULL)
+    {
+        $output = NULL;
+        $ret = self::runHelper($args, $stdin, $output);
+        if ($ret != 0) {
+            $this->errMsg = self::helperError($output);
+            if ($this->errMsg == '') $this->errMsg = 'Helper failed ('.$ret.')';
+            return FALSE;
+        }
+        return TRUE;
+    }
+
+    /* ---------------------------------------------------------------- CSRF */
+
+    /** Per-session token every email_admin write form sends back. */
+    static function csrfToken()
+    {
+        if (!isset($_SESSION[self::CSRF_SESSION]) || !is_string($_SESSION[self::CSRF_SESSION])
+            || strlen($_SESSION[self::CSRF_SESSION]) < 32) {
+            $_SESSION[self::CSRF_SESSION] = bin2hex(random_bytes(32));
+        }
+        return $_SESSION[self::CSRF_SESSION];
+    }
+
+    static function csrfValid($token)
+    {
+        return is_string($token) && $token !== ''
+            && isset($_SESSION[self::CSRF_SESSION]) && is_string($_SESSION[self::CSRF_SESSION])
+            && $_SESSION[self::CSRF_SESSION] !== ''
+            && hash_equals($_SESSION[self::CSRF_SESSION], $token);
+    }
+
+    /** Token sent with the current request (POST first, then GET). */
+    static function csrfRequestValid()
+    {
+        $t = NULL;
+        if (isset($_POST[self::CSRF_FIELD])) $t = $_POST[self::CSRF_FIELD];
+        elseif (isset($_GET[self::CSRF_FIELD])) $t = $_GET[self::CSRF_FIELD];
+        return self::csrfValid($t);
+    }
+
+    static function csrfField()
+    {
+        return '<input type="hidden" name="'.self::CSRF_FIELD.'" value="'.
+            htmlspecialchars(self::csrfToken(), ENT_QUOTES, 'UTF-8').'" />';
+    }
+
+    /* ------------------------------------------------------------- domains */
 
     /**
      * Procedimiento para obtener el listado de los dominios existentes. Si
@@ -78,7 +253,7 @@ class paloEmail {
             $sPeticionSQL = 'SELECT id, domain_name FROM domain';
             $paramSQL = array();
             if (!is_null($id_domain)) {
-            	$sPeticionSQL .= ' WHERE id = ?';
+                $sPeticionSQL .= ' WHERE id = ?';
                 $paramSQL[] = $id_domain;
             }
             $sPeticionSQL .= ' ORDER BY domain_name';
@@ -92,7 +267,7 @@ class paloEmail {
     }
 
     /**
-     * Procedimiento para crear un nuevo dominio. La ejecución del script 
+     * Procedimiento para crear un nuevo dominio. La ejecución del script
      * privilegiado ya se encarga de actualizar la base de datos así que no es
      * necesario hacerlo aquí.
      *
@@ -103,22 +278,11 @@ class paloEmail {
     function createDomain($domain_name)
     {
         $this->errMsg = '';
-        $output = $retval = NULL;
-        $sComando = '/usr/bin/issabel-helper email_account --createdomain '.
-            escapeshellarg($domain_name).' 2>&1';
-        exec($sComando, $output, $retval);
-        if ($retval != 0) {
-            foreach ($output as $s) {
-                $regs = NULL;
-                if (preg_match('/^ERR: (.+)$/', trim($s), $regs)) {
-                    $this->errMsg = $regs[1];
-                }
-            }
-            if ($this->errMsg == '')
-                $this->errMsg = implode('<br/>', $output);
+        if (!self::valid('domain', $domain_name)) {
+            $this->errMsg = 'Domain name is not valid';
             return FALSE;
         }
-        return TRUE;
+        return $this->_helper(array('email_account', '--createdomain', $domain_name));
     }
 
     /**
@@ -131,59 +295,43 @@ class paloEmail {
     function deleteDomain($domain_name)
     {
         $this->errMsg = '';
-        $output = $retval = NULL;
-        $sComando = '/usr/bin/issabel-helper email_account --deletedomain '.
-            escapeshellarg($domain_name).' 2>&1';
-        exec($sComando, $output, $retval);
-        if ($retval != 0) {
-            foreach ($output as $s) {
-                $regs = NULL;
-                if (preg_match('/^ERR: (.+)$/', trim($s), $regs)) {
-                    $this->errMsg = $regs[1];
-                }
-            }
-            if ($this->errMsg == '')
-                $this->errMsg = implode('<br/>', $output);
+        if (!self::valid('domain', $domain_name)) {
+            $this->errMsg = 'Domain name is not valid';
             return FALSE;
         }
-        return TRUE;
+        return $this->_helper(array('email_account', '--deletedomain', $domain_name));
     }
 
     function getNumberOfAccounts($id_domain)
     {
-        $number =0;
+        $number = 0;
         $arr_result = $this->_DB->getFirstRowQuery(
             'SELECT COUNT(*) FROM accountuser WHERE id_domain = ?',
             FALSE, array($id_domain));
-        if (is_array($arr_result) && count($arr_result)>0) {
-            $number=$arr_result[0];
+        if (is_array($arr_result) && count($arr_result) > 0) {
+            $number = $arr_result[0];
         }
         return $number;
     }
 
+    /* ------------------------------------------------------------ accounts */
+
     function getAccount($username)
     {
         $arr_result = FALSE;
-        $configPostfix2 = isPostfixToIssabel2();// in misc.lib.php
-        $regularExpresion = "";
-        if($configPostfix2)
-           $regularExpresion = '/^[a-z0-9]+([\._\-]?[a-z0-9]+[_\-]?)*@[a-z0-9]+([\._\-]?[a-z0-9]+)*(\.[a-z0-9]{2,6})+$/';
-        else
-           $regularExpresion = '/^([a-z0-9]+([\._\-]?[a-z0-9]+[_\-]?)*)$/';
-        if (!is_null($username) && !preg_match($regularExpresion, "$username")) {
+        if (!is_null($username) && !self::validAccountName("$username")) {
             $this->errMsg = "Username is not valid";
-        } 
-        else {
+        } else {
             $this->errMsg = "";
             $sPeticionSQL = 'SELECT username, password, id_domain, quota FROM accountuser';
             $paramSQL = array();
             if (!is_null($username)) {
-            	$sPeticionSQL .= ' WHERE username = ?';
+                $sPeticionSQL .= ' WHERE username = ?';
                 $paramSQL[] = $username;
             }
             $sPeticionSQL .= ' ORDER BY username';
             $arr_result = $this->_DB->fetchTable($sPeticionSQL, FALSE, $paramSQL);
-            if (!is_array($arr_result) && count($arr_result)>0) {
+            if (!is_array($arr_result)) {
                 $arr_result = FALSE;
                 $this->errMsg = $this->_DB->errMsg;
             }
@@ -191,23 +339,22 @@ class paloEmail {
         return $arr_result;
     }
 
-    function getAccountsByDomain($id_domain=null)
+    function getAccountsByDomain($id_domain = NULL)
     {
         $this->errMsg = '';
-        $arr_result = FALSE;
         if (!is_null($id_domain)) {
             if (!ctype_digit("$id_domain")) {
                 $this->errMsg = "Domain ID is not valid";
-                return false;
+                return FALSE;
             }
         }
-        
+
         $sPeticionSQL = 'SELECT username, password, id_domain, quota FROM accountuser';
         $paramSQL = array();
         if (!is_null($id_domain)) {
             $sPeticionSQL .= ' WHERE id_domain = ? ORDER BY id_domain';
             $paramSQL[] = $id_domain;
-        }else
+        } else
             $sPeticionSQL .= ' ORDER BY username';
         $arr_result = $this->_DB->fetchTable($sPeticionSQL, FALSE, $paramSQL);
         if (!is_array($arr_result)) {
@@ -218,175 +365,139 @@ class paloEmail {
     }
 
     /**
-     * Procedimiento para crear una nueva cuenta en la base de datos y en el 
-     * sistema.
-     * 
+     * Procedimiento para crear una nueva cuenta en la base de datos y en el
+     * sistema. The password goes to the helper on stdin.
+     *
      * @param   string  $domain     Dominio donde crear la cuenta
      * @param   string  $username   Usuario SIN DOMINIO
      * @param   string  $password   Password inicial para la cuenta de correo
      * @param   int     $quota      Cuota inicial de la cuenta de correo
-     * 
+     *
      * @return  bool    VERDADERO en éxito, FALSO en error
      */
     function createAccount($domain, $username, $password, $quota)
     {
         $this->errMsg = '';
-        $output = $retval = NULL;
-        $sComando = '/usr/bin/issabel-helper email_account --createaccount'.
-            ' --domain '.escapeshellarg($domain).
-            ' --username '.escapeshellarg($username).
-            ' --password '.escapeshellarg($password).
-            ' --quota '.escapeshellarg($quota).
-            ' 2>&1';
-        exec($sComando, $output, $retval);
-        if ($retval != 0) {
-            foreach ($output as $s) {
-                $regs = NULL;
-                if (preg_match('/^ERR: (.+)$/', trim($s), $regs)) {
-                    $this->errMsg = $regs[1];
-                }
-            }
-            if ($this->errMsg == '')
-                $this->errMsg = implode('<br/>', $output);
+        if (!self::valid('domain', $domain)) {
+            $this->errMsg = 'Domain name is not valid';
             return FALSE;
         }
-        return TRUE;
+        if (!self::valid('user', $username)) {
+            $this->errMsg = 'Username is not valid';
+            return FALSE;
+        }
+        if (!self::valid('quota', "$quota")) {
+            $this->errMsg = 'Quota is not valid';
+            return FALSE;
+        }
+        if (!self::validPassword($password)) {
+            $this->errMsg = 'Password is not valid';
+            return FALSE;
+        }
+        return $this->_helper(array('email_account', '--createaccount',
+            '--domain', $domain, '--username', $username, '--quota', "$quota",
+            '--password-stdin'), $password."\n");
     }
 
     /**
      * Procedimiento para actualizar la contraseña de una cuenta de correo en
-     * el sistema y en la base de datos.
-     * 
+     * el sistema y en la base de datos. The password goes on stdin.
+     *
      * @param   string  $username   Usuario completo usuario@dominio.com
      * @param   string  $password   Password nuevo para la cuenta de correo
-     * 
+     *
      * @return  bool    VERDADERO en éxito, FALSO en error
      */
     function setAccountPassword($username, $password)
     {
         $this->errMsg = '';
-        $output = $retval = NULL;
-        $sComando = '/usr/bin/issabel-helper email_account --setaccountpassword'.
-            ' --username '.escapeshellarg($username).
-            ' --password '.escapeshellarg($password).
-            ' 2>&1';
-        exec($sComando, $output, $retval);
-        if ($retval != 0) {
-            foreach ($output as $s) {
-                $regs = NULL;
-                if (preg_match('/^ERR: (.+)$/', trim($s), $regs)) {
-                    $this->errMsg = $regs[1];
-                }
-            }
-            if ($this->errMsg == '')
-                $this->errMsg = implode('<br/>', $output);
+        if (!self::validAccountName($username)) {
+            $this->errMsg = 'Username is not valid';
             return FALSE;
         }
-        return TRUE;
+        if (!self::validPassword($password)) {
+            $this->errMsg = 'Password is not valid';
+            return FALSE;
+        }
+        return $this->_helper(array('email_account', '--setaccountpassword',
+            '--username', $username, '--password-stdin'), $password."\n");
     }
 
     /**
      * Procedimiento para borrar completamente una cuenta de la base de datos y
      * del sistema.
-     * 
+     *
      * @param   string  $username   Usuario completo usuario@dominio.com
-     * 
+     *
      * @return  bool    VERDADERO en éxito, FALSO en error
      */
     function deleteAccount($username)
     {
         $this->errMsg = '';
-        $output = $retval = NULL;
-        $sComando = '/usr/bin/issabel-helper email_account --deleteaccount --username '.
-            escapeshellarg($username).' 2>&1';
-        exec($sComando, $output, $retval);
-        if ($retval != 0) {
-            foreach ($output as $s) {
-                $regs = NULL;
-                if (preg_match('/^ERR: (.+)$/', trim($s), $regs)) {
-                    $this->errMsg = $regs[1];
-                }
-            }
-            if ($this->errMsg == '')
-                $this->errMsg = implode('<br/>', $output);
+        if (!self::validAccountName($username)) {
+            $this->errMsg = 'Username is not valid';
             return FALSE;
         }
-        return TRUE;
+        return $this->_helper(array('email_account', '--deleteaccount',
+            '--username', $username));
     }
 
     //***** new functions from email_functions.lib.php ***************************************************************/
 
     function getListByDomain($id_domain)
     {
-         $number = 0;
-         $data = array($id_domain);
-         $sPeticionSQL = "SELECT id FROM email_list WHERE id_domain = ?";
-         $arr_result = $this->_DB->fetchTable($sPeticionSQL,TRUE,$data);
-         if (is_array($arr_result) && count($arr_result)>0) {
-             $number=$arr_result[0];
-         }
-         return $number;
+        $number = 0;
+        $sPeticionSQL = "SELECT id FROM email_list WHERE id_domain = ?";
+        $arr_result = $this->_DB->fetchTable($sPeticionSQL, TRUE, array($id_domain));
+        if (is_array($arr_result) && count($arr_result) > 0) {
+            $number = $arr_result[0];
+        }
+        return $number;
     }
 
     function accountExists($account)
     {
         $query = "SELECT COUNT(*) FROM accountuser WHERE username=?";
-        $result = $this->_DB->getFirstRowQuery($query,false,array($account));
-        if($result==FALSE){
+        $result = $this->_DB->getFirstRowQuery($query, FALSE, array($account));
+        if (!is_array($result)) {
             $this->errMsg = $this->_DB->errMsg;
-            return false;
+            return FALSE;
         }
-        if($result[0] > 0)
-            return true;
-        else
-            return false;
+        return (count($result) > 0 && $result[0] > 0);
     }
 
     function resconstruirMailBox($username)
     {
-        $output = $retval = NULL;
-
-        $configPostfix2 = isPostfixToIssabel2();// in misc.lib.php
-        $regularExpresion = "";
-        if($configPostfix2)
-           $regularExpresion = '/^[a-z0-9]+([\._\-]?[a-z0-9]+[_\-]?)*@[a-z0-9]+([\._\-]?[a-z0-9]+)*(\.[a-z0-9]{2,6})+$/';
-        else
-           $regularExpresion = '/^([a-z0-9]+([\._\-]?[a-z0-9]+[_\-]?)*)$/';
-
-        if (!is_null($username)) {
-            if(!preg_match($regularExpresion,$username)){
-                $this->errMsg = "Username format is not valid";
-            } else {
-                exec('/usr/bin/issabel-helper email_account --reconstruct_mailbox  --mailbox '.escapeshellarg($username).' 2>&1', $output, $retval);
-            }
-        } else {
+        $this->errMsg = '';
+        if (is_null($username)) {
             $this->errMsg = "Username must not be null";
-        }
-
-        if ($retval != 0) {
-            $this->errMsg = implode('', $output);
             return FALSE;
         }
-        return TRUE;
+        if (!self::validAccountName($username)) {
+            $this->errMsg = "Username format is not valid";
+            return FALSE;
+        }
+        return $this->_helper(array('email_account', '--reconstruct_mailbox',
+            '--mailbox', $username));
     }
 
     /**
      * Obtener la cuota del correo del usuario indicado.
-     * 
+     *
      * @param string    $username   Correo completo usuario@dominio.com
-     * 
+     *
      * @return mixed    Arreglo (used,qmax) o NULL en caso de error
      */
     function getAccountQuota($username)
     {
         $this->errMsg = '';
-        $bPostfixIssabel2 = isPostfixToIssabel2();
-        $regexp = $bPostfixIssabel2
-            ? '/^[a-z0-9]+([\._\-]?[a-z0-9]+[_\-]?)*@[a-z0-9]+([\._\-]?[a-z0-9]+)*(\.[a-z0-9]{2,6})+$/'
-            : '/^([a-z0-9]+([\._\-]?[a-z0-9]+[_\-]?)*)$/';
-        if (!preg_match($regexp, $username)) {
+        if (!self::validAccountName($username)) {
             $this->errMsg = _tr('Username is not valid');
-        	return NULL;
+            return NULL;
+        }
+        if (!self::loadCyradm()) {
+            $this->errMsg = _tr('Failed to login to IMAP');
+            return NULL;
         }
 
         $cyr_conn = new cyradm;
@@ -398,38 +509,42 @@ class paloEmail {
         $cyr_conn->imap_logout();
         return $quota;
     }
-    
+
     /**
      * Actualizar la cuota del usuario indicado, tanto en cyrus como en la DB.
-     * 
+     *
      * @param string    $username   Correo completo usuario@dominio.com
      * @param int       $newquota   Nueva cuota de correo a asignar
-     * 
+     *
      * @return bool     VERDADERO en caso de éxito, FALSO en caso de error.
      */
     function setAccountQuota($username, $newquota)
     {
         $this->errMsg = '';
-        $bPostfixIssabel2 = isPostfixToIssabel2();
-        $regexp = $bPostfixIssabel2
-            ? '/^[a-z0-9]+([\._\-]?[a-z0-9]+[_\-]?)*@[a-z0-9]+([\._\-]?[a-z0-9]+)*(\.[a-z0-9]{2,6})+$/'
-            : '/^([a-z0-9]+([\._\-]?[a-z0-9]+[_\-]?)*)$/';
-        if (!preg_match($regexp, $username)) {
+        if (!self::validAccountName($username)) {
             $this->errMsg = _tr('Username is not valid');
+            return FALSE;
+        }
+        if (!self::valid('quota', "$newquota")) {
+            $this->errMsg = _tr('Quota is not valid');
+            return FALSE;
+        }
+        if (!self::loadCyradm()) {
+            $this->errMsg = _tr('Failed to login to IMAP');
             return FALSE;
         }
 
         $cyr_conn = new cyradm;
         if (!$cyr_conn->imap_login()) {
             $this->errMsg = _tr('Failed to login to IMAP');
-            return NULL;
+            return FALSE;
         }
 
         $this->_DB->beginTransaction();
         $sPeticionSQL = 'UPDATE accountuser SET quota = ? WHERE username = ?';
         $bExito = $this->_DB->genQuery($sPeticionSQL, array($newquota, $username));
         if (!$bExito) {
-        	$this->errMsg = $this->_DB->errMsg;
+            $this->errMsg = $this->_DB->errMsg;
         } else {
             $bExito = $cyr_conn->setmbquota('user/'.$username, $newquota);
             if (!$bExito) $this->errMsg = $cyr_conn->getMessage();
@@ -437,7 +552,7 @@ class paloEmail {
         if ($bExito) {
             $this->_DB->commit();
         } else {
-        	$this->_DB->rollback();
+            $this->_DB->rollback();
         }
         $cyr_conn->imap_logout();
         return $bExito;

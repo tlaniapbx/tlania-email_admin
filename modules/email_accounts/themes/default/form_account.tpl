@@ -40,10 +40,10 @@
       <tr id="save_by_account1" {$DISPLAY_SAVE_ACCOUNT}>
 	{if $mode eq 'input'}
 		<td width="15%"><b>{$address.LABEL}:</b> <span  class="required">*</span></td>
-		<td width="35%">{$address.INPUT}{$domain_name}</td>
+		<td width="35%">{$address.INPUT}{$domain_name|escape}</td>
 	{else}
 		<td width="15%"><b>{$account_name_label}:</b> {if $mode ne 'view'}<span  class="required">*</span>{/if}</td>
-		<td width="35%">{$username}</td>
+		<td width="35%">{$username|escape}</td>
 	{/if}
 	    <td width="15%"><b>{$quota.LABEL}:</b> {if $mode ne 'view'}<span  class="required">*</span>{/if}</td>
 	    <td width="35%">{$quota.INPUT}</td>
@@ -58,7 +58,7 @@
       <tr id="save_by_file" {$DISPLAY_FILE_UPLOAD}>
 	  <td align="left" width='13%'><b>{$file_Label}</b></td>
 	  <td align="left" width='37%'>
-	      <input name="file_accounts" id="file_accounts" type="file" value="{$file_accounts_name}" size='30' />
+	      <input name="file_accounts" id="file_accounts" type="file" value="{$file_accounts_name|escape}" size='30' />
 	  </td>
 	  <td align="left" width="55%"><i>{$INFO}</i></td>
       </tr>
@@ -66,9 +66,10 @@
     </td>
   </tr>
 </table>
-<input type="hidden" name="id_domain" value="{$id_domain}">
-<input type="hidden" name="domain" value="{$id_domain}">
-<input type="hidden" name="username" value="{$username}">
-<input type="hidden" name="old_quota" value="{$old_quota}">
-<input type="hidden" name="domain_name" value="{$domainName}">
+<input type="hidden" name="id_domain" value="{$id_domain|escape}">
+<input type="hidden" name="domain" value="{$id_domain|escape}">
+<input type="hidden" name="username" value="{$username|escape}">
+<input type="hidden" name="old_quota" value="{$old_quota|escape}">
+<input type="hidden" name="domain_name" value="{$domainName|escape}">
+<input type="hidden" name="email_csrf" value="{$EMAIL_CSRF|escape}">
 </form>
