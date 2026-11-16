@@ -3,7 +3,7 @@
 Summary: Issabel Email Module
 Name: issabel-email_admin
 Version: 5.0.0
-Release: 3
+Release: 4
 License: GPL
 Group:   Applications/System
 Source0: issabel-%{modname}-%{version}.tar.gz
@@ -197,6 +197,11 @@ fi
 %attr(0644, root, root) %{_sysconfdir}/cron.d/postfix_stats.cron
 
 %changelog
+* Mon Nov 16 2026 Issabel modernization <noreply@localhost> - 5.0.0-4
+- imapd.conf: servername example.com (SASL realm of the cyrus admin).
+- cyrus.conf: comment out the Cyrus http/https services, which bound
+  [::]:80 and [::]:443 and took https://localhost away from Apache.
+
 * Sun Nov 15 2026 Issabel modernization <noreply@localhost> - 5.0.0-3
 - EL10 packaging: Requires postfix, postfix-lmdb, cyrus-imapd,
   cyrus-imapd-utils, cyrus-sasl, cyrus-sasl-plain, rsyslog, cronie,

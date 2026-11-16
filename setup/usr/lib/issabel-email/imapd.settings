@@ -13,6 +13,9 @@
 # directly by Cyrus through the sasldb auxprop plugin: saslauthd is not used.
 always  admins: cyrus
 always  virtdomains: yes
+# The SASL realm of the cyrus@example.com admin account in sasldb2: without
+# it Cyrus uses the hostname as realm and the admin login fails.
+always  servername: example.com
 always  unixhierarchysep: yes
 always  sasl_pwcheck_method: auxprop
 always  sasl_auxprop_plugin: sasldb

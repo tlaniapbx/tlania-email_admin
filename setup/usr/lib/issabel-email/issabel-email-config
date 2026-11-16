@@ -154,7 +154,11 @@ cyrus_apply() {
         return 1
     fi
     tmp=$(mktemp "$CYRUS_CONF.XXXXXX") || { err "mktemp for $CYRUS_CONF failed"; return 1; }
-    sed -E "/^[[:space:]]*lmtpunix[[:space:]]/s#listen=\"[^\"]*\"#listen=\"$LMTP_SOCKET\"#" \
+    # The EL10 cyrus.conf also starts the Cyrus httpd (CalDAV/CardDAV) on
+    # [::]:80 and [::]:443, which takes https://localhost (::1) away from
+    # Apache: those services are commented out.
+    sed -E -e "/^[[:space:]]*lmtpunix[[:space:]]/s#listen=\"[^\"]*\"#listen=\"$LMTP_SOCKET\"#" \
+        -e '/^[[:space:]]*https?[[:space:]]+cmd=/s/^/#issabel-disabled: /' \
         "$CYRUS_CONF" > "$tmp" || { rm -f "$tmp"; err "failed to edit $CYRUS_CONF"; return 1; }
     commit_file "$CYRUS_CONF" "$tmp"
 }

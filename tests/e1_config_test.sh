@@ -103,6 +103,8 @@ SERVICES {
   sieve		cmd="timsieved" listen="sieve" prefork=0
   lmtpunix	cmd="lmtpd" listen="/var/lib/imap/socket/lmtp" prefork=1
   notify	cmd="notifyd" listen="/run/cyrus/socket/notify" proto="udp" prefork=1
+  http          cmd="httpd" listen="http" prefork=3
+  https         cmd="httpd -s" listen="https" prefork=1
 }
 EOF
     printf 'postmaster:\troot\n' > "$etc/aliases"
@@ -166,6 +168,10 @@ check "imapd: mode kept (0640)" test "$(stat -c %a "$E/imapd.conf")" = 640
 
 check "cyrus.conf: lmtpd on /run/cyrus/socket/lmtp" grep -Eq '^[[:space:]]*lmtpunix[[:space:]].*listen="/run/cyrus/socket/lmtp"' "$E/cyrus.conf"
 check "cyrus.conf: other services untouched" grep -q 'listen="/run/cyrus/socket/notify"' "$E/cyrus.conf"
+refute "cyrus.conf: Cyrus http service disabled (Apache owns port 80)" grep -Eq '^[[:space:]]*http[[:space:]]' "$E/cyrus.conf"
+refute "cyrus.conf: Cyrus https service disabled (Apache owns port 443)" grep -Eq '^[[:space:]]*https[[:space:]]' "$E/cyrus.conf"
+check "cyrus.conf: disabled http service kept as a comment" grep -Eq '^#issabel-disabled:[[:space:]]+http[[:space:]]' "$E/cyrus.conf"
+check "imapd: servername example.com (SASL realm of cyrus@example.com)" grep -qx 'servername: example.com' "$E/imapd.conf"
 refute "cyrus.conf: no /var/lib/imap/socket path left" grep -q '/var/lib/imap/socket' "$E/cyrus.conf"
 
 check "network_table created with 127.0.0.1/32" test "$(cat "$E/postfix/network_table")" = "127.0.0.1/32"
