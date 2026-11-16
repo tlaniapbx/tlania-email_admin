@@ -195,6 +195,12 @@ function ea_sasl_set_password($sFullUsername, $sPassword, $bVirt)
 
 function ea_sasl_delete($sAlias)
 {
+    // aliases come from email.db, which asterisk can write: never let one
+    // reach saslpasswd2 as an option or with control characters
+    if (!is_string($sAlias) || !(email_valid_account($sAlias, TRUE) || email_valid_user($sAlias))) {
+        fwrite(STDERR, "WARN: skipping invalid SASL user name from the database\n");
+        return TRUE;
+    }
     $out = $err = NULL;
     return email_run(array(email_path('saslpasswd2', '/usr/sbin/saslpasswd2'), '-d', $sAlias), '', $out, $err) == 0;
 }

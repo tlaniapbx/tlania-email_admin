@@ -66,6 +66,7 @@ function rc_main(array $argv)
         if (!email_valid_network($n)) {
             return rc_error('invalid network/mask: '.preg_replace('/[^\x21-\x7e]/', '?', substr($n, 0, 64)));
         }
+        $n = email_postfix_network($n);
         if (!in_array($n, $networks, TRUE)) $networks[] = $n;
     }
     if (count($networks) > RC_MAX_NETWORKS) return rc_error('too many networks');

@@ -53,6 +53,9 @@ Requires: php-cli
 Requires: php-pdo
 # commands: runuser, setsid
 Requires: util-linux
+# posix_getgrnam() for the sasldb2 group; make-dummy-cert for remote SMTP TLS
+Requires: php-process
+Requires: openssl
 
 # Optional: antispam degrades with a notice without spamd/spamc (EPEL);
 # php-pecl-imap (Remi; php-imap is gone from EL10) for the IMAP functions.

@@ -37,6 +37,14 @@ check(count($pc) == 1 && $pc[0]['argv'] === array('postconf', '-e', "mynetworks=
 $sc = e3_calls_of('systemctl');
 check(count($sc) == 1 && $sc[0]['argv'] === array('systemctl', 'reload-or-restart', 'postfix.service'), 'postfix reloaded with systemctl argv');
 
+// Postfix parses an unbracketed pattern with a colon as a type:table
+// lookup (smtpd exits fatally), so IPv6 must be written in brackets
+list($rc) = rc(array('fe80::1/64', '[2001:db8::]/32', '::1', '192.168.1.0/24'));
+check($rc === 0 && file_get_contents($table) === "[fe80::1]/64\n[2001:db8::]/32\n[::1]\n192.168.1.0/24\n",
+    'IPv6 networks written in brackets');
+list($rc) = rc(array('fe80::1/64', '[fe80::1]/64'));
+check($rc === 0 && file_get_contents($table) === "[fe80::1]/64\n", 'bare and bracketed IPv6 de-duplicated');
+
 list($rc) = rc(array('192.168.1.0/24', '192.168.1.0/24'));
 check($rc === 0 && file_get_contents($table) === "192.168.1.0/24\n", 'duplicate networks written once');
 

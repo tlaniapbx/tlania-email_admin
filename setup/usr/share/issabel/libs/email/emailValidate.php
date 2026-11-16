@@ -59,6 +59,20 @@ function email_valid_network($s)
 }
 
 /**
+ * Canonical Postfix form of a network accepted by email_valid_network():
+ * IPv6 always in brackets ("[addr]" or "[addr]/prefix"), because Postfix
+ * reads an unbracketed pattern containing ':' as a type:table lookup.
+ * Returns NULL for an invalid network.
+ */
+function email_postfix_network($s)
+{
+    if (!email_valid_network($s)) return NULL;
+    if (preg_match('/^\[?([0-9A-Fa-f:.]+)\]?(\/[0-9]+)?$/D', $s, $m) !== 1) return NULL;
+    if (strpos($m[1], ':') === FALSE) return $s;
+    return '['.strtolower($m[1]).']'.(isset($m[2]) ? $m[2] : '');
+}
+
+/**
  * Postfix relayhost: host or [host] with an optional :port (1-65535). The
  * host is a DNS name (case-insensitive, one label allowed), an IPv4 address,
  * or inside brackets "ipv6:ADDRESS".

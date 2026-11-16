@@ -193,12 +193,16 @@ check($rc === 1 && count(calls()) == 0 && net_log() === '', 'deleteaccount refus
 // ------------------------------------------------------- deletedomain
 fixtures(array());
 run_ea(array('--createaccount', '--domain', 'example.com', '--username', 'ann', '--quota', '10', '--password-stdin'), paths(), "pw\n");
+// a hostile alias planted in email.db (asterisk-writable) must never reach
+// saslpasswd2 as an option
+$db->exec("INSERT INTO virtual (alias, username) VALUES ('-x', 'ann@example.com')");
 fixtures(array('postconf -n -h virtual_mailbox_domains' => "a.com,b.com,example.com\n"));
 net_fixtures(array());
 list($rc, $out, $err) = run_ea(array('--deletedomain', 'example.com'), paths());
 check($rc === 0, "deletedomain rc 0 ($err)");
 $a = call_argvs();
 check(in_array('saslpasswd2 -d ann@example.com', $a), 'domain accounts removed from sasldb');
+check(count(array_filter($a, function ($c) { return strpos($c, 'saslpasswd2 -d -') === 0; })) == 0, 'hostile alias from email.db never passed to saslpasswd2');
 check(in_array('postconf -e virtual_mailbox_domains=a.com,b.com', $a), 'domain removed through postconf -e');
 check(strpos(net_log(), 'DELETE "user/ann@example.com"') !== FALSE, 'domain mailboxes deleted');
 check($db->query("SELECT COUNT(*) FROM domain")->fetchColumn() == 0, 'domain row deleted');
