@@ -1,0 +1,193 @@
+#!/bin/bash
+# issabel-email-config: apply the settings Issabel needs to the distribution
+# Postfix, Cyrus IMAP and SASL configuration, in place (EL10: postfix 3.8 with
+# lmdb maps, cyrus-imapd 3.8 with /run/cyrus sockets, /etc/sasl2/sasldb2).
+#
+# Usage: issabel-email-config install|upgrade
+#   install  first install: back up the original files once (*.issabel-orig),
+#            then apply every "always" and "initial" setting
+#   upgrade  apply the "always" settings; "initial" ones only when unset
+#
+# Both modes are idempotent: a file is rewritten only when its content
+# changes. Run by the issabel-email_admin %post as root; never reachable
+# through issabel-helper. Settings: postfix-main.settings, imapd.settings
+# next to this script.
+#
+# Test overrides (environment): ISSABEL_EMAIL_ETC (default /etc),
+# ISSABEL_EMAIL_SETTINGS (settings directory), ISSABEL_EMAIL_SASLDB_OWNER
+# (default root:mail), POSTCONF, POSTMAP, POSTALIAS.
+set -u
+
+MODE=${1:-}
+case "$MODE" in
+    install|upgrade) ;;
+    *) echo "Usage: $0 install|upgrade" >&2; exit 2 ;;
+esac
+
+ETC=${ISSABEL_EMAIL_ETC:-/etc}
+SETTINGS=${ISSABEL_EMAIL_SETTINGS:-$(dirname "$(readlink -f "$0")")}
+POSTCONF=${POSTCONF:-/usr/sbin/postconf}
+POSTMAP=${POSTMAP:-/usr/sbin/postmap}
+POSTALIAS=${POSTALIAS:-/usr/sbin/postalias}
+
+POSTFIX_DIR=$ETC/postfix
+MAIN_CF=$POSTFIX_DIR/main.cf
+IMAPD_CONF=$ETC/imapd.conf
+CYRUS_CONF=$ETC/cyrus.conf
+NETWORK_TABLE=$POSTFIX_DIR/network_table
+VIRTUAL=$POSTFIX_DIR/virtual
+ALIASES=$ETC/aliases
+SASLDB=$ETC/sasl2/sasldb2
+LMTP_SOCKET=/run/cyrus/socket/lmtp
+SASLDB_OWNER=${ISSABEL_EMAIL_SASLDB_OWNER:-root:mail}
+
+errors=0
+err() { echo "issabel-email-config: $*" >&2; errors=$((errors + 1)); }
+
+# Replace $1 with the content of $2 (a temp file in the same directory) only
+# when it differs, keeping owner and mode of the original.
+commit_file() {
+    local file=$1 tmp=$2
+    if cmp -s "$file" "$tmp"; then
+        rm -f "$tmp"
+        return 0
+    fi
+    chmod --reference="$file" "$tmp" 2>/dev/null
+    chown --reference="$file" "$tmp" 2>/dev/null
+    if ! mv -f "$tmp" "$file"; then
+        rm -f "$tmp"
+        err "failed to update $file"
+        return 1
+    fi
+}
+
+backup_once() {
+    local file=$1
+    [ -f "$file" ] || return 0
+    [ -e "$file.issabel-orig" ] && return 0
+    cp -p "$file" "$file.issabel-orig" || err "failed to back up $file"
+}
+
+# Settings lines "<mode> <rest>" for the modes given, comments skipped.
+settings_lines() {
+    local file=$1; shift
+    local mode rest m
+    while read -r mode rest; do
+        case "$mode" in ''|'#'*) continue ;; esac
+        for m in "$@"; do
+            if [ "$mode" = "$m" ]; then printf '%s\n' "$rest"; fi
+        done
+    done < "$file"
+}
+
+# --- postfix main.cf (postconf -e) ---
+postfix_apply() {
+    local line name value current
+    [ -f "$MAIN_CF" ] || { err "$MAIN_CF not found"; return 1; }
+    while IFS= read -r line; do
+        name=${line%%=*}; name=${name//[[:space:]]/}
+        value=${line#*=}; value=${value#"${value%%[![:space:]]*}"}
+        current=$("$POSTCONF" -c "$POSTFIX_DIR" -n -h "$name" 2>/dev/null)
+        [ "$current" = "$value" ] && continue
+        "$POSTCONF" -c "$POSTFIX_DIR" -e "$name = $value" || err "postconf -e $name failed"
+    done < <(settings_lines "$SETTINGS/postfix-main.settings" always)
+    while IFS= read -r line; do
+        name=${line%%=*}; name=${name//[[:space:]]/}
+        value=${line#*=}; value=${value#"${value%%[![:space:]]*}"}
+        current=$("$POSTCONF" -c "$POSTFIX_DIR" -n -h "$name" 2>/dev/null)
+        [ "$current" = "$value" ] && continue
+        # upgrade: keep what the administrator (or the distribution) set
+        if [ "$MODE" = upgrade ] && [ -n "$current" ]; then continue; fi
+        "$POSTCONF" -c "$POSTFIX_DIR" -e "$name = $value" || err "postconf -e $name failed"
+    done < <(settings_lines "$SETTINGS/postfix-main.settings" initial)
+}
+
+# --- imapd.conf (keyed edits) ---
+# imapd_edit <file> <key> <value> <mode>; mode: set | ifunset | delete
+imapd_edit() {
+    local file=$1 key=$2 value=$3 how=$4 tmp
+    tmp=$(mktemp "$file.XXXXXX") || { err "mktemp for $file failed"; return 1; }
+    awk -v k="$key" -v v="$value" -v how="$how" '
+        BEGIN { done = 0 }
+        {
+            line = $0
+            sub(/^[ \t]+/, "", line)
+            if (index(line, k) == 1 && substr(line, length(k) + 1) ~ /^[ \t]*:/) {
+                if (how == "delete") next
+                if (done) next
+                done = 1
+                if (how == "set") { print k ": " v; next }
+            }
+            print
+        }
+        END { if (!done && how != "delete") print k ": " v }
+    ' "$file" > "$tmp" || { rm -f "$tmp"; err "failed to edit $file"; return 1; }
+    commit_file "$file" "$tmp"
+}
+
+imapd_apply() {
+    local line key value
+    [ -f "$IMAPD_CONF" ] || { err "$IMAPD_CONF not found"; return 1; }
+    while IFS= read -r line; do
+        key=${line%%:*}; value=${line#*:}; value=${value#"${value%%[![:space:]]*}"}
+        imapd_edit "$IMAPD_CONF" "$key" "$value" set
+    done < <(settings_lines "$SETTINGS/imapd.settings" always)
+    while IFS= read -r line; do
+        key=${line%%:*}; value=${line#*:}; value=${value#"${value%%[![:space:]]*}"}
+        if [ "$MODE" = install ]; then
+            imapd_edit "$IMAPD_CONF" "$key" "$value" set
+        else
+            imapd_edit "$IMAPD_CONF" "$key" "$value" ifunset
+        fi
+    done < <(settings_lines "$SETTINGS/imapd.settings" initial)
+    while IFS= read -r line; do
+        imapd_edit "$IMAPD_CONF" "${line%%[[:space:]:]*}" "" delete
+    done < <(settings_lines "$SETTINGS/imapd.settings" delete)
+}
+
+# --- cyrus.conf: lmtpd listens where postfix virtual_transport points ---
+cyrus_apply() {
+    local tmp
+    [ -f "$CYRUS_CONF" ] || { err "$CYRUS_CONF not found"; return 1; }
+    if ! grep -Eq '^[[:space:]]*lmtpunix[[:space:]]' "$CYRUS_CONF"; then
+        err "$CYRUS_CONF has no lmtpunix service; postfix delivers to $LMTP_SOCKET"
+        return 1
+    fi
+    tmp=$(mktemp "$CYRUS_CONF.XXXXXX") || { err "mktemp for $CYRUS_CONF failed"; return 1; }
+    sed -E "/^[[:space:]]*lmtpunix[[:space:]]/s#listen=\"[^\"]*\"#listen=\"$LMTP_SOCKET\"#" \
+        "$CYRUS_CONF" > "$tmp" || { rm -f "$tmp"; err "failed to edit $CYRUS_CONF"; return 1; }
+    commit_file "$CYRUS_CONF" "$tmp"
+}
+
+# --- maps and files the settings above refer to ---
+maps_apply() {
+    if [ ! -e "$NETWORK_TABLE" ]; then
+        printf '127.0.0.1/32\n' > "$NETWORK_TABLE" && chmod 0644 "$NETWORK_TABLE" \
+            || err "failed to create $NETWORK_TABLE"
+    fi
+    if [ ! -e "$VIRTUAL" ]; then
+        : > "$VIRTUAL" && chmod 0644 "$VIRTUAL" || err "failed to create $VIRTUAL"
+    fi
+    "$POSTMAP" "lmdb:$VIRTUAL" || err "postmap lmdb:$VIRTUAL failed"
+    if [ -f "$ALIASES" ] && { [ ! -e "$ALIASES.lmdb" ] || [ "$ALIASES" -nt "$ALIASES.lmdb" ]; }; then
+        "$POSTALIAS" "lmdb:$ALIASES" || err "postalias lmdb:$ALIASES failed"
+    fi
+    # Accounts and their passwords: readable by root and the mail group
+    # (cyrus runs as cyrus:mail), not world-readable.
+    if [ -f "$SASLDB" ]; then
+        chown "$SASLDB_OWNER" "$SASLDB" && chmod 0640 "$SASLDB" || err "failed to restrict $SASLDB"
+    fi
+}
+
+if [ "$MODE" = install ]; then
+    backup_once "$MAIN_CF"
+    backup_once "$IMAPD_CONF"
+    backup_once "$CYRUS_CONF"
+fi
+postfix_apply
+imapd_apply
+cyrus_apply
+maps_apply
+
+[ $errors -eq 0 ] || exit 1
+exit 0

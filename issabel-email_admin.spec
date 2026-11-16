@@ -3,25 +3,63 @@
 Summary: Issabel Email Module
 Name: issabel-email_admin
 Version: 5.0.0
-Release: 2
+Release: 3
 License: GPL
 Group:   Applications/System
 Source0: issabel-%{modname}-%{version}.tar.gz
-BuildRoot: %{_tmppath}/%{name}-%{version}-root
 BuildArch: noarch
-Requires(pre): issabel-framework >= 5.0.0-1
-Requires(pre): php-imap
-Requires(pre): postfix, spamassassin, cyrus-imapd
-Requires: mailman >= 2.1.9
-Requires: php-jpgraph
-Requires: php-PHPMailer
 
-# sieveshell requires at least plain authentication method
+%{!?_sysusersdir: %global _sysusersdir /usr/lib/sysusers.d}
+
+# %%pre: rpm -q; %%post: systemd-sysusers, issabel-menumerge,
+# issabel-dbprocess, installer.php as asterisk (setsid, runuser),
+# issabel-email-config (postconf, postmap, postalias, awk, sed, cmp), systemctl
+Requires(pre): coreutils
+Requires(pre): rpm
+Requires(post): issabel-framework >= 5.0.0-6
+Requires(post): coreutils
+Requires(post): diffutils
+Requires(post): gawk
+Requires(post): grep
+Requires(post): sed
+Requires(post): util-linux
+Requires(post): php-cli
+Requires(post): php-pdo
+Requires(post): systemd
+Requires(post): postfix
+Requires(post): postfix-lmdb
+Requires(post): cyrus-imapd
+Requires(preun): issabel-framework >= 5.0.0-6
+Requires: issabel-framework >= 5.0.0-6
+
+# Mail stack (EL10): Postfix 3.8 with lmdb maps (no hash:/btree:), Cyrus
+# IMAP 3.8 (cyr_quota, reconstruct, /run/cyrus sockets), accounts in the
+# SASL database /etc/sasl2/sasldb2 (saslpasswd2 from cyrus-sasl) read by
+# Cyrus through the sasldb auxprop plugin: saslauthd is not used.
+Requires: postfix
+Requires: postfix-lmdb
+Requires: cyrus-imapd
+# sieveshell (vacations, antispam) and the cyradm command line
+Requires: cyrus-imapd-utils
+Requires: cyrus-sasl
+# sieveshell and the IMAP admin login use the PLAIN mechanism
 Requires: cyrus-sasl-plain
+# Email stats read mail.* from /var/log/maillog (EL10 default rsyslog.conf)
+Requires: rsyslog
+# /etc/cron.d/postfix_stats.cron
+Requires: cronie
+# PHP pages, the privileged helpers and the root crons (PDO SQLite)
+Requires: php-cli
+Requires: php-pdo
+# commands: runuser, setsid
+Requires: util-linux
 
-Requires: /usr/sbin/saslpasswd2
-
-Requires(pre): /usr/sbin/saslauthd
+# Optional: antispam degrades with a notice without spamd/spamc (EPEL);
+# php-pecl-imap (Remi; php-imap is gone from EL10) for the IMAP functions.
+# Mailing lists (mailman) are not available on EL10: Email list shows a
+# notice and keeps its data.
+Recommends: spamassassin
+Recommends: php-pecl-imap
 
 Obsoletes: elastix-email_admin
 
@@ -32,154 +70,97 @@ Issabel Email Module
 %setup -n %{name}-%{version}
 
 %install
-rm -rf $RPM_BUILD_ROOT
+rm -rf %{buildroot}
 
-# ** /etc path ** #
-mkdir -p    $RPM_BUILD_ROOT/etc/postfix
-mkdir -p    $RPM_BUILD_ROOT/usr/local/bin/
-mkdir -p    $RPM_BUILD_ROOT/usr/share/issabel/module_installer/%{name}-%{version}-%{release}/
-mkdir -p    $RPM_BUILD_ROOT/var/www/html/libs/
-mkdir -p    $RPM_BUILD_ROOT/etc/cron.d/
-mkdir -p    $RPM_BUILD_ROOT/usr/local/issabel/
-mkdir -p    $RPM_BUILD_ROOT/usr/share/issabel/privileged
-mkdir -p    $RPM_BUILD_ROOT/var/www/
+# Web modules (root-owned code) and the webmail plugin of userlist
+install -d %{buildroot}/var/www/html/modules/userlist/plugins/
+for m in antispam email_accounts email_domains email_list email_relay email_stats remote_smtp vacations ; do
+    mv modules/$m %{buildroot}/var/www/html/modules/
+done
+mv modules/userlist/plugins/webmail %{buildroot}/var/www/html/modules/userlist/plugins/
+# Web-side library of email_accounts, email_domains and email_list (no other
+# package loads it): lives in the module tree, not in /var/www/html/libs.
+install -d %{buildroot}/var/www/html/modules/email_accounts/libs/
+install -m 0644 setup/paloSantoEmail.class.php %{buildroot}/var/www/html/modules/email_accounts/libs/
 
-# ** libs ** #
-mv setup/paloSantoEmail.class.php        $RPM_BUILD_ROOT/var/www/html/libs/
-mv setup/cyradm.php                      $RPM_BUILD_ROOT/var/www/html/libs/
-mv setup/checkSpamFolder.php             $RPM_BUILD_ROOT/var/www/
-mv setup/deleteSpam.php                  $RPM_BUILD_ROOT/var/www/
-mv setup/disable_vacations.php           $RPM_BUILD_ROOT/var/www/
-mv setup/stats/postfix_stats.cron        $RPM_BUILD_ROOT/etc/cron.d/
-mv setup/stats/postfix_stats.php         $RPM_BUILD_ROOT/usr/local/issabel/
-mv setup/usr/share/issabel/privileged/*  $RPM_BUILD_ROOT/usr/share/issabel/privileged
-rmdir setup/stats
+# Root-owned libraries (cyradm, sieve-php, validators) and root scripts
+# (crons): loaded by the privileged helpers, never from /var/www/html.
+install -d %{buildroot}/usr/share/issabel/libs/email/
+install -m 0644 setup/usr/share/issabel/libs/email/* %{buildroot}/usr/share/issabel/libs/email/
+install -d %{buildroot}/usr/share/issabel/email/
+install -m 0755 setup/usr/share/issabel/email/* %{buildroot}/usr/share/issabel/email/
 
-# ** dando los permisos a los archivos que usara postfix stats
-chmod 644 $RPM_BUILD_ROOT/usr/local/issabel/postfix_stats.php
+# Privileged helpers (run as root through issabel-helper, which requires
+# 0755 root:root)
+install -d %{buildroot}/usr/share/issabel/privileged/
+install -m 0755 setup/usr/share/issabel/privileged/* %{buildroot}/usr/share/issabel/privileged/
 
-# ** dando permisos de ejecucion ** #
-chmod +x $RPM_BUILD_ROOT/var/www/checkSpamFolder.php
-chmod +x $RPM_BUILD_ROOT/var/www/deleteSpam.php
-chmod +x $RPM_BUILD_ROOT/var/www/disable_vacations.php
-chmod +x $RPM_BUILD_ROOT/usr/share/issabel/privileged/*
+# Postfix/Cyrus/SASL settings applied in place by %%post
+install -d %{buildroot}/usr/lib/issabel-email/
+install -m 0755 setup/usr/lib/issabel-email/issabel-email-config %{buildroot}/usr/lib/issabel-email/
+install -m 0644 setup/usr/lib/issabel-email/*.settings %{buildroot}/usr/lib/issabel-email/
 
-# Files provided by all Issabel modules
-mkdir -p    $RPM_BUILD_ROOT/var/www/html/
-mv modules/ $RPM_BUILD_ROOT/var/www/html/
+# spamfilter system user, content filter and stats cron
+install -d %{buildroot}%{_sysusersdir}/
+install -m 0644 setup/usr/lib/sysusers.d/issabel-email.conf %{buildroot}%{_sysusersdir}/
+install -d %{buildroot}/usr/local/bin/
+install -m 0755 setup/usr/local/bin/spamfilter.sh %{buildroot}/usr/local/bin/
+install -d %{buildroot}%{_sysconfdir}/cron.d/
+install -m 0644 setup/stats/postfix_stats.cron %{buildroot}%{_sysconfdir}/cron.d/
 
-# Additional (module-specific) files that can be handled by RPM
-#mkdir -p $RPM_BUILD_ROOT/opt/issabel/
-#mv setup/dialer
-
-# The following folder should contain all the data that is required by the installer,
-# that cannot be handled by RPM.
-
-# ** postfix config ** #
-mv setup/etc/postfix/virtual.db               $RPM_BUILD_ROOT/usr/share/issabel/
-
-# Remplazo archivos de Postfix y Cyrus
-mv setup/etc/imapd.conf.issabel               $RPM_BUILD_ROOT/etc/
-mv setup/etc/postfix/main.cf.issabel          $RPM_BUILD_ROOT/etc/postfix/
-mv setup/etc/cyrus.conf.issabel               $RPM_BUILD_ROOT/etc/
-
-# ** /usr/local/ files ** #
-mv setup/usr/local/bin/spamfilter.sh          $RPM_BUILD_ROOT/usr/local/bin/
-
-rmdir setup/etc/postfix setup/etc
-rmdir setup/usr/share/issabel/privileged setup/usr/share/issabel setup/usr/share
-rmdir setup/usr/local/bin setup/usr/local setup/usr
-
-mv setup/   $RPM_BUILD_ROOT/usr/share/issabel/module_installer/%{name}-%{version}-%{release}/
-mv menu.xml $RPM_BUILD_ROOT/usr/share/issabel/module_installer/%{name}-%{version}-%{release}/
+# The installer only needs setup/db, setup/installer.php and menu.xml.
+install -d %{buildroot}/usr/share/issabel/module_installer/%{name}-%{version}-%{release}/setup/
+cp -a setup/db %{buildroot}/usr/share/issabel/module_installer/%{name}-%{version}-%{release}/setup/
+install -m 0644 setup/installer.php %{buildroot}/usr/share/issabel/module_installer/%{name}-%{version}-%{release}/setup/
+install -m 0644 menu.xml %{buildroot}/usr/share/issabel/module_installer/%{name}-%{version}-%{release}/
 
 %pre
-# ****Agregar el usuario cyrus con el comando saslpasswd2:
-#echo "palosanto" | /usr/sbin/saslpasswd2 -c cyrus -u example.com
-
 mkdir -p /usr/share/issabel/module_installer/%{name}-%{version}-%{release}/
 touch /usr/share/issabel/module_installer/%{name}-%{version}-%{release}/preversion_%{modname}.info
 if [ $1 -eq 2 ]; then
-    rpm -q --queryformat='%{VERSION}-%{RELEASE}' %{name} > /usr/share/issabel/module_installer/%{name}-%{version}-%{release}/preversion_%{modname}.info
+    rpm -q --queryformat='%%{VERSION}-%%{RELEASE}' %{name} > /usr/share/issabel/module_installer/%{name}-%{version}-%{release}/preversion_%{modname}.info
 fi
 
 %post
-# Habilito inicio automático de servicios necesarios
-systemctl enable saslauthd || :
-systemctl enable cyrus-imapd || :
-systemctl enable postfix || :
-
-# Cambiar permisos del archivo /etc/sasldb2 a 644
-#chmod 644 /etc/sasldb2
-
-
-# Creo el archivo /etc/postfix/network_table if not exixts
-if [ ! -f "/etc/postfix/network_table" ]; then
-    touch /etc/postfix/network_table
-    echo "127.0.0.1/32" >  /etc/postfix/network_table
-fi
-
-# Verifo si existe virtual.db para previa installation
-if [ ! -f /etc/postfix/virtual.db ]; then
-   mv /usr/share/issabel/virtual.db /etc/postfix/virtual.db
-   chown root:root /etc/postfix/virtual.db
-else
-   rm -f /usr/share/issabel/virtual.db
-fi
-
-# TODO: TAREA DE POST-INSTALACIÓN
-# Cambio archivos de Postfix e Imapd con los de Issabel
-# Only replace main.cf on install  and user spamfilter create
-if [ $1 -eq 1 ]; then
-    mv /etc/imapd.conf /etc/imapd.conf.orig
-    cp /etc/imapd.conf.issabel /etc/imapd.conf
-
-    mv /etc/postfix/main.cf  /etc/postfix/main.cf.orig
-    cp /etc/postfix/main.cf.issabel /etc/postfix/main.cf
-
-    mv /etc/cyrus.conf /etc/cyrus.conf.orig
-    cp /etc/cyrus.conf.issabel /etc/cyrus.conf
-
-    # Create the user spamfilter
-    /usr/sbin/useradd spamfilter
-fi
-
 pathModule="/usr/share/issabel/module_installer/%{name}-%{version}-%{release}"
-# Run installer script to fix up ACLs and add module to Issabel menus.
-issabel-menumerge /usr/share/issabel/module_installer/%{name}-%{version}-%{release}/menu.xml
+preversion=$(cat "$pathModule/preversion_%{modname}.info" 2>/dev/null)
+rm -f "$pathModule/preversion_%{modname}.info"
 
-pathSQLiteDB="/var/www/db"
-mkdir -p $pathSQLiteDB
-preversion=`cat $pathModule/preversion_%{modname}.info`
-rm -f $pathModule/preversion_%{modname}.info
+# spamfilter user; postfix joins the mail group for /run/cyrus/socket/lmtp
+systemd-sysusers %{_sysusersdir}/issabel-email.conf || :
+
+# Add module to Issabel menus.
+issabel-menumerge "$pathModule/menu.xml"
 
 if [ $1 -eq 1 ]; then #install
-  # The installer database
     issabel-dbprocess "install" "$pathModule/setup/db"
 elif [ $1 -eq 2 ]; then #update
-    issabel-dbprocess "update"  "$pathModule/setup/db" "$preversion"
+    issabel-dbprocess "update" "$pathModule/setup/db" "$preversion"
 fi
 
-# add string localhost first in /etc/hosts
-if [ -f /etc/hosts  ] ; then
-   sed -ie '/127.0.0.1/s/[\t| ]localhost[^\.]/ /g'  /etc/hosts  # busca el patron 127.0.0.1 y reemplaza [\t| ]localhost[^\.] por " "
-   sed -ie 's/127.0.0.1/127.0.0.1\tlocalhost/'  /etc/hosts      # reemplaza 127.0.0.1 por 127.0.0.1\tlocalhost
+# email.db belongs to asterisk: the installer runs as asterisk, without a
+# shell, in its own session.
+if ! setsid -w runuser -u asterisk -- /usr/bin/php "$pathModule/setup/installer.php" ; then
+    echo "WARNING: $pathModule/setup/installer.php reported errors" >&2
 fi
 
-# The installer script expects to be in /tmp/new_module
-mkdir -p /tmp/new_module/%{modname}
-cp -r /usr/share/issabel/module_installer/%{name}-%{version}-%{release}/* /tmp/new_module/%{modname}/
-chown -R asterisk.asterisk /tmp/new_module/%{modname}
+# Settings Issabel needs, applied in place to the distribution main.cf,
+# imapd.conf and cyrus.conf (first install keeps *.issabel-orig backups);
+# network_table, virtual and aliases maps (lmdb); sasldb2 root:mail 0640.
+if [ $1 -eq 1 ]; then
+    /usr/lib/issabel-email/issabel-email-config install || :
+else
+    /usr/lib/issabel-email/issabel-email-config upgrade || :
+fi
 
-php /tmp/new_module/%{modname}/setup/installer.php
-rm -rf /tmp/new_module
-
-%clean
-rm -rf $RPM_BUILD_ROOT
+# Units are enabled, never started here (image builds have no running
+# systemd); running services pick up the new settings.
+systemctl enable cyrus-imapd.service postfix.service rsyslog.service >/dev/null 2>&1 || :
+systemctl try-restart cyrus-imapd.service postfix.service >/dev/null 2>&1 || :
 
 %preun
-pathModule="/usr/share/issabel/module_installer/%{name}-%{version}-%{release}"
 if [ $1 -eq 0 ] ; then # Validation for desinstall this rpm
+  pathModule="/usr/share/issabel/module_installer/%{name}-%{version}-%{release}"
   echo "Delete Email menus"
   issabel-menuremove "%{modname}"
 
@@ -188,21 +169,45 @@ if [ $1 -eq 0 ] ; then # Validation for desinstall this rpm
 fi
 
 %files
-%defattr(-, root, root)
-%{_localstatedir}/www/html/*
+%defattr(-, root, root, -)
+/var/www/html/modules/antispam
+/var/www/html/modules/email_accounts
+/var/www/html/modules/email_domains
+/var/www/html/modules/email_list
+/var/www/html/modules/email_relay
+/var/www/html/modules/email_stats
+/var/www/html/modules/remote_smtp
+/var/www/html/modules/vacations
+/var/www/html/modules/userlist/plugins/webmail
 /usr/share/issabel/module_installer/*
-/usr/local/bin/spamfilter.sh
-/etc/imapd.conf.issabel
-/etc/postfix/main.cf.issabel
-/etc/cyrus.conf.issabel
-/usr/share/issabel/virtual.db
-/var/www/checkSpamFolder.php
-/var/www/deleteSpam.php
-/usr/local/issabel/postfix_stats.php
-/var/www/disable_vacations.php
-%defattr(644, root, root)
-/etc/cron.d/postfix_stats.cron
-%defattr(755, root, root)
-/usr/share/issabel/privileged/*
+%dir /usr/share/issabel/libs
+%dir /usr/share/issabel/libs/email
+%attr(0644, root, root) /usr/share/issabel/libs/email/*
+%dir /usr/share/issabel/email
+%attr(0755, root, root) /usr/share/issabel/email/*
+%attr(0755, root, root) /usr/share/issabel/privileged/*
+%dir /usr/lib/issabel-email
+%attr(0755, root, root) /usr/lib/issabel-email/issabel-email-config
+%attr(0644, root, root) /usr/lib/issabel-email/*.settings
+%attr(0644, root, root) %{_sysusersdir}/issabel-email.conf
+%attr(0755, root, root) /usr/local/bin/spamfilter.sh
+%attr(0644, root, root) %{_sysconfdir}/cron.d/postfix_stats.cron
 
 %changelog
+* Sun Nov 15 2026 Issabel modernization <noreply@localhost> - 5.0.0-3
+- EL10 packaging: Requires postfix, postfix-lmdb, cyrus-imapd,
+  cyrus-imapd-utils, cyrus-sasl, cyrus-sasl-plain, rsyslog, cronie,
+  issabel-framework >= 5.0.0-6, php-cli, php-pdo, util-linux; spamassassin
+  and php-pecl-imap are Recommends; no php-imap, mailman, php-jpgraph,
+  php-PHPMailer, saslauthd or file requires.
+- %%post: no /tmp/new_module, no /etc/hosts edit, no wholesale replacement
+  of main.cf, imapd.conf and cyrus.conf: issabel-email-config applies the
+  Issabel settings in place (postconf -e, keyed edits) with lmdb maps,
+  lmtp over /run/cyrus/socket/lmtp and sasldb auxprop on
+  /etc/sasl2/sasldb2 (root:mail 0640); first install keeps *.issabel-orig
+  backups. No shipped virtual.db: postmap lmdb at %%post.
+- spamfilter user from sysusers.d (postfix joins the mail group);
+  installer.php runs as asterisk (setsid/runuser, PDO, idempotent);
+  root libraries in /usr/share/issabel/libs/email, root crons in
+  /usr/share/issabel/email; %%files lists only this package's files;
+  queryformat escaped. spamfilter.sh delivers unchanged without spamc.

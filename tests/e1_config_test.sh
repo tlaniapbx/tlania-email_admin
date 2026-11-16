@@ -1,0 +1,224 @@
+#!/bin/bash
+# Checks for setup/usr/lib/issabel-email/issabel-email-config against sample
+# EL10 distribution files in a temporary directory, with postconf, postmap and
+# postalias stubs. Usage: bash tests/e1_config_test.sh   (exits 1 on any FAIL)
+set -u
+
+REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+LIBDIR=$REPO/setup/usr/lib/issabel-email
+SCRIPT=$LIBDIR/issabel-email-config
+
+fails=0
+pass() { echo "PASS: $*"; }
+fail() { echo "FAIL: $*"; fails=$((fails + 1)); }
+check() { local d=$1; shift; if "$@" >/dev/null 2>&1; then pass "$d"; else fail "$d"; fi; }
+refute() { local d=$1; shift; if "$@" >/dev/null 2>&1; then fail "$d"; else pass "$d"; fi; }
+
+if [ ! -f "$SCRIPT" ]; then
+    fail "issabel-email-config exists"
+    echo; echo "$fails check(s) failed"; exit 1
+fi
+
+SCRATCH=$(mktemp -d)
+trap 'rm -rf "$SCRATCH"' EXIT
+BIN=$SCRATCH/bin
+mkdir -p "$BIN"
+
+# postconf stub: -c DIR [-n] [-h] NAME | -c DIR -e "NAME = VALUE"
+cat > "$BIN/postconf" <<'EOF'
+#!/bin/bash
+dir=/etc/postfix; edit=""; names=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -c) dir=$2; shift ;;
+        -n|-h) ;;
+        -e) edit=1 ;;
+        *) names+=("$1") ;;
+    esac
+    shift
+done
+echo "postconf ${edit:+-e }${names[*]}" >> "$dir/../calls.log"
+f=$dir/main.cf
+if [ -n "$edit" ]; then
+    for kv in "${names[@]}"; do
+        n=${kv%%=*}; n=${n//[[:space:]]/}; v=${kv#*=}; v=${v# }
+        awk -v n="$n" -v v="$v" '
+            BEGIN { done = 0; skip = 0 }
+            skip && /^[ \t]/ { next }
+            { skip = 0 }
+            $0 ~ "^" n "[ \t]*=" { if (!done) print n " = " v; done = 1; skip = 1; next }
+            { print }
+            END { if (!done) print n " = " v }' "$f" > "$f.new" && mv "$f.new" "$f"
+    done
+else
+    for n in "${names[@]}"; do
+        awk -v n="$n" '$0 ~ "^" n "[ \t]*=" { sub("^" n "[ \t]*=[ \t]*", ""); print; exit }' "$f"
+    done
+fi
+EOF
+cat > "$BIN/postmap" <<'EOF'
+#!/bin/bash
+f=${1#lmdb:}; echo "postmap $1" >> "$(dirname "$f")/../calls.log"; : > "$f.lmdb"
+EOF
+cat > "$BIN/postalias" <<'EOF'
+#!/bin/bash
+f=${1#lmdb:}; echo "postalias $1" >> "$f.calls"; : > "$f.lmdb"
+EOF
+chmod +x "$BIN"/*
+
+# Sample distribution files (shape of the AlmaLinux 10 packages)
+make_etc() {
+    local etc=$1
+    mkdir -p "$etc/postfix" "$etc/sasl2"
+    cat > "$etc/postfix/main.cf" <<'EOF'
+compatibility_level = 3.8
+queue_directory = /var/spool/postfix
+inet_interfaces = localhost
+inet_protocols = all
+mydestination = $myhostname, localhost.$mydomain, localhost
+alias_maps = lmdb:/etc/aliases
+alias_database = lmdb:/etc/aliases
+smtpd_tls_cert_file = /etc/pki/tls/certs/postfix.pem
+EOF
+    cat > "$etc/imapd.conf" <<'EOF'
+configdirectory: /var/lib/imap
+partition-default: /var/spool/imap
+admins: cyrus
+sievedir: /var/lib/imap/sieve
+sendmail: /usr/sbin/sendmail
+sasl_pwcheck_method: saslauthd
+sasl_mech_list: PLAIN LOGIN
+allowplaintext: no
+#virtdomains: no
+autocreatequota: 5000
+tls_server_cert: /etc/pki/cyrus-imapd/cyrus-imapd.pem
+tls_server_key: /etc/pki/cyrus-imapd/cyrus-imapd-key.pem
+EOF
+    cat > "$etc/cyrus.conf" <<'EOF'
+START {
+  recover	cmd="ctl_cyrusdb -r"
+}
+SERVICES {
+  imap		cmd="imapd" listen="imap" prefork=5
+  sieve		cmd="timsieved" listen="sieve" prefork=0
+  lmtpunix	cmd="lmtpd" listen="/var/lib/imap/socket/lmtp" prefork=1
+  notify	cmd="notifyd" listen="/run/cyrus/socket/notify" proto="udp" prefork=1
+}
+EOF
+    printf 'postmaster:\troot\n' > "$etc/aliases"
+    printf 'sasldb' > "$etc/sasl2/sasldb2"
+    chmod 0644 "$etc/sasl2/sasldb2"
+    chmod 0640 "$etc/imapd.conf"
+}
+
+run() {
+    local etc=$1 mode=$2
+    ISSABEL_EMAIL_ETC=$etc ISSABEL_EMAIL_SETTINGS=$LIBDIR \
+        ISSABEL_EMAIL_SASLDB_OWNER="$(id -un):$(id -gn)" \
+        POSTCONF=$BIN/postconf POSTMAP=$BIN/postmap POSTALIAS=$BIN/postalias \
+        bash "$SCRIPT" "$mode"
+}
+pc() { "$BIN/postconf" -c "$1/postfix" -n -h "$2" 2>/dev/null; }
+imapd_value() { awk -v k="$2" 'index($0, k ":") == 1 { sub("^" k ":[ \t]*", ""); print }' "$1/imapd.conf"; }
+
+check "bash -n issabel-email-config" bash -n "$SCRIPT"
+refute "usage error without a mode" bash "$SCRIPT"
+[ "$(bash "$SCRIPT" bogus >/dev/null 2>&1; echo $?)" = 2 ] && pass "unknown mode exits 2" || fail "unknown mode exits 2"
+
+# --- first install ---
+E=$SCRATCH/etc1
+make_etc "$E"
+ORIG_MAIN=$(cat "$E/postfix/main.cf")
+ORIG_IMAPD=$(cat "$E/imapd.conf")
+if run "$E" install > "$SCRATCH/out1" 2>&1; then pass "install exits 0"; else fail "install exits 0: $(cat "$SCRATCH/out1")"; fi
+
+check "install: main.cf backup keeps the original" test "$(cat "$E/postfix/main.cf.issabel-orig")" = "$ORIG_MAIN"
+check "install: imapd.conf backup keeps the original" test "$(cat "$E/imapd.conf.issabel-orig")" = "$ORIG_IMAPD"
+check "install: cyrus.conf backup made" test -f "$E/cyrus.conf.issabel-orig"
+
+expect_pc() { check "postfix: $2 = $3" test "$(pc "$1" "$2")" = "$3"; }
+expect_pc "$E" virtual_transport "lmtp:unix:/run/cyrus/socket/lmtp"
+expect_pc "$E" mynetworks "/etc/postfix/network_table"
+expect_pc "$E" alias_maps "lmdb:/etc/aliases"
+expect_pc "$E" virtual_alias_maps "lmdb:/etc/postfix/virtual"
+expect_pc "$E" inet_interfaces "all"
+expect_pc "$E" smtpd_relay_restrictions "permit_mynetworks, permit_sasl_authenticated, defer_unauth_destination"
+expect_pc "$E" smtpd_tls_cert_file "/etc/pki/tls/certs/postfix.pem"
+expect_pc "$E" compatibility_level "3.8"
+refute "postfix: no hash: or btree: maps" grep -Eq 'hash:|btree:' "$E/postfix/main.cf"
+check "postfix: alias_maps already right is not rewritten" bash -c "! grep -q 'postconf -e alias_maps' '$E/calls.log'"
+
+expect_im() { check "imapd: $2: $3" test "$(imapd_value "$1" "$2")" = "$3"; }
+expect_im "$E" sasl_pwcheck_method auxprop
+expect_im "$E" sasl_auxprop_plugin sasldb
+expect_im "$E" sasl_sasldb_path /etc/sasl2/sasldb2
+expect_im "$E" virtdomains yes
+expect_im "$E" unixhierarchysep yes
+expect_im "$E" allowplaintext yes
+expect_im "$E" sasl_mech_list PLAIN
+expect_im "$E" autocreate_quota 10000
+expect_im "$E" tls_server_key /etc/pki/cyrus-imapd/cyrus-imapd-key.pem
+expect_im "$E" configdirectory /var/lib/imap
+check "imapd: one admins line" test "$(grep -c '^admins:' "$E/imapd.conf")" = 1
+check "imapd: deprecated autocreatequota removed" bash -c "! grep -q '^autocreatequota' '$E/imapd.conf'"
+check "imapd: comment kept" grep -q '^#virtdomains: no' "$E/imapd.conf"
+check "imapd: mode kept (0640)" test "$(stat -c %a "$E/imapd.conf")" = 640
+
+check "cyrus.conf: lmtpd on /run/cyrus/socket/lmtp" grep -Eq '^[[:space:]]*lmtpunix[[:space:]].*listen="/run/cyrus/socket/lmtp"' "$E/cyrus.conf"
+check "cyrus.conf: other services untouched" grep -q 'listen="/run/cyrus/socket/notify"' "$E/cyrus.conf"
+refute "cyrus.conf: no /var/lib/imap/socket path left" grep -q '/var/lib/imap/socket' "$E/cyrus.conf"
+
+check "network_table created with 127.0.0.1/32" test "$(cat "$E/postfix/network_table")" = "127.0.0.1/32"
+check "virtual created" test -f "$E/postfix/virtual"
+check "postmap lmdb:virtual run" grep -q "postmap lmdb:$E/postfix/virtual" "$E/calls.log"
+check "postalias lmdb:/etc/aliases run" test -f "$E/aliases.lmdb"
+check "sasldb2 is 0640" test "$(stat -c %a "$E/sasl2/sasldb2")" = 640
+
+# --- idempotent: a second install changes nothing ---
+for f in postfix/main.cf imapd.conf cyrus.conf postfix/network_table; do cp -p "$E/$f" "$SCRATCH/snap.$(basename "$f")"; done
+: > "$E/calls.log"
+run "$E" install >/dev/null 2>&1
+for f in postfix/main.cf imapd.conf cyrus.conf postfix/network_table; do
+    check "second install leaves $f unchanged" cmp -s "$E/$f" "$SCRATCH/snap.$(basename "$f")"
+done
+refute "second install runs no postconf -e" grep -q 'postconf -e' "$E/calls.log"
+check "second install keeps the first backup" test "$(cat "$E/postfix/main.cf.issabel-orig")" = "$ORIG_MAIN"
+run "$E" upgrade >/dev/null 2>&1
+for f in postfix/main.cf imapd.conf cyrus.conf; do
+    check "upgrade after install leaves $f unchanged" cmp -s "$E/$f" "$SCRATCH/snap.$(basename "$f")"
+done
+
+# --- upgrade keeps administrator choices for "initial" settings ---
+"$BIN/postconf" -c "$E/postfix" -e "inet_interfaces = 192.0.2.10"
+sed -i 's/^allowplaintext: yes/allowplaintext: no/; s/^sasl_pwcheck_method: auxprop/sasl_pwcheck_method: saslauthd/' "$E/imapd.conf"
+sed -i 's#^virtual_transport = .*#virtual_transport = lmtp:unix:/var/lib/imap/socket/lmtp#' "$E/postfix/main.cf"
+printf '10.0.0.0/8\n' > "$E/postfix/network_table"
+run "$E" upgrade >/dev/null 2>&1
+expect_pc "$E" inet_interfaces "192.0.2.10"
+expect_pc "$E" virtual_transport "lmtp:unix:/run/cyrus/socket/lmtp"
+expect_im "$E" allowplaintext no
+expect_im "$E" sasl_pwcheck_method auxprop
+check "upgrade keeps network_table content" test "$(cat "$E/postfix/network_table")" = "10.0.0.0/8"
+check "upgrade makes no new backup over the first" test "$(cat "$E/imapd.conf.issabel-orig")" = "$ORIG_IMAPD"
+
+# --- upgrade on an untouched distribution tree sets "initial" keys only when unset ---
+U=$SCRATCH/etc2
+make_etc "$U"
+run "$U" upgrade >/dev/null 2>&1
+expect_pc "$U" inet_interfaces "localhost"
+expect_pc "$U" smtpd_relay_restrictions "permit_mynetworks, permit_sasl_authenticated, defer_unauth_destination"
+expect_im "$U" allowplaintext no
+expect_im "$U" virtdomains yes
+expect_im "$U" defaultdomain example.com
+refute "upgrade makes no backup" test -e "$U/postfix/main.cf.issabel-orig"
+
+# --- missing files are reported, exit 1 ---
+M=$SCRATCH/etc3
+make_etc "$M"
+rm -f "$M/imapd.conf"
+if run "$M" install >/dev/null 2>&1; then fail "missing imapd.conf exits 1"; else pass "missing imapd.conf exits 1"; fi
+expect_pc "$M" virtual_transport "lmtp:unix:/run/cyrus/socket/lmtp"
+
+echo
+if [ $fails -gt 0 ]; then echo "$fails check(s) failed"; exit 1; fi
+echo "all checks passed"

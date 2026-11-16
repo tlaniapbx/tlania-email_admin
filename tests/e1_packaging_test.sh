@@ -1,0 +1,116 @@
+#!/bin/bash
+# Static packaging checks for issabel-email_admin on EL10 (AlmaLinux 10,
+# postfix lmdb, cyrus-imapd 3.8, systemd). Usage: bash tests/e1_packaging_test.sh
+# (exits 1 on any FAIL). EMAIL_TEST_ROOT=/path/to/tree checks another tree.
+set -u
+
+REPO=${EMAIL_TEST_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}
+SPEC=$REPO/issabel-email_admin.spec
+
+fails=0
+pass() { echo "PASS: $*"; }
+fail() { echo "FAIL: $*"; fails=$((fails + 1)); }
+check() { local d=$1; shift; if "$@" >/dev/null 2>&1; then pass "$d"; else fail "$d"; fi; }
+refute() { local d=$1; shift; if "$@" >/dev/null 2>&1; then fail "$d"; else pass "$d"; fi; }
+
+# Spec without %changelog (history may mention removed things).
+BODY=$(mktemp)
+trap 'rm -f "$BODY"' EXIT
+sed '/^%changelog/,$d' "$SPEC" > "$BODY"
+FILES=$(sed -n '/^%files/,/^%changelog/p' "$SPEC")
+INSTALL=$(sed -n '/^%install/,/^%pre$/p' "$SPEC")
+POST=$(sed -n '/^%post$/,/^%preun/p' "$SPEC")
+REQ='^Requires(\([a-z,]+\))?:[[:space:]]*'
+
+# --- dependencies ---
+for pkg in cyrus-imapd cyrus-imapd-utils cyrus-sasl cyrus-sasl-plain postfix postfix-lmdb rsyslog php-cli php-pdo util-linux; do
+    check "spec: Requires $pkg" grep -Eq "^Requires:[[:space:]]*$pkg([[:space:]]|$)" "$BODY"
+done
+check "spec: Requires issabel-framework >= 5.0.0-6" grep -Eq "^Requires:[[:space:]]*issabel-framework >= 5\.0\.0-6" "$BODY"
+for pkg in php-pecl-imap spamassassin; do
+    refute "spec: $pkg is not a hard Requires" grep -Eq "$REQ$pkg([[:space:]]|$)" "$BODY"
+    check "spec: $pkg is Recommends" grep -Eq "^Recommends:[[:space:]]*$pkg([[:space:]]|$)" "$BODY"
+done
+for pkg in php-imap mailman php-jpgraph php-PHPMailer cyrus-sasl-md5; do
+    refute "spec: no dependency on $pkg" grep -Eq "^(Requires|Recommends)(\([a-z,]+\))?:[[:space:]]*$pkg([[:space:]]|$|[[:space:]]*>)" "$BODY"
+done
+refute "spec: no file requires" grep -Eq "$REQ/" "$BODY"
+refute "spec: no saslauthd dependency or unit" grep -Eq "^(Requires|Recommends).*saslauthd|systemctl.*saslauthd" "$BODY"
+
+# --- scriptlets ---
+refute "spec: no /tmp/ paths" grep -q '/tmp/' "$BODY"
+refute "spec: no chkconfig, service or init.d" grep -Eq 'chkconfig|init\.d|(^|[;&|[:space:]])service[[:space:]]+[a-z]' "$BODY"
+refute "spec: no /etc/hosts edit" grep -q '/etc/hosts' "$BODY"
+refute "spec: no sed -i in scriptlets" grep -Eq 'sed[[:space:]]+-[a-z]*i' "$BODY"
+refute "spec: no useradd" grep -q 'useradd' "$BODY"
+check "spec: %pre queryformat escaped" grep -q "queryformat='%%{VERSION}-%%{RELEASE}'" "$BODY"
+refute "spec: no unescaped queryformat" grep -q "queryformat='%{VERSION}" "$BODY"
+check "spec: installer.php runs as asterisk without a shell" \
+    grep -Eq 'setsid -w runuser -u asterisk -- /usr/bin/php [^ ]*/setup/installer\.php' <<<"$POST"
+refute "spec: installer.php never runs as root through php" grep -Eq '^[[:space:]]*php[[:space:]]' "$BODY"
+check "spec: issabel-menumerge in %post" grep -q 'issabel-menumerge' <<<"$POST"
+check "spec: issabel-dbprocess install and update" bash -c 'grep -q "issabel-dbprocess \"install\"" <<<"$1" && grep -q "issabel-dbprocess \"update\"" <<<"$1"' _ "$POST"
+check "spec: systemd-sysusers for issabel-email.conf" grep -q 'systemd-sysusers %{_sysusersdir}/issabel-email.conf' <<<"$POST"
+check "spec: issabel-email-config install on first install" grep -q 'issabel-email-config install' <<<"$POST"
+check "spec: issabel-email-config upgrade on upgrade" grep -q 'issabel-email-config upgrade' <<<"$POST"
+refute "spec: config files not replaced wholesale" grep -Eq '(cp|mv)[[:space:]].*(main\.cf|imapd\.conf|cyrus\.conf)' "$BODY"
+refute "spec: no *.issabel config copies" grep -Eq '\.conf\.issabel|main\.cf\.issabel' "$BODY"
+check "spec: enables cyrus-imapd and postfix" grep -Eq 'systemctl enable cyrus-imapd\.service postfix\.service' <<<"$POST"
+refute "spec: never starts units in %post" grep -Eq 'systemctl (start|restart|enable --now)' <<<"$POST"
+refute "spec: no chown user.group syntax or chown -R" grep -Eq 'chown[[:space:]].*(asterisk\.asterisk|-R)' "$BODY"
+check "spec: Release 3" grep -Eq '^Release:[[:space:]]*3$' "$SPEC"
+check "spec: changelog entry 5.0.0-3" grep -Eq '^\* .* - 5\.0\.0-3$' "$SPEC"
+
+# --- %install / %files ---
+refute "%files: does not claim /var/www/html/*" grep -Eq '^(%\{_localstatedir\}|/var)/www/html/\*' <<<"$FILES"
+refute "%files: nothing in /var/www/html/libs" grep -q '/var/www/html/libs' <<<"$FILES"
+refute "%install: nothing in /var/www/html/libs" grep -Eq '^[^#]*/var/www/html/libs' <<<"$INSTALL"
+refute "%files: no root scripts in /var/www" grep -Eq '^[^#]*/var/www/[a-zA-Z_]+\.php' <<<"$FILES"
+for m in antispam email_accounts email_domains email_list email_relay email_stats remote_smtp vacations; do
+    check "%files: module $m" grep -Eq "^/var/www/html/modules/$m$" <<<"$FILES"
+    check "module $m exists in the tree" test -d "$REPO/modules/$m"
+done
+check "%files: webmail plugin of userlist only" grep -Eq '^/var/www/html/modules/userlist/plugins/webmail$' <<<"$FILES"
+refute "%files: does not own userlist itself" grep -Eq '^/var/www/html/modules/userlist/?$' <<<"$FILES"
+check "%files: root libraries 0644" grep -Eq '^%attr\(0644, root, root\) /usr/share/issabel/libs/email/\*' <<<"$FILES"
+check "%files: root scripts 0755" grep -Eq '^%attr\(0755, root, root\) /usr/share/issabel/email/\*' <<<"$FILES"
+check "%files: privileged helpers 0755" grep -Eq '^%attr\(0755, root, root\) /usr/share/issabel/privileged/\*' <<<"$FILES"
+check "%files: issabel-email-config 0755" grep -Eq '^%attr\(0755, root, root\) /usr/lib/issabel-email/issabel-email-config' <<<"$FILES"
+check "%files: settings 0644" grep -Eq '^%attr\(0644, root, root\) /usr/lib/issabel-email/\*\.settings' <<<"$FILES"
+check "%files: sysusers.d file" grep -Eq '%\{_sysusersdir\}/issabel-email\.conf' <<<"$FILES"
+check "%files: stats cron 0644" grep -Eq '^%attr\(0644, root, root\) %\{_sysconfdir\}/cron\.d/postfix_stats\.cron' <<<"$FILES"
+check "%files: spamfilter.sh 0755" grep -Eq '^%attr\(0755, root, root\) /usr/local/bin/spamfilter\.sh' <<<"$FILES"
+refute "%files: no virtual.db" grep -q 'virtual.db' <<<"$FILES"
+refute "%files: no distro config files" grep -Eq '/etc/(postfix|imapd|cyrus)' <<<"$FILES"
+check "%install: root libs from setup/usr/share/issabel/libs/email" grep -q 'setup/usr/share/issabel/libs/email/\*' <<<"$INSTALL"
+check "%install: root scripts from setup/usr/share/issabel/email" grep -q 'setup/usr/share/issabel/email/\*' <<<"$INSTALL"
+check "%install: module installer gets setup/db" grep -q 'cp -a setup/db' <<<"$INSTALL"
+
+# --- tree ---
+check "no setup/etc/postfix/virtual.db in the tree" test ! -e "$REPO/setup/etc/postfix/virtual.db"
+check "no binary .db file in the tree" bash -c '! find "$1" -name "*.db" -not -path "*/.git/*" | grep -q .' _ "$REPO"
+for f in cyrus.conf.issabel imapd.conf.issabel postfix/main.cf.issabel; do
+    check "no wholesale setup/etc/$f" test ! -e "$REPO/setup/etc/$f"
+done
+check "settings: postfix-main.settings" test -f "$REPO/setup/usr/lib/issabel-email/postfix-main.settings"
+check "settings: imapd.settings" test -f "$REPO/setup/usr/lib/issabel-email/imapd.settings"
+check "postfix settings: lmtp over /run/cyrus/socket/lmtp" grep -Eq '^always[[:space:]]+virtual_transport = lmtp:unix:/run/cyrus/socket/lmtp$' "$REPO/setup/usr/lib/issabel-email/postfix-main.settings"
+refute "postfix settings: no hash:/btree: maps" grep -Eq '^[^#]*(hash:|btree:)' "$REPO/setup/usr/lib/issabel-email/postfix-main.settings"
+check "imapd settings: sasldb auxprop on /etc/sasl2/sasldb2" bash -c 'grep -q "^always  *sasl_auxprop_plugin: sasldb$" "$1" && grep -q "^always  *sasl_sasldb_path: /etc/sasl2/sasldb2$" "$1"' _ "$REPO/setup/usr/lib/issabel-email/imapd.settings"
+check "issabel-email-config: bash -n" bash -n "$REPO/setup/usr/lib/issabel-email/issabel-email-config"
+check "issabel-email-config: uses postconf -e" grep -q -- '-e "$name = $value"' "$REPO/setup/usr/lib/issabel-email/issabel-email-config"
+check "issabel-email-config: postmap lmdb" grep -q 'POSTMAP" "lmdb:' "$REPO/setup/usr/lib/issabel-email/issabel-email-config"
+check "sysusers: spamfilter user" grep -Eq '^u spamfilter ' "$REPO/setup/usr/lib/sysusers.d/issabel-email.conf"
+check "cron: stats from /usr/share/issabel/email/postfix_stats.php" grep -q ' root /usr/bin/php -q /usr/share/issabel/email/postfix_stats.php$' "$REPO/setup/stats/postfix_stats.cron"
+check "spamfilter.sh: bash -n" bash -n "$REPO/setup/usr/local/bin/spamfilter.sh"
+check "spamfilter.sh: delivers without spamc" grep -q 'exec /usr/sbin/sendmail -i "$@"' "$REPO/setup/usr/local/bin/spamfilter.sh"
+check "installer.php: php -l" php -l "$REPO/setup/installer.php"
+refute "installer.php: no /tmp/new_module" grep -q '/tmp/new_module' "$REPO/setup/installer.php"
+check "menu.xml: well-formed" php -r 'exit(simplexml_load_file($argv[1]) === FALSE ? 1 : 0);' "$REPO/menu.xml"
+for id in email_admin email_domains email_accounts email_relay antispam remote_smtp email_list email_stats vacations; do
+    check "menu.xml: keeps menuid $id" grep -q "menuid=\"$id\"" "$REPO/menu.xml"
+done
+
+echo
+if [ $fails -gt 0 ]; then echo "$fails check(s) failed"; exit 1; fi
+echo "all checks passed"

@@ -1,0 +1,30 @@
+# Issabel settings for the distribution /etc/imapd.conf (cyrus-imapd 3.8),
+# applied in place by issabel-email-config as keyed edits: the first
+# "<key>:" line is replaced, later duplicates are removed, a missing key is
+# appended. Everything else stays as cyrus-imapd ships it (paths, TLS files,
+# /run/cyrus sockets).
+#
+# Format: <mode> <key>: <value>
+#   always   set on every install and upgrade (the Issabel helpers depend on it)
+#   initial  set on first install; on upgrade only when the key is unset
+#   delete   remove the key (deprecated spelling of a key set above)
+#
+# Accounts live in the SASL database /etc/sasl2/sasldb2 (saslpasswd2), read
+# directly by Cyrus through the sasldb auxprop plugin: saslauthd is not used.
+always  admins: cyrus
+always  virtdomains: yes
+always  unixhierarchysep: yes
+always  sasl_pwcheck_method: auxprop
+always  sasl_auxprop_plugin: sasldb
+always  sasl_sasldb_path: /etc/sasl2/sasldb2
+initial allowplaintext: yes
+initial sasl_mech_list: PLAIN
+initial defaultdomain: example.com
+initial hashimapspool: true
+initial altnamespace: yes
+initial autocreate_quota: 10000
+initial autocreate_post: no
+initial autocreate_inbox_folders: spam
+initial autocreate_subscribe_folders: spam
+initial anysievefolder: yes
+delete  autocreatequota
