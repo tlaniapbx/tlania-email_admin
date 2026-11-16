@@ -33,5 +33,7 @@ $arrLangModule=array(
 "Network" => "Red",
 "Error" => "Error",
 "Message" => "Mensaje",
+"The form has expired, please try again" => "El formulario ha expirado, por favor intente de nuevo",
+"Invalid network or mask" => "Red o máscara inválida"
 );
 ?>

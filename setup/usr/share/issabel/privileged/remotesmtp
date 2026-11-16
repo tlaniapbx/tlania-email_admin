@@ -4,7 +4,7 @@
   vim: set expandtab tabstop=4 softtabstop=4 shiftwidth=4:
   Codificación: UTF-8
   +----------------------------------------------------------------------+
-  | Issabel version 4.0                                                  |
+  | Issabel version 5                                                    |
   | http://www.issabel.org                                               |
   +----------------------------------------------------------------------+
   | Copyright (c) 2006 Palosanto Solutions S. A.                         |
@@ -21,81 +21,271 @@
   +----------------------------------------------------------------------+
   | The Initial Developer of the Original Code is PaloSanto Solutions    |
   +----------------------------------------------------------------------+
-  $Id: emailaccount.php,v 1.1 2012/03/21 11:32:00 rocio Exp $*/
+*/
 
-require_once 'Console/Getopt.php';
+/*
+ * Configure Postfix to deliver outgoing mail through a remote SMTP relay.
+ *
+ *  remotesmtp [--enableremote] [--relay HOST] [--port N] [--user NAME]
+ *             [--password-stdin] [--tls]
+ *
+ * The password is read from stdin (first line) when --password-stdin is
+ * given; it is never accepted on the command line. Every value is checked
+ * with an anchored allowlist (no newlines) before anything is written.
+ * main.cf is changed with "postconf -e" (argv, no shell); the SASL
+ * credentials go to /etc/postfix/sasl/passwd (root 0600, written through
+ * a temporary file and a rename) and its lmdb map.
+ */
 
-
-$opt = Console_Getopt::getopt($argv, '', array(
-    'enableremote', // Enable remote SMPT if set
-    'relay=',       // Relay host for SMTP, required if --enableremote
-    'port=',        // TCP port for relay host, optional, default 25
-    'user=',        // Username for authentication
-    'pass=',        // Password for authentication
-    'tls',          // If set, enable TLS authentication
-));
-
-if (PEAR::isError($opt)) error_exit($opt->getMessage()."\n");
-
-exit(action_enableremotesmtp($opt) ? 0 : 1);
-
-function error_exit($sMsg, $errorcode = 1)
+// Paths of external programs and files. Overridable only by code that
+// includes this file (the test suite); never from the command line.
+function rs_path($key)
 {
-    fwrite(STDERR, $sMsg);
-    exit($errorcode);
+    static $defaults = array(
+        'validate_lib'    => '/usr/share/issabel/libs/email/emailValidate.php',
+        'email_db'        => '/var/www/db/email.db',
+        'postconf'        => '/usr/sbin/postconf',
+        'postmap'         => '/usr/sbin/postmap',
+        'systemctl'       => '/usr/bin/systemctl',
+        'make_dummy_cert' => '/usr/bin/make-dummy-cert',
+        'sasl_dir'        => '/etc/postfix/sasl',
+        'tls_dir'         => '/etc/postfix/tls',
+    );
+    if (isset($GLOBALS['ISSABEL_PRIV_PATHS']) && array_key_exists($key, $GLOBALS['ISSABEL_PRIV_PATHS']))
+        return $GLOBALS['ISSABEL_PRIV_PATHS'][$key];
+    return $defaults[$key];
 }
 
-function action_enableremotesmtp($opt)
-{
-    $bSuccess = FALSE;
-    
-    // Default values for parameters
-	$bEnableRemote = FALSE;
-    $sRelay = NULL;
-    $iPort = 25;
-    $sUser = NULL;
-    $sPass = NULL;
-    $bTLS = FALSE;
+if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    exit(rs_main($argv, STDIN));
+}
 
-    foreach ($opt[0] as $option) switch ($option[0]) {
-        case '--enableremote':
-            $bEnableRemote = TRUE;
-            break;
-        case '--relay':
-            $sRelay = $option[1];
-            break;
-        case '--port':
-            $iPort = $option[1];
-            break;
-        case '--user':
-            $sUser = $option[1];
-            break;
-        case '--pass':
-            $sPass = $option[1];
-            break;
-        case '--tls':
-            $bTLS = TRUE;
-            break;
+function rs_main(array $argv, $stdin)
+{
+    require_once rs_path('validate_lib');
+
+    $opt = rs_parse_args(array_slice($argv, 1));
+    if (is_string($opt)) return rs_error($opt);
+
+    if ($opt['relay'] !== '' && (strpos($opt['relay'], ':') !== FALSE || !email_valid_relayhost($opt['relay'])))
+        return rs_error('invalid relay host');
+    if ($opt['enableremote'] && $opt['relay'] === '')
+        return rs_error('--enableremote requires --relay');
+    if (!preg_match('/^[0-9]{1,5}$/D', $opt['port']) || (int)$opt['port'] < 1 || (int)$opt['port'] > 65535)
+        return rs_error('invalid port');
+    $port = (int)$opt['port'];
+    if ($opt['user'] !== '' && !rs_valid_user($opt['user']))
+        return rs_error('invalid username');
+
+    $password = '';
+    if ($opt['password_stdin']) {
+        $password = rs_read_password($stdin);
+        if (is_null($password)) return rs_error('invalid password');
     }
-    /*if (!$bEnableRemote) {
-        $sUser = $sPass = NULL;
-        $iPort =  25;
-    }*/
-    if ($bEnableRemote) {
-    	if (is_null($sRelay)) error_exit("ERR: --enableremote requires --relay\n");
-        if (!ctype_digit("$iPort")) error_exit("ERR: --enableremote requires numeric --port\n");
-        if (is_null($sUser) != is_null($sPass)) error_exit("ERR: --user and --pass must be specified together\n");
+    if (($opt['user'] === '') != ($password === ''))
+        return rs_error('--user and a password must be specified together');
+
+    return rs_apply($opt['enableremote'], $opt['relay'], $port, $opt['user'], $password, $opt['tls']) ? 0 : 1;
+}
+
+function rs_error($msg)
+{
+    fwrite(STDERR, "ERR: $msg\n");
+    return 1;
+}
+
+/**
+ * Parse the options. Returns an array of values or an error string.
+ * Values may be given as "--opt value" or "--opt=value".
+ */
+function rs_parse_args(array $args)
+{
+    $opt = array(
+        'enableremote'   => FALSE,
+        'relay'          => '',
+        'port'           => '25',
+        'user'           => '',
+        'password_stdin' => FALSE,
+        'tls'            => FALSE,
+    );
+    $flags = array('--enableremote' => 'enableremote', '--password-stdin' => 'password_stdin', '--tls' => 'tls');
+    $values = array('--relay' => 'relay', '--port' => 'port', '--user' => 'user');
+    for ($i = 0; $i < count($args); $i++) {
+        $a = (string)$args[$i];
+        $v = NULL;
+        if (strpos($a, '=') !== FALSE) list($a, $v) = explode('=', $a, 2);
+        if ($a == '--pass' || $a == '--password')
+            return 'the password is not accepted on the command line, use --password-stdin';
+        if (isset($flags[$a]) && is_null($v)) {
+            $opt[$flags[$a]] = TRUE;
+        } elseif (isset($values[$a])) {
+            if (is_null($v)) {
+                if (!isset($args[$i + 1])) return "option $a requires a value";
+                $v = (string)$args[++$i];
+            }
+            $opt[$values[$a]] = $v;
+        } else {
+            return 'unknown option '.preg_replace('/[^\x21-\x7e]/', '?', substr($a, 0, 40));
+        }
     }
+    return $opt;
+}
+
+/** SASL username: printable ASCII without spaces or ':' (map value is user:password). */
+function rs_valid_user($s)
+{
+    return is_string($s) && preg_match('/^[\x21-\x39\x3b-\x7e]{1,255}$/D', $s) === 1;
+}
+
+/**
+ * Read the password from stdin, without one trailing line ending.
+ * Printable characters only (no newline or other control characters), no
+ * leading or trailing space, at most 255 bytes. Returns NULL when it is
+ * not valid. An empty stdin is an empty password.
+ */
+function rs_read_password($stdin)
+{
+    $s = is_resource($stdin) ? stream_get_contents($stdin, 4096) : FALSE;
+    if ($s === FALSE) return '';
+    $s = preg_replace('/\r?\n$/D', '', $s, 1);
+    if ($s === '') return '';
+    if (strlen($s) > 255) return NULL;
+    if (!preg_match('/^[^\x00-\x20\x7f](?:[^\x00-\x1f\x7f]*[^\x00-\x20\x7f])?$/D', $s)) return NULL;
+    return $s;
+}
+
+/**
+ * Run a program with an argv array (no shell), stdin from /dev/null.
+ * $argv[0] is a key of rs_path(). Returns array(exit code, stdout+stderr).
+ */
+function rs_run(array $argv)
+{
+    $argv[0] = rs_path($argv[0]);
+    $pipes = NULL;
+    $proc = @proc_open($argv, array(
+        0 => array('file', '/dev/null', 'r'),
+        1 => array('pipe', 'w'),
+        2 => array('redirect', 1),
+    ), $pipes);
+    if (!is_resource($proc)) return array(127, "cannot run {$argv[0]}");
+    $out = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    return array(proc_close($proc), trim((string)$out));
+}
+
+/**
+ * Replace $path with $content: a temporary file is created exclusively
+ * (never through a symlink) in the same directory with the final mode,
+ * then renamed over the target.
+ */
+function rs_replace_file($path, $content, $mode)
+{
+    $dir = dirname($path);
+    $tmp = NULL;
+    $fh = FALSE;
+    $oldmask = umask(0777 & ~$mode);
+    for ($i = 0; $i < 10 && is_null($tmp); $i++) {
+        $cand = $dir.'/.'.basename($path).'.tmp'.bin2hex(random_bytes(6));
+        $fh = @fopen($cand, 'x');
+        if ($fh !== FALSE) $tmp = $cand;
+    }
+    umask($oldmask);
+    if (is_null($tmp)) return FALSE;
+    $ok = (fwrite($fh, $content) === strlen($content)) && fflush($fh);
+    fclose($fh);
+    if ($ok) $ok = @chmod($tmp, $mode);
+    if ($ok) $ok = rename($tmp, $path);
+    if (!$ok) @unlink($tmp);
+    return $ok;
+}
+
+/** Create a root-only directory, refusing a symlink in its place. */
+function rs_private_dir($dir, $mode)
+{
+    if (is_link($dir)) return FALSE;
+    if (!is_dir($dir) && !@mkdir($dir, $mode)) return FALSE;
+    return @chmod($dir, $mode);
+}
+
+/** Write /etc/postfix/sasl/passwd (root 0600) and its lmdb map. */
+function rs_write_sasl_map($sasldata)
+{
+    $dir = rs_path('sasl_dir');
+    if (!rs_private_dir($dir, 0700)) {
+        fwrite(STDERR, "ERR: cannot create $dir\n");
+        return FALSE;
+    }
+    $file = "$dir/passwd";
+    if (!rs_replace_file($file, $sasldata, 0600)) {
+        fwrite(STDERR, "ERR: failed to write $file\n");
+        return FALSE;
+    }
+    // postmap creates the map from the umask: keep it private
+    $oldmask = umask(0077);
+    list($rc, $out) = rs_run(array('postmap', "lmdb:$file"));
+    umask($oldmask);
+    if (file_exists("$file.lmdb") && !is_link("$file.lmdb")) @chmod("$file.lmdb", 0600);
+    if ($rc != 0) {
+        fwrite(STDERR, "ERR: postmap failed: $out\n");
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/** Postfix settings (main.cf) for the requested configuration. */
+function rs_postfix_settings($bEnableRemote, $sRelay, $iPort, $bAuth, $bTLS)
+{
+    $p = array(
+        'relayhost'                     =>  '',
+        'smtp_sasl_auth_enable'         =>  'no',
+        'smtp_sasl_password_maps'       =>  '',
+        'smtp_sasl_security_options'    =>  'noplaintext, noanonymous',
+        'broken_sasl_auth_clients'      =>  'yes',
+        'smtpd_tls_auth_only'           =>  'no',
+        'smtp_tls_security_level'       =>  'may',
+        'smtp_tls_note_starttls_offer'  =>  'no',
+        'smtpd_tls_loglevel'            =>  '0',
+        'smtpd_tls_received_header'     =>  'no',
+        'smtp_tls_CAfile'               =>  '',
+    );
+    if ($bEnableRemote) $p['relayhost'] = "$sRelay:$iPort";
+    if ($bAuth) {
+        $p['broken_sasl_auth_clients'] = 'no';
+        $p['smtpd_tls_loglevel'] = '2';
+        if ($bEnableRemote) {
+            $p['smtp_sasl_auth_enable'] = 'yes';
+            $p['smtp_sasl_password_maps'] = 'lmdb:'.rs_path('sasl_dir').'/passwd';
+            $p['smtp_sasl_security_options'] = '';
+            $p['broken_sasl_auth_clients'] = 'yes';
+        }
+        if ($bTLS) {
+            if ($bEnableRemote) {
+                $p['smtp_tls_security_level'] = 'encrypt';
+                $p['smtp_tls_note_starttls_offer'] = 'yes';
+                $p['smtp_tls_CAfile'] = rs_path('tls_dir').'/tlscer.crt';
+                $p['smtpd_tls_received_header'] = 'yes';
+                $p['smtp_sasl_security_options'] = 'noanonymous';
+            } else {
+                $p['smtpd_tls_loglevel'] = '0';
+                $p['smtp_sasl_security_options'] = '';
+            }
+        }
+    }
+    return $p;
+}
+
+function rs_apply($bEnableRemote, $sRelay, $iPort, $sUser, $sPass, $bTLS)
+{
+    $bAuth = ($sUser !== '' && $sPass !== '');
 
     try {
-        $conn = new PDO('sqlite:/var/www/db/email.db');
+        $conn = new PDO('sqlite:'.rs_path('email_db'));
         $conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $conn->beginTransaction();
-        
-        // Save properties with backward-compatible names
+        // Properties keep their backward-compatible names
         $properties = array(
             'relayhost'         =>  $sRelay,
-            'port'              =>  $iPort,
+            'port'              =>  (string)$iPort,
             'user'              =>  $sUser,
             'password'          =>  $sPass,
             'status'            =>  $bEnableRemote ? 'on' : 'off',
@@ -103,103 +293,57 @@ function action_enableremotesmtp($opt)
         );
         $conn->exec('DELETE FROM email_relay');
         $sth = $conn->prepare('INSERT INTO email_relay (name, value) VALUES (?, ?)');
-        foreach ($properties as $k => $v) {
-        	$sth->execute(array($k, $v));
-        }
+        foreach ($properties as $k => $v) $sth->execute(array($k, $v));
+    } catch (PDOException $e) {
+        if (isset($conn) && $conn->inTransaction()) $conn->rollBack();
+        fwrite(STDERR, "ERR: failed to update remote SMTP information in database - ".$e->getMessage()."\n");
+        return FALSE;
+    }
 
-        // Build list of properties to replace in /etc/postfix/main.cf
-        $properties = array(
-            'relayhost'                     =>  '',
-            'smtp_sasl_auth_enable'         =>  'no',
-            'smtp_sasl_password_maps'       =>  '',
-            'smtp_sasl_security_options'    =>  'noplaintext, noanonymous',
-            'broken_sasl_auth_clients'      =>  'yes',
-            'smtpd_tls_auth_only'           =>  'no',
-            'smtp_use_tls'                  =>  'no',
-            'smtp_tls_note_starttls_offer'  =>  'no',
-            'smtpd_tls_loglevel'            =>  '0',
-            'smtpd_tls_received_header'     =>  'no',
-            'tls_random_source'             =>  '',
-            'smtp_tls_CAfile'               =>  '',
-        );
-        $sasldata = '';
-        
-        // Change properties as required by options
-        if ($bEnableRemote) {
-        	$properties['relayhost'] = $sRelay.':'.$iPort;
-        }
-        if (!is_null($sUser) && !is_null($sPass)) {
-            $properties['broken_sasl_auth_clients'] = 'no';
-            $properties['smtpd_tls_loglevel'] = '2';
-            
-            if ($bEnableRemote) {
-            	$properties['smtp_sasl_auth_enable'] = 'yes';
-                $properties['smtp_sasl_password_maps'] = 'hash:/etc/postfix/sasl/passwd';
-                $properties['smtp_sasl_security_options'] = '';
-                $properties['broken_sasl_auth_clients'] = 'yes';
-            }
-            if ($bTLS) {
-            	if ($bEnableRemote) {
-            		$properties['smtp_use_tls'] = 'yes';
-                    $properties['smtp_tls_note_starttls_offer'] = 'yes';
-                    $properties['smtp_tls_CAfile'] = '/etc/postfix/tls/tlscer.crt';
-                    $properties['smtpd_tls_received_header'] = 'yes';
-                    $properties['tls_random_source'] = 'dev:/dev/urandom';
-                    $properties['smtp_sasl_security_options'] = 'noanonymous';
-            	} else {
-            		$properties['smtpd_tls_loglevel'] = '0';
-                    $properties['smtp_sasl_security_options'] = '';
-            	}
-                
-                // Create a certificate
-                system('/usr/sbin/postfix reload');
-                if (!is_file('/etc/postfix/tls/tlscer.crt')) {
-                    if (!is_dir('/etc/postfix/tls')) mkdir('/etc/postfix/tls');
-                    system('/usr/bin/make-dummy-cert /etc/postfix/tls/tlscer.crt');
+    $ok = rs_write_sasl_map($bAuth ? "$sRelay:$iPort $sUser:$sPass\n" : '');
+
+    if ($ok && $bAuth && $bTLS) {
+        $dir = rs_path('tls_dir');
+        if (!is_file("$dir/tlscer.crt")) {
+            if (is_link($dir) || (!is_dir($dir) && !@mkdir($dir, 0755))) {
+                fwrite(STDERR, "ERR: cannot create $dir\n");
+                $ok = FALSE;
+            } else {
+                list($rc, $out) = rs_run(array('make_dummy_cert', "$dir/tlscer.crt"));
+                if ($rc != 0) {
+                    fwrite(STDERR, "ERR: failed to create the TLS certificate: $out\n");
+                    $ok = FALSE;
                 }
             }
-            $sasldata = "$sRelay:$iPort $sUser:$sPass";            
         }
-        
-        // Write SASL credentials
-        if (!is_dir('/etc/postfix/sasl')) mkdir('/etc/postfix/sasl');
-        file_put_contents('/etc/postfix/sasl/passwd', $sasldata);
-        system('/usr/sbin/postmap hash:/etc/postfix/sasl/passwd');
-        unlink('/etc/postfix/sasl/passwd');
-        
-        // Write updated properties to /etc/postfix/main.cf
-        $sConfigFile = '/etc/postfix/main.cf'; 
-        $lines = file($sConfigFile);
-        if (!is_array($lines)) {
-            $conn->rollBack();
-        	exit_error("ERR: failed to read $sConfigFile\n");
-        }
-        for ($i = 0; $i < count($lines); $i++) {
-        	$regs = NULL;
-            if (preg_match('/^(\w+)\s*=\s*.*/', $lines[$i], $regs)) {
-                if (isset($properties[$regs[1]])) {
-            		$lines[$i] = $regs[1].' = '.$properties[$regs[1]]."\n";
-                    unset($properties[$regs[1]]);
-            	}
-            }
-        }
-        foreach ($properties as $k => $v) $lines[] = "$k = $v\n";
-        if (file_put_contents($sConfigFile, $lines) === FALSE) {
-            $conn->rollBack();
-            exit_error("ERR: failed to write $sConfigFile\n");
-        }
+    }
 
-    	$conn->commit();
-        $bSuccess = TRUE;
-    } catch (PDOException $e) {
+    if ($ok) {
+        $cmd = array('postconf', '-e');
+        foreach (rs_postfix_settings($bEnableRemote, $sRelay, $iPort, $bAuth, $bTLS) as $k => $v)
+            $cmd[] = "$k=$v";
+        list($rc, $out) = rs_run($cmd);
+        if ($rc != 0) {
+            fwrite(STDERR, "ERR: failed to update main.cf: $out\n");
+            $ok = FALSE;
+        }
+    }
+    if ($ok) {
+        // smtp_use_tls is obsolete; smtp_tls_security_level replaces it
+        rs_run(array('postconf', '-X', 'smtp_use_tls'));
+    }
+
+    if (!$ok) {
         $conn->rollBack();
-    	error_exit("ERR: failed to update remote SMTP information in database - ".$e->getMessage()."\n");
+        return FALSE;
     }
-    
-    if ($bSuccess) {
-    	system('/sbin/service saslauthd restart');
-        system('/sbin/service postfix restart');
+    $conn->commit();
+
+    list($rc, $out) = rs_run(array('systemctl', 'reload-or-restart', 'postfix.service'));
+    if ($rc != 0) {
+        fwrite(STDERR, "ERR: failed to reload postfix: $out\n");
+        return FALSE;
     }
-    return $bSuccess;
+    return TRUE;
 }
 ?>

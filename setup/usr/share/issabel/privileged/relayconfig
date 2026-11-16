@@ -4,7 +4,7 @@
   vim: set expandtab tabstop=4 softtabstop=4 shiftwidth=4:
   Codificación: UTF-8
   +----------------------------------------------------------------------+
-  | Issabel version 4.0                                                  |
+  | Issabel version 5                                                    |
   | http://www.issabel.org                                               |
   +----------------------------------------------------------------------+
   | Copyright (c) 2006 Palosanto Solutions S. A.                         |
@@ -21,26 +21,115 @@
   +----------------------------------------------------------------------+
   | The Initial Developer of the Original Code is PaloSanto Solutions    |
   +----------------------------------------------------------------------+
-  $Id: emailaccount.php,v 1.1 2012/03/21 11:32:00 rocio Exp $*/
+*/
 
-$networks = $argv;
-array_shift($networks);
+/*
+ * Set the networks allowed to relay through Postfix.
+ *
+ *  relayconfig NETWORK [NETWORK ...]
+ *
+ * Each NETWORK (address or address/prefix) is checked with the shared
+ * anchored validator. The list is written to /etc/postfix/network_table
+ * (the file main.cf names in "mynetworks"), root 0644, through a temporary
+ * file and a rename; then "mynetworks" is pointed at it with postconf -e
+ * and Postfix is reloaded. No arguments keeps only 127.0.0.1/32.
+ */
 
-foreach ($networks as $n) {
-	if (!preg_match('|^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}/\d{1,2}$|', $n)) {
-		error_exit("ERR: invalid network/mask: $n\n");
-	}
-}
-if (count($networks) <= 0) $networks[] = '127.0.0.1/32';
-if (FALSE === file_put_contents('/etc/postfix/network_table', implode("\n", $networks)."\n")) {
-	error_exit("ERR: failed to write /etc/postfix/network_table\n");
-}
-system('/sbin/service postfix restart');
-exit(0);
-
-function error_exit($sMsg, $errorcode = 1)
+// Paths of external programs and files. Overridable only by code that
+// includes this file (the test suite); never from the command line.
+function rc_path($key)
 {
-    fwrite(STDERR, $sMsg);
-    exit($errorcode);
+    static $defaults = array(
+        'validate_lib'  => '/usr/share/issabel/libs/email/emailValidate.php',
+        'postconf'      => '/usr/sbin/postconf',
+        'systemctl'     => '/usr/bin/systemctl',
+        'network_table' => '/etc/postfix/network_table',
+    );
+    if (isset($GLOBALS['ISSABEL_PRIV_PATHS']) && array_key_exists($key, $GLOBALS['ISSABEL_PRIV_PATHS']))
+        return $GLOBALS['ISSABEL_PRIV_PATHS'][$key];
+    return $defaults[$key];
+}
+
+define('RC_MAX_NETWORKS', 256);
+
+if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    exit(rc_main($argv));
+}
+
+function rc_main(array $argv)
+{
+    require_once rc_path('validate_lib');
+
+    $networks = array();
+    foreach (array_slice($argv, 1) as $n) {
+        $n = (string)$n;
+        if (!email_valid_network($n)) {
+            return rc_error('invalid network/mask: '.preg_replace('/[^\x21-\x7e]/', '?', substr($n, 0, 64)));
+        }
+        if (!in_array($n, $networks, TRUE)) $networks[] = $n;
+    }
+    if (count($networks) > RC_MAX_NETWORKS) return rc_error('too many networks');
+    if (count($networks) <= 0) $networks[] = '127.0.0.1/32';
+
+    $table = rc_path('network_table');
+    if (!rc_replace_file($table, implode("\n", $networks)."\n", 0644))
+        return rc_error("failed to write $table");
+
+    list($rc, $out) = rc_run(array('postconf', '-e', "mynetworks=$table"));
+    if ($rc != 0) return rc_error("failed to update main.cf: $out");
+    list($rc, $out) = rc_run(array('systemctl', 'reload-or-restart', 'postfix.service'));
+    if ($rc != 0) return rc_error("failed to reload postfix: $out");
+    return 0;
+}
+
+function rc_error($msg)
+{
+    fwrite(STDERR, "ERR: $msg\n");
+    return 1;
+}
+
+/**
+ * Run a program with an argv array (no shell), stdin from /dev/null.
+ * $argv[0] is a key of rc_path(). Returns array(exit code, stdout+stderr).
+ */
+function rc_run(array $argv)
+{
+    $argv[0] = rc_path($argv[0]);
+    $pipes = NULL;
+    $proc = @proc_open($argv, array(
+        0 => array('file', '/dev/null', 'r'),
+        1 => array('pipe', 'w'),
+        2 => array('redirect', 1),
+    ), $pipes);
+    if (!is_resource($proc)) return array(127, "cannot run {$argv[0]}");
+    $out = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    return array(proc_close($proc), trim((string)$out));
+}
+
+/**
+ * Replace $path with $content: a temporary file is created exclusively
+ * (never through a symlink) in the same directory with the final mode,
+ * then renamed over the target.
+ */
+function rc_replace_file($path, $content, $mode)
+{
+    $dir = dirname($path);
+    $tmp = NULL;
+    $fh = FALSE;
+    $oldmask = umask(0777 & ~$mode);
+    for ($i = 0; $i < 10 && is_null($tmp); $i++) {
+        $cand = $dir.'/.'.basename($path).'.tmp'.bin2hex(random_bytes(6));
+        $fh = @fopen($cand, 'x');
+        if ($fh !== FALSE) $tmp = $cand;
+    }
+    umask($oldmask);
+    if (is_null($tmp)) return FALSE;
+    $ok = (fwrite($fh, $content) === strlen($content)) && fflush($fh);
+    fclose($fh);
+    if ($ok) $ok = @chmod($tmp, $mode);
+    if ($ok) $ok = rename($tmp, $path);
+    if (!$ok) @unlink($tmp);
+    return $ok;
 }
 ?>

@@ -82,6 +82,7 @@ $arrLangModule=array(
 "Member email" => "Correo del miembro",
 "Name" => "Nombre",
 "Email" => "Correo",
-"Export Members" => "Exportar Miembros"
+"Export Members" => "Exportar Miembros",
+"Mailing lists are not available on this system (Mailman is not packaged for EL10)" => "Las listas de correo no están disponibles en este sistema (Mailman no está empaquetado para EL10)"
 );
 ?>

@@ -1,4 +1,5 @@
 <form method='POST' action="?menu=email_relay">
+ <input type='hidden' name='email_relay_csrf' value='{$CSRF_TOKEN}' />
  <table width="99%" border="0" cellspacing="0" cellpadding="0" align="center"  class="tabForm">
   <tr>
     <td><i>{$EMAIL_RELAY_MSG}</i></td>

@@ -54,5 +54,7 @@ $arrLangModule=array(
 "Failed to start TLS" => "Falló al inciar TLS",
 "Authenticate not accepted from server" => "Autenticación no aceptada desde el servidor",
 "Authenticate Error, TLS must be activated" => "Error de autenticación, TLS debe estar activado",
+"The form has expired, please try again" => "El formulario ha expirado, por favor intente de nuevo",
+"Failed to update the remote SMTP configuration" => "No se pudo actualizar la configuración de SMTP remoto"
 );
 ?>

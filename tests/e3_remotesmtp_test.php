@@ -1,0 +1,167 @@
+<?php
+/*
+ * remotesmtp helper (S3 S4 S5): values validated with anchored rules, the
+ * password only on stdin, main.cf changed with "postconf -e" argv, SASL
+ * credentials in sasl/passwd (0600) + "postmap lmdb:", postfix reloaded
+ * with systemctl argv, database rolled back on failure.
+ * Run: php tests/e3_remotesmtp_test.php   (exit 1 on any failure)
+ */
+require __DIR__.'/e3_lib.inc.php';
+
+$etc = "$E3_TMP/etc/postfix";
+mkdir($etc, 0755, TRUE);
+$db = "$E3_TMP/email.db";
+
+function fresh_db($db)
+{
+    @unlink($db);
+    $c = new PDO("sqlite:$db");
+    $c->exec('CREATE TABLE email_relay (id INTEGER PRIMARY KEY, name varchar(150), value varchar(150))');
+    $c->exec("INSERT INTO email_relay (name, value) VALUES ('relayhost', 'old.example.com'), ('status', 'on')");
+}
+function db_rows($db)
+{
+    $c = new PDO("sqlite:$db");
+    $r = array();
+    foreach ($c->query('SELECT name, value FROM email_relay') as $row) $r[$row['name']] = $row['value'];
+    return $r;
+}
+
+$paths = array(
+    'validate_lib'    => $E3_VALIDATE_LIB,
+    'email_db'        => $db,
+    'postconf'        => "$E3_BIN/postconf",
+    'postmap'         => "$E3_BIN/postmap",
+    'systemctl'       => "$E3_BIN/systemctl",
+    'make_dummy_cert' => "$E3_BIN/make-dummy-cert",
+    'sasl_dir'        => "$etc/sasl",
+    'tls_dir'         => "$etc/tls",
+);
+
+function rs($args, $stdin = '', $env = array())
+{
+    global $paths;
+    e3_reset_calls();
+    return run_helper('remotesmtp', 'rs_main', $args, $paths, $stdin, $env);
+}
+
+/** The "postconf -e" settings as key => value. */
+function postconf_settings()
+{
+    $r = array();
+    foreach (e3_calls_of('postconf') as $c) {
+        if (!isset($c['argv'][1]) || $c['argv'][1] !== '-e') continue;
+        foreach (array_slice($c['argv'], 2) as $kv) {
+            list($k, $v) = explode('=', $kv, 2);
+            $r[$k] = $v;
+        }
+    }
+    return $r;
+}
+
+function no_newline_in_argv()
+{
+    foreach (e3_calls() as $c) foreach ($c['argv'] as $a) if (strpbrk($a, "\r\n") !== FALSE) return FALSE;
+    return TRUE;
+}
+
+function argv_contains($needle)
+{
+    foreach (e3_calls() as $c) foreach ($c['argv'] as $a) if (strpos($a, $needle) !== FALSE) return TRUE;
+    return FALSE;
+}
+
+// ------------------------------------------------ enable relay with auth + TLS
+fresh_db($db);
+$secret = 'S3cret pass!';
+list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp.example.com', '--port', '587',
+    '--user', 'bob@example.com', '--password-stdin', '--tls'), "$secret\n");
+check($rc === 0, "enable with auth and TLS succeeds (rc=$rc, err=".trim($err).")");
+check(strpos($err, 'PHPWARN') === FALSE, 'no PHP warnings or notices');
+check(!argv_contains('S3cret'), 'the password never appears in any argv');
+$pm = e3_calls_of('postmap');
+check(count($pm) == 1 && $pm[0]['argv'] === array('postmap', "lmdb:$etc/sasl/passwd"), 'postmap lmdb:/etc/postfix/sasl/passwd as argv');
+check(count($pm) == 1 && ($pm[0]['umask'] & 077) == 077, 'postmap runs with a private umask');
+check(@file_get_contents("$etc/sasl/passwd") === "smtp.example.com:587 bob@example.com:$secret\n", 'sasl/passwd holds relay:port user:password');
+clearstatcache();
+check((fileperms("$etc/sasl/passwd") & 0777) === 0600, 'sasl/passwd is 0600');
+check((fileperms("$etc/sasl") & 0777) === 0700, 'sasl directory is 0700');
+check((fileperms("$etc/sasl/passwd.lmdb") & 0777) === 0600, 'sasl/passwd.lmdb is 0600');
+$s = postconf_settings();
+check(isset($s['relayhost']) && $s['relayhost'] === 'smtp.example.com:587', 'postconf -e relayhost=host:port');
+check(isset($s['smtp_sasl_auth_enable']) && $s['smtp_sasl_auth_enable'] === 'yes', 'SASL auth enabled');
+check(isset($s['smtp_sasl_password_maps']) && $s['smtp_sasl_password_maps'] === "lmdb:$etc/sasl/passwd", 'password map is lmdb:');
+check(isset($s['smtp_tls_security_level']) && $s['smtp_tls_security_level'] === 'encrypt', 'TLS required (smtp_tls_security_level=encrypt)');
+check(!isset($s['smtp_use_tls']), 'obsolete smtp_use_tls is not set');
+$x = array_values(array_filter(e3_calls_of('postconf'), function ($c) { return $c['argv'][1] === '-X'; }));
+check(count($x) == 1 && $x[0]['argv'] === array('postconf', '-X', 'smtp_use_tls'), 'obsolete smtp_use_tls removed with postconf -X');
+$mdc = e3_calls_of('make-dummy-cert');
+check(count($mdc) == 1 && $mdc[0]['argv'] === array('make-dummy-cert', "$etc/tls/tlscer.crt"), 'make-dummy-cert creates the TLS certificate (argv)');
+$sc = e3_calls_of('systemctl');
+check(count($sc) == 1 && $sc[0]['argv'] === array('systemctl', 'reload-or-restart', 'postfix.service'), 'postfix reloaded with systemctl argv');
+$rows = db_rows($db);
+check($rows['relayhost'] === 'smtp.example.com' && $rows['port'] === '587' && $rows['user'] === 'bob@example.com'
+    && $rows['status'] === 'on' && $rows['autentification'] === 'on', 'email.db holds the new configuration');
+check(no_newline_in_argv(), 'no argv value contains a newline');
+
+// A second run does not recreate an existing certificate
+list($rc) = rs(array('--enableremote', '--relay', 'smtp.example.com', '--port', '587',
+    '--user', 'bob@example.com', '--password-stdin', '--tls'), $secret);
+check($rc === 0 && count(e3_calls_of('make-dummy-cert')) == 0, 'existing TLS certificate is kept');
+
+// ------------------------------------------------ disable
+fresh_db($db);
+list($rc, $out, $err) = rs(array('--relay', '', '--port', '25'));
+check($rc === 0, 'disable succeeds (rc='.$rc.', err='.trim($err).')');
+$s = postconf_settings();
+check(isset($s['relayhost']) && $s['relayhost'] === '' && $s['smtp_sasl_auth_enable'] === 'no' && $s['smtp_sasl_password_maps'] === '', 'disable clears relayhost and SASL');
+check(@file_get_contents("$etc/sasl/passwd") === '', 'disable empties sasl/passwd');
+check(db_rows($db)['status'] === 'off', 'status off in email.db');
+
+// ------------------------------------------------ hostile input
+$baseline = file_get_contents("$etc/sasl/passwd");
+fresh_db($db);
+$hostile = array(
+    'relay with newline'   => array(array('--enableremote', '--relay', "evil.example.com\nrelayhost = attacker.example.com", '--port', '25'), ''),
+    'relay with spaces'    => array(array('--enableremote', '--relay', 'evil.example.com smtpd_x=1', '--port', '25'), ''),
+    'relay with a port'    => array(array('--enableremote', '--relay', 'evil.example.com:26', '--port', '25'), ''),
+    'user with newline'    => array(array('--enableremote', '--relay', 'smtp.example.com', '--user', "bob\nsmtp.other:25 a", '--password-stdin'), 'pw'),
+    'user with colon'      => array(array('--enableremote', '--relay', 'smtp.example.com', '--user', 'bob:x', '--password-stdin'), 'pw'),
+    'password with newline'=> array(array('--enableremote', '--relay', 'smtp.example.com', '--user', 'bob', '--password-stdin'), "pw\nsmtp.other:25 a:b\n"),
+    'port out of range'    => array(array('--enableremote', '--relay', 'smtp.example.com', '--port', '70000'), ''),
+    'port not numeric'     => array(array('--enableremote', '--relay', 'smtp.example.com', '--port', '25;x'), ''),
+    'enable without relay' => array(array('--enableremote', '--port', '25'), ''),
+    'user without password'=> array(array('--enableremote', '--relay', 'smtp.example.com', '--user', 'bob'), ''),
+    'unknown option'       => array(array('--relay', 'smtp.example.com', '--evil'), ''),
+);
+foreach ($hostile as $name => $case) {
+    list($rc, $out, $err) = rs($case[0], $case[1]);
+    check($rc !== 0 && strpos($err, 'ERR: ') !== FALSE, "$name is refused");
+    check(count(e3_calls()) == 0, "$name runs no program");
+}
+check(file_get_contents("$etc/sasl/passwd") === $baseline, 'refused input leaves sasl/passwd untouched');
+check(db_rows($db) === array('relayhost' => 'old.example.com', 'status' => 'on'), 'refused input leaves email.db untouched');
+
+// The password is never accepted on the command line
+list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp.example.com', '--user', 'bob', '--pass', 'secret'));
+check($rc !== 0 && strpos($err, 'password-stdin') !== FALSE && count(e3_calls()) == 0, '--pass is refused');
+list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp.example.com', '--user', 'bob', '--pass=secret'));
+check($rc !== 0 && count(e3_calls()) == 0, '--pass=VALUE is refused');
+
+// ------------------------------------------------ failure rolls the database back
+fresh_db($db);
+list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp.example.com', '--port', '25'), '', array('STUB_FAIL' => 'postconf'));
+check($rc === 1 && strpos($err, 'ERR: failed to update main.cf') !== FALSE, 'postconf failure is reported');
+check(db_rows($db) === array('relayhost' => 'old.example.com', 'status' => 'on'), 'postconf failure rolls email.db back');
+check(count(e3_calls_of('systemctl')) == 0, 'no reload after a failure');
+
+// The sasl directory must not be a symlink
+fresh_db($db);
+e3_rrmdir("$etc/sasl");
+mkdir("$E3_TMP/elsewhere", 0700);
+symlink("$E3_TMP/elsewhere", "$etc/sasl");
+list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp.example.com', '--user', 'bob', '--password-stdin'), 'pw');
+check($rc === 1 && !file_exists("$E3_TMP/elsewhere/passwd"), 'a symlinked sasl directory is refused');
+unlink("$etc/sasl");
+
+finish();

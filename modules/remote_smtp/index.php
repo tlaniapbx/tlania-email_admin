@@ -67,18 +67,22 @@ function viewFormEmailRelay($smarty, $module_name, $local_templates_dir, &$pDB, 
 {
     $pEmailRelay = new paloSantoEmailRelay($pDB);
 
-    if(isset($_POST) && count($_POST) > 0)
-        $_DATA = $_POST;
-    else
-        $_DATA = $pEmailRelay->getMainConfigByAll();
+    $_DATA = (isset($_POST) && count($_POST) > 0) ? $_POST : $pEmailRelay->getMainConfigByAll();
+    unset($_DATA['remote_smtp_csrf']);
+    foreach (array('relayhost' => '', 'port' => '25', 'user' => '', 'autentification' => 'off') as $k => $v) {
+        if (!isset($_DATA[$k]) || !is_string($_DATA[$k])) $_DATA[$k] = $v;
+    }
+    // The stored password is never sent back to the browser
+    $_DATA['password'] = '';
 
     $activated = $pEmailRelay->getStatus();
     if($activated==="on"){
         $_DATA['status'] = "on";
+        if (!isset($_DATA['SMTP_Server']) || !is_string($_DATA['SMTP_Server'])) $_DATA['SMTP_Server'] = 'custom';
     }
     else{
         $_DATA['status'] = "off";
-		$_DATA['SMTP_Server'] = "custom";
+        $_DATA['SMTP_Server'] = "custom";
     }
 
     $smarty->assign("CONFIGURATION_UPDATE",_tr('Save'));
@@ -92,92 +96,124 @@ function viewFormEmailRelay($smarty, $module_name, $local_templates_dir, &$pDB, 
     $smarty->assign("MSG_REMOTE_AUT",_tr('Message Remote Autentification'));
     $smarty->assign("icon", "images/list.png");
     $smarty->assign("Example",_tr("Ex"));
-    $smarty->assign("lbldomain",_tr("Domain"));
+    $smarty->assign("lbldomain", htmlspecialchars(_tr("Domain"), ENT_QUOTES, 'UTF-8'));
 
     $arrFormEmailRelay = createFieldForm();
     $oForm = new paloForm($smarty,$arrFormEmailRelay);
     $htmlForm = $oForm->fetchForm("$local_templates_dir/form.tpl",_tr("Remote SMTP Delivery"), $_DATA);
-    return "<form method='POST' style='margin-bottom:0; action='?menu=$module_name'>".$htmlForm."</form>";
+    $token = htmlspecialchars(remoteSmtpCsrfToken(), ENT_QUOTES, 'UTF-8');
+    $action = htmlspecialchars("?menu=$module_name", ENT_QUOTES, 'UTF-8');
+    return "<form method='POST' style='margin-bottom:0;' action='$action'>".
+        "<input type='hidden' name='remote_smtp_csrf' value='$token' />".$htmlForm."</form>";
+}
+
+function remoteSmtpError($smarty, $title, $message)
+{
+    $smarty->assign("mb_title", $title);
+    $smarty->assign("mb_message", $message);
 }
 
 function saveNewEmailRelay($smarty, $module_name, $local_templates_dir, &$pDB, $arrConf)
 {
+    if (!remoteSmtpCsrfValid(isset($_POST['remote_smtp_csrf']) ? $_POST['remote_smtp_csrf'] : NULL)) {
+        remoteSmtpError($smarty, _tr("Error"), _tr("The form has expired, please try again"));
+        return viewFormEmailRelay($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
+    }
+
     $arrFormEmailRelay = createFieldForm();
     $oForm = new paloForm($smarty,$arrFormEmailRelay);
 
     if(!$oForm->validateForm($_POST)){
-        $smarty->assign("mb_title", _tr("Validation Error"));
-
         $arrErrores = $oForm->arrErroresValidacion;
         $strErrorMsg = "<b>"._tr('The following fields contain errors').":</b><br/>";
         if(is_array($arrErrores) && count($arrErrores) > 0){
-            foreach($arrErrores as $k=>$v) {
-                $strErrorMsg .= "$k, ";
-            }
+            $strErrorMsg .= htmlspecialchars(implode(', ', array_keys($arrErrores)), ENT_QUOTES, 'UTF-8');
         }
-        $smarty->assign("mb_message", $strErrorMsg);
+        remoteSmtpError($smarty, _tr("Validation Error"), $strErrorMsg);
+        return viewFormEmailRelay($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
     }
-    else{
-        $pEmailRelay = new paloSantoEmailRelay($pDB);
 
-        $arrData['relayhost']       = rtrim(getParameter('relayhost'));
-        $arrData['port']            = rtrim(getParameter('port'));
-        $arrData['user']            = rtrim(getParameter('user'));
-        $arrData['password']        = rtrim(getParameter('password'));
-        $arrData['status']          = rtrim(getParameter('status'));
-        $arrData['autentification'] = getParameter('autentification');
+    $pEmailRelay = new paloSantoEmailRelay($pDB);
 
-        if ($arrData['status'] != 'on') $arrData['status'] = 'off';
-
-        $SMTP_Server = rtrim(getParameter('SMTP_Server'));
-        if($SMTP_Server != "custom"){
-            if($arrData['user'] == "" || $arrData['password'] == ""){
-        	$varErrors = "";
-        	if($arrData['user'] == "")
-        	    $varErrors = _tr("Username").", ";
-        	if($arrData['password'] == "")
-        	    $varErrors .= " "._tr("Password");
-
-        	$strErrorMsg = "<b>"._tr('The following fields contain errors').":</b><br/> ".$varErrors;
-        	$smarty->assign("mb_message", $strErrorMsg);
-        	$content = viewFormEmailRelay($smarty,$module_name,$local_templates_dir,$pDB,$arrConf);
-        	return $content;
-            }
-        }
-
-        $tls_enabled  = ($arrData['autentification']=="on")?true:false;
-        $auth_enabled = ($arrData['user']!="" && $arrData['password']!="");
-        $isOK = ($arrData['status'] == 'on')
-            ? $pEmailRelay->checkSMTP(
-                $arrData['relayhost'] ,
-                $arrData['port'],
-                $arrData['user'],
-                $arrData['password'],
-                $auth_enabled,
-                $tls_enabled)
-            : true;
-
-        if(is_array($isOK)){ //hay errores al tratar de verificar datos
-            $errors = $isOK["ERROR"];
-            $smarty->assign("mb_title", _tr("ERROR"));
-            $smarty->assign("mb_message", _tr($errors).': '.print_r($isOK["SMTP_ERROR"], TRUE));
-            $content= viewFormEmailRelay($smarty,$module_name,$local_templates_dir,$pDB,$arrConf);
-            return $content;
-        }
-
-        $pEmailRelay->setStatus($arrData['status']);
-        $ok = $pEmailRelay->processUpdateConfiguration($arrData);
-        if($ok){
-            $smarty->assign("mb_title", _tr("Result transaction"));
-            $smarty->assign("mb_message", _tr("Configured successful"));
-        }
-        else{
-            $smarty->assign("mb_title", _tr("ERROR"));
-            $smarty->assign("mb_message", $pEmailRelay->errMsg);
-        }
+    $arrData = array();
+    foreach (array('relayhost', 'port', 'user', 'password', 'status', 'autentification') as $k) {
+        $v = getParameter($k);
+        $arrData[$k] = is_string($v) ? $v : '';
     }
-    $content= viewFormEmailRelay($smarty,$module_name,$local_templates_dir,$pDB,$arrConf);
-    return $content;
+    $arrData['relayhost'] = trim($arrData['relayhost']);
+    $arrData['port'] = trim($arrData['port']);
+    $arrData['user'] = trim($arrData['user']);
+    if ($arrData['status'] != 'on') $arrData['status'] = 'off';
+    if ($arrData['autentification'] != 'on') $arrData['autentification'] = 'off';
+
+    // An empty password keeps the stored one for the same user
+    if ($arrData['user'] !== '' && $arrData['password'] === '') {
+        $stored = $pEmailRelay->getMainConfigByAll();
+        if (isset($stored['user'], $stored['password']) && $stored['user'] === $arrData['user'] && is_string($stored['password']))
+            $arrData['password'] = $stored['password'];
+    }
+
+    $SMTP_Server = getParameter('SMTP_Server');
+    if (is_string($SMTP_Server) && $SMTP_Server != "custom" && ($arrData['user'] == "" || $arrData['password'] == "")) {
+        $varErrors = array();
+        if ($arrData['user'] == "") $varErrors[] = _tr("Username");
+        if ($arrData['password'] == "") $varErrors[] = _tr("Password");
+        remoteSmtpError($smarty, _tr("Validation Error"), "<b>"._tr('The following fields contain errors').":</b><br/> ".
+            htmlspecialchars(implode(', ', $varErrors), ENT_QUOTES, 'UTF-8'));
+        return viewFormEmailRelay($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
+    }
+
+    // Same rules as the remotesmtp helper (no newlines, anchored allowlists)
+    $bad = paloSantoEmailRelay::validateConfig($arrData);
+    if (count($bad) > 0) {
+        $labels = array('relayhost' => _tr("Domain"), 'port' => _tr("Port"), 'user' => _tr("Username"), 'password' => _tr("Password"));
+        $names = array();
+        foreach ($bad as $k) $names[] = $labels[$k];
+        remoteSmtpError($smarty, _tr("Validation Error"), "<b>"._tr('The following fields contain errors').":</b><br/> ".
+            htmlspecialchars(implode(', ', $names), ENT_QUOTES, 'UTF-8'));
+        return viewFormEmailRelay($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
+    }
+
+    $tls_enabled  = ($arrData['autentification'] == "on");
+    $auth_enabled = ($arrData['user'] != "" && $arrData['password'] != "");
+    $isOK = ($arrData['status'] == 'on')
+        ? $pEmailRelay->checkSMTP(
+            $arrData['relayhost'],
+            $arrData['port'],
+            $arrData['user'],
+            $arrData['password'],
+            $auth_enabled,
+            $tls_enabled)
+        : true;
+
+    if (is_array($isOK)) { //hay errores al tratar de verificar datos
+        $detail = is_array($isOK["SMTP_ERROR"]) ? print_r($isOK["SMTP_ERROR"], TRUE) : (string)$isOK["SMTP_ERROR"];
+        remoteSmtpError($smarty, _tr("ERROR"), htmlspecialchars(_tr($isOK["ERROR"]).': '.$detail, ENT_QUOTES, 'UTF-8'));
+        return viewFormEmailRelay($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
+    }
+
+    if ($pEmailRelay->processUpdateConfiguration($arrData)) {
+        remoteSmtpError($smarty, _tr("Result transaction"), _tr("Configured successful"));
+    } else {
+        remoteSmtpError($smarty, _tr("ERROR"), htmlspecialchars($pEmailRelay->errMsg, ENT_QUOTES, 'UTF-8'));
+    }
+    return viewFormEmailRelay($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
+}
+
+// Per-session token that the save form must send back (CSRF protection)
+function remoteSmtpCsrfToken()
+{
+    if (!isset($_SESSION['remote_smtp_csrf']) || !is_string($_SESSION['remote_smtp_csrf']) || strlen($_SESSION['remote_smtp_csrf']) < 32) {
+        $_SESSION['remote_smtp_csrf'] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION['remote_smtp_csrf'];
+}
+
+function remoteSmtpCsrfValid($token)
+{
+    return is_string($token) && $token !== ''
+        && isset($_SESSION['remote_smtp_csrf']) && is_string($_SESSION['remote_smtp_csrf']) && $_SESSION['remote_smtp_csrf'] !== ''
+        && hash_equals($_SESSION['remote_smtp_csrf'], $token);
 }
 
 function createFieldForm()

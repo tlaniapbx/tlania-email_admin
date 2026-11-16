@@ -22,6 +22,11 @@
   +----------------------------------------------------------------------+
   $Id: paloSantoEmaillist.class.php, Thu 20 May 2021 08:20:21 AM EDT, nicolas@issabel.com
 */
+/*
+ * Read-only access to the mailing lists stored in email.db. Mailman is not
+ * packaged for EL10, so lists can no longer be created, changed or
+ * deleted; the existing data is kept and shown.
+ */
 class paloSantoEmailList {
     private $_DB;
     private $errMsg;
@@ -35,56 +40,45 @@ class paloSantoEmailList {
         } else {
             $dsn = (string)$pDB;
             $this->_DB = new paloDB($dsn);
-
             if (!$this->_DB->connStatus) {
                 $this->errMsg = $this->_DB->errMsg;
-                // debo llenar alguna variable de error
-            } else {
-                // debo llenar alguna variable de error
             }
         }
     }
 
     function getError()
     {
-	return $this->errMsg;
+        return $this->errMsg;
     }
-
-    /*HERE YOUR FUNCTIONS*/
 
     function getNumEmailList($id_domain)
     {
-	$arrParam = null;
-	$where = "";
-	if($id_domain != "all"){
-	    $where = "where id_domain=?";
-	    $arrParam = array($id_domain);
-	}
-        $query   = "SELECT COUNT(*) FROM email_list $where";
-
-        $result=$this->_DB->getFirstRowQuery($query,false,$arrParam);
-
-        if($result==FALSE){
+        $arrParam = array();
+        $where = "";
+        if ($id_domain != "all") {
+            $where = "WHERE id_domain=?";
+            $arrParam[] = $id_domain;
+        }
+        $result = $this->_DB->getFirstRowQuery("SELECT COUNT(*) FROM email_list $where", false, $arrParam);
+        if (!is_array($result) || !isset($result[0])) {
             $this->errMsg = $this->_DB->errMsg;
             return 0;
         }
-        return $result[0];
+        return (int)$result[0];
     }
 
     function getEmailList($id_domain, $limit, $offset)
     {
+        $arrParam = array();
         $where = "";
-	if($id_domain != "all"){
-	    $where = "where id_domain=?";
-	    $arrParam = array($id_domain);
-	}
-	$arrParam[] = $limit;
-	$arrParam[] = $offset;
-        $query   = "SELECT * FROM email_list $where LIMIT ? OFFSET ?";
-
-        $result=$this->_DB->fetchTable($query, true, $arrParam);
-
-        if($result==FALSE){
+        if ($id_domain != "all") {
+            $where = "WHERE id_domain=?";
+            $arrParam[] = $id_domain;
+        }
+        $arrParam[] = $limit;
+        $arrParam[] = $offset;
+        $result = $this->_DB->fetchTable("SELECT * FROM email_list $where LIMIT ? OFFSET ?", true, $arrParam);
+        if (!is_array($result)) {
             $this->errMsg = $this->_DB->errMsg;
             return array();
         }
@@ -93,281 +87,57 @@ class paloSantoEmailList {
 
     function getTotalMembers($id)
     {
-        $query = "SELECT COUNT(*) FROM member_list WHERE id_emaillist=?";
-
-        $result=$this->_DB->getFirstRowQuery($query,false,array($id));
-
-        if($result==FALSE){
+        $result = $this->_DB->getFirstRowQuery("SELECT COUNT(*) FROM member_list WHERE id_emaillist=?", false, array($id));
+        if (!is_array($result) || !isset($result[0])) {
             $this->errMsg = $this->_DB->errMsg;
             return 0;
         }
-        return $result[0];
-    }
-
-    function isMailmanListCreated()
-    {
-	$sComando = '/usr/bin/issabel-helper mailman_config list_lists';
-	$output = $ret = NULL;
-        exec($sComando, $output, $ret);
-	if($ret != 0){
-	    $this->errMsg = _tr("Could not execute command list_lists");
-	    return null;
-	}
-	else{
-	    foreach($output as $list){
-		if(preg_match("/^mailman[[:space:]]+\-[[:space:]]+.+$/",trim(strtolower($list))))
-		    return true;
-	    }
-	    return false;
-	}
-    }
-
-    function checkPostfixFile()
-    {
-        $output = $ret = NULL;
-        exec('/usr/bin/issabel-helper mailman_config check_postfix_file', $output, $ret);
-    }
-
-    function domainExists($id_domain)
-    {
-	$query = "SELECT COUNT(*) FROM domain WHERE id=?";
-
-        $result=$this->_DB->getFirstRowQuery($query,false,array($id_domain));
-
-        if($result==FALSE){
-            $this->errMsg = $this->_DB->errMsg;
-            return false;
-        }
-        if($result[0] > 0)
-	    return true;
-	else
-	    return false;
-    }
-
-    function saveEmailList($id_domain,$namelist,$password,$emailadmin)
-    {
-	$query = "INSERT INTO email_list (id_domain,listname,password,mailadmin) VALUES (?,?,?,?)";
-	$result = $this->_DB->genQuery($query,array($id_domain,$namelist,$password,$emailadmin));
-	if( $result == false ){
-            $this->errMsg = $this->_DB->errMsg;
-            return false;
-        }
-        return true;
-    }
-
-    function mailmanCreateList($listName,$emailAdmin,$password,$domain="")
-    {
-	$sComando = "/usr/bin/issabel-helper mailman_config newlist ".escapeshellarg($listName)." ".escapeshellarg($emailAdmin)." ".escapeshellarg($password)." ".escapeshellarg($domain);
-	$output = $ret = NULL;
-        exec($sComando, $output, $ret);
-	if($ret == 0)
-	    return true;
-	else
-	    return false;
+        return (int)$result[0];
     }
 
     function getDomainName($id)
     {
-	$query = "SELECT domain_name FROM domain where id=?";
-	$result = $this->_DB->getFirstRowQuery($query,true,array($id));
-	if($result===FALSE){
+        $result = $this->_DB->getFirstRowQuery("SELECT domain_name FROM domain WHERE id=?", true, array($id));
+        if (!is_array($result) || !isset($result['domain_name'])) {
             $this->errMsg = $this->_DB->errMsg;
             return null;
         }
-	return $result["domain_name"];
-    }
-
-    function mailmanCreateVirtualAliases($listName,$domainName)
-    {
-	$sComando = "/usr/bin/issabel-helper mailman_config virtual_aliases ".escapeshellarg($listName)." ".escapeshellarg($domainName);
-	$output = $ret = NULL;
-        exec($sComando, $output, $ret);
-	if($ret == 0)
-	    return true;
-	else
-	    return false;
-    }
-
-    function listExistsbyName($listName)
-    {
-	$query = "SELECT COUNT(*) FROM email_list WHERE listname=?";
-
-        $result=$this->_DB->getFirstRowQuery($query,false,array($listName));
-
-        if($result===FALSE){
-            $this->errMsg = $this->_DB->errMsg;
-            return false;
-        }
-        if($result[0] > 0)
-	    return true;
-	else
-	    return false;
+        return $result['domain_name'];
     }
 
     function listExistsbyId($id)
     {
-	$query = "SELECT COUNT(*) FROM email_list WHERE id=?";
-
-        $result=$this->_DB->getFirstRowQuery($query,false,array($id));
-
-        if($result===FALSE){
+        $result = $this->_DB->getFirstRowQuery("SELECT COUNT(*) FROM email_list WHERE id=?", false, array($id));
+        if (!is_array($result) || !isset($result[0])) {
             $this->errMsg = $this->_DB->errMsg;
             return false;
         }
-        if($result[0] > 0)
-	    return true;
-	else
-	    return false;
-    }
-
-    function saveMember($emailMember,$idEmailList,$namemember)
-    {
-	$query = "INSERT INTO member_list (mailmember,id_emaillist,namemember) VALUES (?,?,?)";
-	$result = $this->_DB->genQuery($query,array($emailMember,$idEmailList,$namemember));
-	if( $result == false ){
-            $this->errMsg = $this->_DB->errMsg;
-            return false;
-        }
-        return true;
+        return ($result[0] > 0);
     }
 
     function getListName($idList)
     {
-	$query  = "SELECT * FROM email_list WHERE id=?";
-	$result = $this->_DB->getFirstRowQuery($query,true,array($idList));
-	if($result===FALSE){
+        $result = $this->_DB->getFirstRowQuery("SELECT * FROM email_list WHERE id=?", true, array($idList));
+        if (!is_array($result)) {
             $this->errMsg = $this->_DB->errMsg;
             return null;
         }
-	if(is_array($result) && isset($result['listname']))
-	    return $result['listname'];
-	else
-	    return null;
+        return isset($result['listname']) ? $result['listname'] : null;
     }
 
-    function mailmanAddMembers($arrMembers,$id_list)
+    function getMembers($limit, $offset, $id_list, $field_type, $field_pattern)
     {
-	$listName = $this->getListName($id_list);
-	if(is_null($listName))
-	    return false;
-	$listOfMembers = "";
-	foreach($arrMembers as $member)
-	    $listOfMembers .= $member["member"]."\n";
-
-	$sComando = "/usr/bin/issabel-helper mailman_config add_members ".escapeshellarg($listOfMembers)." ".escapeshellarg($listName);
-	$output = $ret = NULL;
-        exec($sComando, $output, $ret);
-	if($ret == 0)
-	    return true;
-	else
-	    return false;
-    }
-
-    function isAMemberOfList($emailMember,$id_list)
-    {
-	$query = "SELECT COUNT(*) FROM member_list WHERE mailmember=? AND id_emaillist=?";
-
-        $result=$this->_DB->getFirstRowQuery($query,false,array($emailMember,$id_list));
-
-        if($result===FALSE){
-            $this->errMsg = $this->_DB->errMsg;
-            return false;
+        $query = "SELECT * FROM member_list WHERE id_emaillist=? ";
+        $arrParam = array($id_list);
+        if (strlen((string)$field_pattern) != 0) {
+            $query .= ($field_type == "name") ? "AND namemember LIKE ? " : "AND mailmember LIKE ? ";
+            $arrParam[] = "%$field_pattern%";
         }
-
-        if($result[0] > 0)
-	    return true;
-	else
-	    return false;
-    }
-
-    function deleteEmailList($id)
-    {
-	$query = "DELETE FROM member_list WHERE id_emaillist=?";
-	$result = $this->_DB->genQuery($query,array($id));
-	if( $result == false ){
-            $this->errMsg = $this->_DB->errMsg;
-            return false;
-        }
-
-	$query = "DELETE FROM email_list WHERE id=?";
-	$result = $this->_DB->genQuery($query,array($id));
-	if( $result == false ){
-            $this->errMsg = $this->_DB->errMsg;
-            return false;
-        }
-        return true;
-    }
-
-    function getIdDomainofList($id_list)
-    {
-	$query  = "SELECT id_domain FROM email_list WHERE id=?";
-	$result = $this->_DB->getFirstRowQuery($query,true,array($id_list));
-	if($result===FALSE){
-            $this->errMsg = $this->_DB->errMsg;
-            return null;
-        }
-	if(is_array($result) && isset($result['id_domain']))
-	    return $result['id_domain'];
-	else
-	    return null;
-    }
-
-    function mailmanRemoveList($listName,$domainName)
-    {
-	$sComando = "/usr/bin/issabel-helper mailman_config remove_list ".escapeshellarg($listName)." ".escapeshellarg($domainName);
-	$output = $ret = NULL;
-        exec($sComando, $output, $ret);
-	if($ret == 0)
-	    return true;
-	else
-	    return false;
-    }
-
-    function removeMember($emailMember,$idEmailList)
-    {
-	$query = "DELETE FROM member_list WHERE mailmember=? AND id_emaillist=?";
-	$result = $this->_DB->genQuery($query,array($emailMember,$idEmailList));
-	if( $result == false ){
-            $this->errMsg = $this->_DB->errMsg;
-            return false;
-        }
-        return true;
-    }
-
-    function mailmanRemoveMembers($arrMembers,$id_list)
-    {
-	$listName = $this->getListName($id_list);
-	if(is_null($listName))
-	    return false;
-	$listOfMembers = "";
-	foreach($arrMembers as $member)
-	    $listOfMembers .= $member["member"]."\n";
-
-	$sComando = "/usr/bin/issabel-helper mailman_config remove_members ".escapeshellarg($listOfMembers)." ".escapeshellarg($listName);
-	$output = $ret = NULL;
-        exec($sComando, $output, $ret);
-	if($ret == 0)
-	    return true;
-	else
-	    return false;
-    }
-
-    function getMembers($limit,$offset,$id_list,$field_type,$field_pattern)
-    {
-	$query = "SELECT * FROM member_list WHERE id_emaillist=? ";
-	$arrParam = array($id_list);
-	if(strlen($field_pattern)!=0){
-	    if($field_type == "name")
-		$query .= "AND namemember like ? ";
-	    else
-		$query .= "AND mailmember like ? ";
-	    $arrParam[] = "%$field_pattern%";
-	}
-	$query .= "LIMIT ? OFFSET ?";
-	$arrParam[] = $limit;
-	$arrParam[] = $offset;
-	$result=$this->_DB->fetchTable($query, true, $arrParam);
-	if($result===FALSE){
+        $query .= "LIMIT ? OFFSET ?";
+        $arrParam[] = $limit;
+        $arrParam[] = $offset;
+        $result = $this->_DB->fetchTable($query, true, $arrParam);
+        if (!is_array($result)) {
             $this->errMsg = $this->_DB->errMsg;
             return array();
         }
