@@ -3,7 +3,7 @@
 Summary: Issabel Email Module
 Name: issabel-email_admin
 Version: 5.0.0
-Release: 4
+Release: 5
 License: GPL
 Group:   Applications/System
 Source0: issabel-%{modname}-%{version}.tar.gz
@@ -16,7 +16,7 @@ BuildArch: noarch
 # issabel-email-config (postconf, postmap, postalias, awk, sed, cmp), systemctl
 Requires(pre): coreutils
 Requires(pre): rpm
-Requires(post): issabel-framework >= 5.0.0-6
+Requires(post): issabel-framework >= 5.0.0-9
 Requires(post): coreutils
 Requires(post): diffutils
 Requires(post): gawk
@@ -29,8 +29,10 @@ Requires(post): systemd
 Requires(post): postfix
 Requires(post): postfix-lmdb
 Requires(post): cyrus-imapd
-Requires(preun): issabel-framework >= 5.0.0-6
-Requires: issabel-framework >= 5.0.0-6
+Requires(preun): issabel-framework >= 5.0.0-9
+Requires: issabel-framework >= 5.0.0-9
+# email_stats draws its charts in the browser with the framework copy of
+# Chart.js (libs/js/chart.js); no php-jpgraph.
 
 # Mail stack (EL10): Postfix 3.8 with lmdb maps (no hash:/btree:), Cyrus
 # IMAP 3.8 (cyr_quota, reconstruct, /run/cyrus sockets), accounts in the
@@ -197,6 +199,10 @@ fi
 %attr(0644, root, root) %{_sysconfdir}/cron.d/postfix_stats.cron
 
 %changelog
+* Tue Nov 17 2026 Issabel modernization <noreply@localhost> - 5.0.0-5
+- email_stats: charts drawn in the browser with the framework's Chart.js
+  4.6.1 instead of JpGraph PNGs (requires issabel-framework >= 5.0.0-9).
+
 * Mon Nov 16 2026 Issabel modernization <noreply@localhost> - 5.0.0-4
 - imapd.conf: servername example.com (SASL realm of the cyrus admin).
 - cyrus.conf: comment out the Cyrus http/https services, which bound
@@ -205,7 +211,7 @@ fi
 * Sun Nov 15 2026 Issabel modernization <noreply@localhost> - 5.0.0-3
 - EL10 packaging: Requires postfix, postfix-lmdb, cyrus-imapd,
   cyrus-imapd-utils, cyrus-sasl, cyrus-sasl-plain, rsyslog, cronie,
-  issabel-framework >= 5.0.0-6, php-cli, php-pdo, util-linux; spamassassin
+  issabel-framework >= 5.0.0-9, php-cli, php-pdo, util-linux; spamassassin
   and php-pecl-imap are Recommends; no php-imap, mailman, php-jpgraph,
   php-PHPMailer, saslauthd or file requires.
 - %%post: no /tmp/new_module, no /etc/hosts edit, no wholesale replacement

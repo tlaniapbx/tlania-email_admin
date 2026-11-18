@@ -26,7 +26,8 @@ de correo en los respaldos) y `my_extension`.
 
 - **Empaquetado:** sin dependencias de archivos ni copias en `/tmp` como root; el RPM solo es
   dueño de sus archivos y crea el usuario `spamfilter` con sysusers. Ya no requiere
-  `php-imap`, `mailman`, `php-jpgraph` ni `php-PHPMailer`. `spamassassin` (EPEL) y
+  `php-imap`, `mailman`, `php-jpgraph` ni `php-PHPMailer`. Las estadísticas de correo se
+  dibujan en el navegador con el Chart.js del framework. `spamassassin` (EPEL) y
   `php-pecl-imap` (Remi, sustituye a `php-imap`, que no existe en EL10) son opcionales.
 - **Pila de correo EL10:** se mantiene cyrus-imapd 3.8 (herramientas en `/usr/sbin`,
   `cyr_quota`, sockets en `/run/cyrus`), Postfix 3.8 con mapas `lmdb` (sin `hash`/`btree`),

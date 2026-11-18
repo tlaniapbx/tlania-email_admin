@@ -53,58 +53,57 @@ class paloSantoPostfixStats{
 
     /*HERE YOUR FUNCTIONS*/
 
-    function postfixStats($id)
+    /**
+     * Data of one incoming email chart, drawn in the browser with Chart.js.
+     *
+     * @param int $id 0 = by hour (last 28 hours), 1 = by day (last 7 days),
+     *                2 = by month (last 366 days); other values mean 0.
+     *
+     * @return array title, label (series name), color, labels (x axis
+     *               text), timestamps, values and has_data (FALSE when there
+     *               are fewer than two samples).
+     */
+    function chartData($id)
     {
-	$arrayResult = array();
-	$arrStyle = array();
-	$endtime = time();
-	$id = (int)$id;
-	if ($id < 0 || $id > 2) $id = 0;
-	switch($id){
-	    case 0:	
-		$starttime = $endtime - 28*60*60;
-		$data = $this->getStats($starttime,0);
-		$title = _tr("Incoming Email by Hour");
-		break;
-	    case 1:
-		$starttime = $endtime - 7*24*60*60;
-		$data = $this->getStats($starttime,1);
-		$title = _tr("Incoming Email by Day");
-		break;
-	    case 2:
-		$starttime = $endtime - 366*24*60*60;
-		$data = $this->getStats($starttime,2);
-		$title = _tr("Incoming Email by Month");
-		break;
-	}
-	$arrayResult['ATTRIBUTES'] = array('TITLE' => $title,'TYPE'=>'lineplot',
-		    'LABEL_X'=>"",'LABEL_Y'=>'','SHADOW'=>false,'SIZE'=>"580,210",'MARGIN'=>"50,160,30,70",
-		    'COLOR' => "#fafafa",'POS_LEYEND'=> "0.02,0.5");
+        $endtime = time();
+        $id = (int)$id;
+        if ($id < 0 || $id > 2) $id = 0;
+        switch ($id) {
+        case 1:
+            $starttime = $endtime - 7*24*60*60;
+            $title = _tr("Incoming Email by Day");
+            break;
+        case 2:
+            $starttime = $endtime - 366*24*60*60;
+            $title = _tr("Incoming Email by Month");
+            break;
+        default:
+            $starttime = $endtime - 28*60*60;
+            $title = _tr("Incoming Email by Hour");
+            break;
+        }
+        $data = $this->getStats($starttime, $id);
 
-	$arrayResult['MESSAGES'] = array('ERROR' => 'Error', 'NOTHING_SHOW' => _tr('Nothing to show yet'));
+        $samples = array();
+        foreach ($data as $value) {
+            if (isset($value['unix_time'], $value['total']))
+                $samples[(int)$value['unix_time']] = (int)$value['total'];
+        }
+        ksort($samples);
 
-	$arrData = array();
-	$arrDat_N = array();
+        $labels = array();
+        foreach (array_keys($samples) as $ts) $labels[] = $this->functionCallback($ts);
 
-	$arrValues = array();
-	foreach($data as $value)
-	    if (isset($value['unix_time'], $value['total']))
-	        $arrValues[(int)$value["unix_time"]] = (int)$value['total'];
-
-	$arrStyle['COLOR'] = "#0000cc";
-	$arrStyle['STYLE_STEP'] = true;
-	$arrStyle['FILL_COLOR'] = false;
-	$arrStyle['LEYEND'] = _tr("Number of Emails");
-	$arrDat_N["VALUES"] = $arrValues;
-	$arrDat_N["STYLE"] = $arrStyle;
-
-	$arrData["DAT_1"] = $arrDat_N;
-
-	if(count($arrValues)>1)
-	    $arrayResult['DATA'] = $arrData;
-	else
-	    $arrayResult['DATA'] = array();
-	return $arrayResult;
+        return array(
+            'id'            =>  $id,
+            'title'         =>  $title,
+            'label'         =>  _tr("Number of Emails"),
+            'color'         =>  '#0000cc',
+            'labels'        =>  $labels,
+            'timestamps'    =>  array_keys($samples),
+            'values'        =>  array_values($samples),
+            'has_data'      =>  (count($samples) > 1),
+        );
     }
 
     function getStats($timestamp,$type)
@@ -119,6 +118,7 @@ class paloSantoPostfixStats{
 	return $result;
     }
 
+    /* Text of an x axis label for the sample taken at $value. */
     function functionCallback($value)
     {
 	$value = (int)$value;

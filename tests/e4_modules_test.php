@@ -3,7 +3,8 @@
  * Module pages: CSRF rejected on email_accounts / email_domains / antispam
  * writes, CSV import parsed with an explicit escape and read in place (no
  * fixed /tmp copy), escaped grids, antispam notice when SpamAssassin is
- * missing (spamd absent or spamconfig exit 2), email_stats E_ALL clean,
+ * missing (spamd absent or spamconfig exit 2), email_stats Chart.js data
+ * (embedded JSON, no JpGraph) E_ALL clean,
  * webmail plugin never echoes a password.
  *
  * The module index.php files define functions with the same names, so each
@@ -256,23 +257,69 @@ if ($part == 'stats') {
     section('email_stats', function () use ($repo) {
         reset_state();
         require_once "$repo/modules/email_stats/libs/paloSantoPostfixStats.class.php";
+        // type 0 (hour): three samples out of order, type 1 (day): one, type 2 (month): none
         $GLOBALS['db_handler'] = function ($m, $sql, $p) {
-            return ($m == 'fetchTable') ? array(array('unix_time' => '100', 'total' => '3'), array('unix_time' => '200', 'total' => '4')) : NULL;
+            if ($m != 'fetchTable') return NULL;
+            if ($p[1] === 0) return array(array('unix_time' => '1700010000', 'total' => '4'),
+                array('unix_time' => '1700000000', 'total' => '3'), array('unix_time' => '1700020000', 'total' => '0'));
+            if ($p[1] === 1) return array(array('unix_time' => '1700000000', 'total' => '9'));
+            return array();
         };
         $pdb = new paloDB();
         $s = new paloSantoPostfixStats($pdb);
-        $r = $s->postfixStats(7);
-        check('out-of-range graph id falls back', isset($r['ATTRIBUTES']['TITLE']) && $r['ATTRIBUTES']['TITLE'] !== '');
+        check('chart data method exists', method_exists($s, 'chartData'));
+        if (!method_exists($s, 'chartData')) return;
+        $r = $s->chartData(7);
+        check('out-of-range chart id falls back to by hour', $r['id'] === 0 && $r['title'] === 'Incoming Email by Hour', json_encode($r));
         check('statistics table read with placeholders', strpos($GLOBALS['db_log'][0][1], 'from statistics where unix_time>=? and type=?') !== FALSE
-            && is_int($GLOBALS['db_log'][0][2][0]));
-        check('data points', isset($r['DATA']['DAT_1']['VALUES']) && $r['DATA']['DAT_1']['VALUES'] === array(100 => 3, 200 => 4));
-        check('callback', is_string($s->functionCallback('1700000000')));
+            && is_int($GLOBALS['db_log'][0][2][0]) && $GLOBALS['db_log'][0][2][1] === 0);
+        check('samples sorted by time with labels', $r['timestamps'] === array(1700000000, 1700010000, 1700020000)
+            && $r['values'] === array(3, 4, 0) && count($r['labels']) == 3
+            && $r['labels'][0] === $s->functionCallback(1700000000), json_encode($r));
+        check('series name, color and data flag', $r['label'] === 'Number of Emails' && $r['color'] === '#0000cc'
+            && $r['has_data'] === TRUE, json_encode($r));
+        $d = $s->chartData(1);
+        check('one sample: nothing to show', $d['title'] === 'Incoming Email by Day' && $d['values'] === array(9)
+            && $d['has_data'] === FALSE, json_encode($d));
+        $mo = $s->chartData(2);
+        check('no samples: nothing to show', $mo['title'] === 'Incoming Email by Month' && $mo['values'] === array()
+            && $mo['labels'] === array() && $mo['has_data'] === FALSE, json_encode($mo));
+
         load_module("$repo/modules/email_stats/index.php");
         $smarty = new FakeSmarty();
+        $_GET['image'] = '1';
         chdir($repo);
         $html = _moduleContent($smarty, 'email_stats');
         chdir(sys_get_temp_dir());
-        check('page renders', $html === 'TPL:form.tpl' && strpos($smarty->vars['img_1'], '&amp;rawmode=yes') !== FALSE);
+        check('page renders the template, no image endpoint', $html === 'TPL:form.tpl', var_export($html, TRUE));
+        $json = isset($smarty->vars['CHART_DATA']) ? $smarty->vars['CHART_DATA'] : '';
+        $charts = json_decode($json, TRUE);
+        check('embedded chart JSON: three charts (hour, day, month)', is_array($charts) && count($charts) == 3
+            && array_column($charts, 'id') === array(0, 1, 2), $json);
+        if (is_array($charts) && count($charts) == 3) {
+            $keys = array_keys($charts[0]);
+            sort($keys);
+            check('embedded chart JSON keys', $keys == array('color', 'has_data', 'id', 'label', 'labels', 'timestamps', 'title', 'values'),
+                implode(',', $keys));
+            check('embedded chart JSON values', $charts[0]['values'] === array(3, 4, 0) && $charts[1]['has_data'] === FALSE
+                && $charts[2]['values'] === array());
+        }
+        $src = file_get_contents("$repo/modules/email_stats/index.php");
+        check('embedded chart JSON safe inside <script> (JSON_HEX_* flags, no <>&\')', $json !== ''
+            && strpbrk($json, "<>&'") === FALSE && preg_match('/JSON_HEX_TAG\s*\|\s*JSON_HEX_AMP\s*\|\s*JSON_HEX_APOS\s*\|\s*JSON_HEX_QUOT/', $src), $json);
+        check('nothing-to-show text assigned', isset($smarty->vars['NOTHING_TO_SHOW']) && $smarty->vars['NOTHING_TO_SHOW'] === 'Nothing to show yet');
+
+        $tpl = file_get_contents("$repo/modules/email_stats/themes/default/form.tpl");
+        check('template loads the framework Chart.js and the chart data', strpos($tpl, 'src="libs/js/chart.js/chart.umd.min.js"') !== FALSE
+            && strpos($tpl, 'emailStatsCharts = {$CHART_DATA nofilter}') !== FALSE
+            && substr_count($tpl, '<canvas id="email_stats_chart_') == 3 && strpos($tpl, '<img') === FALSE);
+        $js = @file_get_contents("$repo/modules/email_stats/themes/default/js/javascript.js");
+        check('module script draws the charts with Chart.js', is_string($js) && strpos($js, 'new Chart(') !== FALSE
+            && strpos($js, 'stepped: true') !== FALSE);
+        $live = '';
+        foreach (array('index.php', 'libs/paloSantoPostfixStats.class.php', 'themes/default/form.tpl') as $f)
+            $live .= file_get_contents("$repo/modules/email_stats/$f");
+        check('no JpGraph, paloSantoGraphImage or displayGraph in email_stats', !preg_match('/jpgraph|paloSantoGraphImage|displayGraph|ATTRIBUTES/i', $live));
     });
 }
 

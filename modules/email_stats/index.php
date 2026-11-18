@@ -20,8 +20,8 @@
   | The Initial Developer of the Original Code is PaloSanto Solutions    |
   +----------------------------------------------------------------------+
   $Id: index.php,v 1.1 2011-06-01 10:06:04 Alberto Santos asantos@palosanto.com Exp $ */
-//include issabel framework
-include_once "libs/paloSantoGraphImage.lib.php";
+// The charts are drawn in the browser with the framework copy of Chart.js
+// (libs/js/chart.js).
 
 function _moduleContent(&$smarty, $module_name)
 {
@@ -29,6 +29,7 @@ function _moduleContent(&$smarty, $module_name)
     global $arrConf, $arrConfModule;
     //include module files
     include_once "modules/$module_name/configs/default.conf.php";
+    include_once "modules/$module_name/libs/paloSantoPostfixStats.class.php";
 
     $base_dir=dirname($_SERVER['SCRIPT_FILENAME']);
 
@@ -45,21 +46,26 @@ function _moduleContent(&$smarty, $module_name)
 
     $smarty->assign("title",_tr("Incoming Email"));
     $smarty->assign("icon","images/bardoc.png");
-    if (isset($_GET['image'])) {
-        $_GET['image'] = (int)$_GET['image'];
-        if ($_GET['image'] < 0 || $_GET['image'] > 2) $_GET['image'] = 0;
-        displayGraph($module_name, "paloSantoPostfixStats", "postfixStats",array($_GET['image']),"functionCallback");
-    } else {
-        $listaGraficos = array(
-            'img_1' =>  0,
-	    'img_2' =>  1,
-	    'img_3' =>  2,
-        );
-        foreach (array_keys($listaGraficos) as $k)
-            $listaGraficos[$k] = "<img alt=\"{$listaGraficos[$k]}\" src=\"?menu=".
-                rawurlencode($module_name)."&amp;image={$listaGraficos[$k]}&amp;rawmode=yes\" />";
-        $smarty->assign($listaGraficos);
-        return $smarty->fetch("$local_templates_dir/form.tpl");
-    }
+
+    $smarty->assign(array(
+        'CHART_DATA'        =>  email_stats_chart_json($arrConf['dsn_conn_database']),
+        'NOTHING_TO_SHOW'   =>  _tr('Nothing to show yet'),
+    ));
+    return $smarty->fetch("$local_templates_dir/form.tpl");
+}
+
+/**
+ * The three incoming email charts (by hour, day and month) as a JSON list
+ * that can be embedded in a <script> element: <, >, &, ' and " are escaped
+ * and invalid UTF-8 cannot make the encoding fail.
+ */
+function email_stats_chart_json($dsn)
+{
+    $oStats = new paloSantoPostfixStats($dsn);
+    $charts = array();
+    for ($i = 0; $i <= 2; $i++) $charts[] = $oStats->chartData($i);
+    $json = json_encode($charts, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS
+        | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE);
+    return ($json === FALSE) ? '[]' : $json;
 }
 ?>
