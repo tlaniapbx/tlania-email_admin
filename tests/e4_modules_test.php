@@ -65,6 +65,13 @@ if ($part == 'accounts') {
         check('reconstruct link without token: no helper call', count(helper_calls()) == 0);
 
         reset_state();
+        $_GET = array('action' => 'reconstruir', 'username' => 'bob@example.com', 'email_csrf' => csrf_token());
+        run_module('email_accounts');
+        $c = helper_calls();
+        check('reconstruct link with token: helper called', count($c) == 1, var_export($GLOBALS['run_log'], TRUE));
+        $_GET = array();
+
+        reset_state();
         $_POST = $writes['delete'] + array('email_csrf' => csrf_token());
         run_module('email_accounts');
         $c = helper_calls();

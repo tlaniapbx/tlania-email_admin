@@ -251,7 +251,8 @@ class paloSantoGrid
 
 class paloACL
 {
-    function __construct($db = NULL) {}
+    // By reference, as the framework class: catches "new paloACL(new paloDB())"
+    function __construct(&$db = NULL) {}
     function getIdUser($u) { return 1; }
     function getUserProfile($id, $r) { return isset($GLOBALS['acl_profile']) ? $GLOBALS['acl_profile'] : FALSE; }
     function hasModulePrivilege($u, $m, $p) { return !empty($GLOBALS['acl_setany']); }

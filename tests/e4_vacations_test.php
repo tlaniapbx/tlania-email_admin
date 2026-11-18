@@ -188,6 +188,30 @@ section('index: csrf on activate', function () use ($repo) {
     chdir(sys_get_temp_dir());
 });
 
+section('index: account list with accounts that never had a vacation', function () use ($repo) {
+    if (!function_exists('_moduleContent')) { check('index loaded', FALSE); return; }
+    $GLOBALS['acl_profile'] = array('login' => 'ana', 'domain' => 'example.com');
+    $GLOBALS['acl_setany'] = TRUE;
+    $smarty = new FakeSmarty();
+    chdir($repo);
+    reset_state();
+    // LEFT JOIN messages_vacations: no row -> NULL dates, subject, body, vacation
+    $GLOBALS['db_handler'] = function ($m, $sql, $params) {
+        if ($m == 'getFirstRowQuery' && strpos($sql, 'COUNT(*)') !== FALSE) return array(1);
+        if ($m == 'fetchTable' && strpos($sql, 'LEFT JOIN') !== FALSE)
+            return array(array('id' => NULL, 'username' => 'bob@example.com', 'subject' => NULL, 'body' => NULL,
+                'vacation' => NULL, 'ini_date' => NULL, 'end_date' => NULL));
+        return NULL;
+    };
+    $_POST = array();
+    $_GET = array('action' => 'showAllEmails');
+    $html = (string)_moduleContent($smarty, 'vacations');
+    $_GET = array();
+    $grid = isset($GLOBALS['grid_data']) ? serialize($GLOBALS['grid_data']) : '';
+    check('account list shows the account, not in vacation', strpos($grid, 'bob@example.com') !== FALSE && strpos($grid, '"no"') !== FALSE, $grid);
+    chdir(sys_get_temp_dir());
+});
+
 section('source', function () use ($lib, $index) {
     foreach (array($lib, $index) as $f) {
         $src = file_get_contents($f);

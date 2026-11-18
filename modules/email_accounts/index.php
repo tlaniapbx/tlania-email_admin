@@ -230,7 +230,9 @@ function viewFormAccount($smarty, $module_name, $local_templates_dir, &$pDB, $ar
 
 function reconstruir_mailBox($smarty, $module_name, $local_templates_dir, &$pDB, $arrConf)
 {
-    $pACL = new paloACL(new paloDB($arrConf['issabel_dsn']['acl']));
+    // paloACL takes its DB by reference: pass a variable (PHP 8 notice)
+    $pDBACL = new paloDB($arrConf['issabel_dsn']['acl']);
+    $pACL = new paloACL($pDBACL);
     $pEmail = new paloEmail($pDB);
 
     $userAccount = isset($_SESSION['issabel_user'])?$_SESSION['issabel_user']:"";

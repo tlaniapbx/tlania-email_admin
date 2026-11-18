@@ -363,8 +363,9 @@ function showAllEmails($smarty, $module_name, $local_templates_dir, &$pDB,
                   $arrTmp[0] = "<a href='javascript:".htmlspecialchars($jsCall, ENT_QUOTES, 'UTF-8')."' class='getAccount' id='$tmpAccountId' >".
                       htmlspecialchars((string)$value['username'], ENT_QUOTES, 'UTF-8')."</a>";
                   $timestamp0 = mktime(0,0,0,date("m"),date("d"),date("Y"));
-                  $timestamp1 = mktime(0,0,0,date("m",strtotime($value['ini_date'])),date("d",strtotime($value['ini_date'])),date("Y",strtotime($value['ini_date'])));
-                  $timestamp2 = mktime(0,0,0,date("m",strtotime($value['end_date'])),date("d",strtotime($value['end_date'])),date("Y",strtotime($value['end_date'])));
+                  // Accounts without a vacation row (LEFT JOIN) have NULL dates
+                  $timestamp1 = mktime(0,0,0,date("m",strtotime((string)$value['ini_date'])),date("d",strtotime((string)$value['ini_date'])),date("Y",strtotime((string)$value['ini_date'])));
+                  $timestamp2 = mktime(0,0,0,date("m",strtotime((string)$value['end_date'])),date("d",strtotime((string)$value['end_date'])),date("Y",strtotime((string)$value['end_date'])));
 
                   if($timestamp0>=$timestamp1 && $timestamp0<=$timestamp2){
                       if($value['vacation']=="yes")
