@@ -155,6 +155,9 @@ if (count($put) == 1) {
 fixtures(array());
 list($rc, $out, $err) = run_sp(array('--disablespamfilter'), spaths());
 check($rc === 0 && in_array('systemctl disable --now spamassassin.service', call_argvs()), 'disable via systemctl disable --now');
+// smtpd must stop handing mail to the spamfilter pipe once spamd is off
+check(in_array('postconf -PX smtp/inet/content_filter', call_argvs()), 'disable removes smtp/inet content_filter (postconf -PX)');
+check(in_array('systemctl try-reload-or-restart postfix.service', call_argvs()), 'disable reloads postfix');
 
 list($rc, $out, $err) = run_sp(array(), spaths());
 check($rc === 1 && strpos($err, 'No action specified') !== FALSE, 'spamconfig without action rc 1');

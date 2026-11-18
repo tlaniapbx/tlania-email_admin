@@ -127,6 +127,26 @@ section('upload over ManageSieve, no fixed temp file', function () {
     paloSantoVacations::$sieveFactory = NULL;
 });
 
+section('Cyrus admin password not configured', function () {
+    // obtenerClaveCyrusAdmin() returns NULL instead of a default password:
+    // open() must refuse without trying to log in with an empty password.
+    if (!class_exists('sieve', FALSE)) {
+        eval('class sieve { static $logins = 0; public $error; public $response;
+            function __construct($h, $p, $u, $pw, $auth = "", $mech = "") {}
+            function sieve_login() { self::$logins++; return FALSE; }
+            function sieve_logout() {} }');
+    }
+    $GLOBALS['e4_cyrus_pw'] = NULL;
+    $before = sieve::$logins ?? 0;
+    $r = paloVacationsManageSieve::open('ana@example.com');
+    check('open() refused with a "not configured" notice', is_string($r) && stripos($r, 'not configured') !== FALSE, var_export($r, TRUE));
+    check('no ManageSieve login attempted', (sieve::$logins ?? 0) === $before);
+    $GLOBALS['e4_cyrus_pw'] = '';
+    $r = paloVacationsManageSieve::open('ana@example.com');
+    check('empty password refused too', is_string($r) && stripos($r, 'not configured') !== FALSE, var_export($r, TRUE));
+    unset($GLOBALS['e4_cyrus_pw']);
+});
+
 section('ManageSieve unavailable', function () {
     if (!property_exists('paloSantoVacations', 'sieveFactory')) { check('sieve session is injectable', FALSE); return; }
     paloSantoVacations::$sieveFactory = function ($email) { return 'Vacation messages are not available: the ManageSieve library is not installed'; };

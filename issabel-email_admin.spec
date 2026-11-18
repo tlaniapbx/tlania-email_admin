@@ -3,7 +3,7 @@
 Summary: Issabel Email Module
 Name: issabel-email_admin
 Version: 5.0.0
-Release: 5
+Release: 6
 License: GPL
 Group:   Applications/System
 Source0: issabel-%{modname}-%{version}.tar.gz
@@ -199,6 +199,12 @@ fi
 %attr(0644, root, root) %{_sysconfdir}/cron.d/postfix_stats.cron
 
 %changelog
+* Wed Nov 18 2026 Issabel modernization <noreply@localhost> - 5.0.0-6
+- vacations: report a missing Cyrus admin password instead of logging in
+  with an empty one (framework no longer falls back to "palosanto").
+- spamconfig --disablespamfilter removes the smtp/inet content_filter and
+  reloads Postfix (mail kept going to the stopped spamassassin filter).
+
 * Tue Nov 17 2026 Issabel modernization <noreply@localhost> - 5.0.0-5
 - email_stats: charts drawn in the browser with the framework's Chart.js
   4.6.1 instead of JpGraph PNGs (requires issabel-framework >= 5.0.0-9).

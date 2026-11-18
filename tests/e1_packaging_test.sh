@@ -26,7 +26,7 @@ REQ='^Requires(\([a-z,]+\))?:[[:space:]]*'
 for pkg in cyrus-imapd cyrus-imapd-utils cyrus-sasl cyrus-sasl-plain postfix postfix-lmdb rsyslog php-cli php-pdo util-linux; do
     check "spec: Requires $pkg" grep -Eq "^Requires:[[:space:]]*$pkg([[:space:]]|$)" "$BODY"
 done
-check "spec: Requires issabel-framework >= 5.0.0-6" grep -Eq "^Requires:[[:space:]]*issabel-framework >= 5\.0\.0-6" "$BODY"
+check "spec: Requires issabel-framework >= 5.0.0-9" grep -Eq "^Requires:[[:space:]]*issabel-framework >= 5\.0\.0-9" "$BODY"
 for pkg in php-pecl-imap spamassassin; do
     refute "spec: $pkg is not a hard Requires" grep -Eq "$REQ$pkg([[:space:]]|$)" "$BODY"
     check "spec: $pkg is Recommends" grep -Eq "^Recommends:[[:space:]]*$pkg([[:space:]]|$)" "$BODY"
@@ -58,7 +58,7 @@ refute "spec: no *.issabel config copies" grep -Eq '\.conf\.issabel|main\.cf\.is
 check "spec: enables cyrus-imapd and postfix" grep -Eq 'systemctl enable cyrus-imapd\.service postfix\.service' <<<"$POST"
 refute "spec: never starts units in %post" grep -Eq 'systemctl (start|restart|enable --now)' <<<"$POST"
 refute "spec: no chown user.group syntax or chown -R" grep -Eq 'chown[[:space:]].*(asterisk\.asterisk|-R)' "$BODY"
-check "spec: Release 4" grep -Eq '^Release:[[:space:]]*4$' "$SPEC"
+check "spec: Release 6" grep -Eq '^Release:[[:space:]]*6$' "$SPEC"
 check "spec: changelog entry 5.0.0-3" grep -Eq '^\* .* - 5\.0\.0-3$' "$SPEC"
 
 # --- %install / %files ---

@@ -50,8 +50,11 @@ class paloVacationsManageSieve
         if (!class_exists('sieve', FALSE))
             return _tr('Vacation messages are not available: the ManageSieve library is not installed');
 
+        // NULL when cyrususerpwd is missing from /etc/issabel.conf (no default)
         $pass = obtenerClaveCyrusAdmin('/var/www/html/');
-        $s = new sieve(self::HOST, self::PORT, self::ADMIN, (string)$pass, $email, 'PLAIN');
+        if (!is_string($pass) || $pass === '')
+            return _tr('Vacation messages are not available: the Cyrus admin password is not configured');
+        $s = new sieve(self::HOST, self::PORT, self::ADMIN, $pass, $email, 'PLAIN');
         if (!@$s->sieve_login())
             return _tr('Could not connect to the ManageSieve service');
         return new paloVacationsManageSieve($s);

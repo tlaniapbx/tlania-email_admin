@@ -64,6 +64,7 @@ $arrLangModule=array(
 "Vacations in progress" => "Vacaciones en progreso",
 "Invalid or expired form token, please try again" => "El formulario es inválido o expiró, intente de nuevo",
 "Vacation messages are not available: the ManageSieve library is not installed" => "Los mensajes de vacaciones no están disponibles: la librería ManageSieve no está instalada",
+"Vacation messages are not available: the Cyrus admin password is not configured" => "Los mensajes de vacaciones no están disponibles: la contraseña de administrador de Cyrus no está configurada",
 "Could not connect to the ManageSieve service" => "No se pudo conectar al servicio ManageSieve",
 "The subject must be one line of text of at most 255 characters" => "El asunto debe ser una línea de texto de máximo 255 caracteres",
 "The body must be text of at most 8192 bytes without control characters" => "El cuerpo debe ser texto de máximo 8192 bytes sin caracteres de control",

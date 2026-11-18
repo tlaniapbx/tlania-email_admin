@@ -172,7 +172,8 @@ function _tr($s) { return $s; }
 function load_language_module($m) {}
 function load_language($p = '') {}
 function isPostfixToIssabel2() { return TRUE; }
-function obtenerClaveCyrusAdmin($p = '') { return 'adminpass'; }
+// The framework returns NULL when cyrususerpwd is not configured
+function obtenerClaveCyrusAdmin($p = '') { return array_key_exists('e4_cyrus_pw', $GLOBALS) ? $GLOBALS['e4_cyrus_pw'] : 'adminpass'; }
 function getParameter($p)
 {
     if (isset($_POST[$p])) return $_POST[$p];

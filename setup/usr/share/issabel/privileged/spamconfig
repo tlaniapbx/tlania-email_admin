@@ -185,6 +185,13 @@ function spam_enable(array $opts)
 function spam_disable()
 {
     if (!spam_installed()) return SPAM_NOT_INSTALLED;
+    // smtpd stops handing mail to the spamfilter pipe (set by spam_enable)
+    $postconf = email_path('postconf', '/usr/sbin/postconf');
+    $out = $err = NULL;
+    if (email_run(array($postconf, '-PX', 'smtp/inet/content_filter'), '', $out, $err) != 0)
+        return spam_err('Could not update the Postfix master.cf: '.trim($err));
+    if (email_systemctl('try-reload-or-restart', 'postfix.service') != 0)
+        fwrite(STDERR, "WARN: postfix not reloaded\n");
     if (email_systemctl('disable --now', 'spamassassin.service') != 0)
         return spam_err('Could not stop the service antispam');
     return 0;
