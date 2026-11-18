@@ -3,7 +3,7 @@
 Summary: Issabel Email Module
 Name: issabel-email_admin
 Version: 5.0.0
-Release: 6
+Release: 7
 License: GPL
 Group:   Applications/System
 Source0: issabel-%{modname}-%{version}.tar.gz
@@ -16,7 +16,7 @@ BuildArch: noarch
 # issabel-email-config (postconf, postmap, postalias, awk, sed, cmp), systemctl
 Requires(pre): coreutils
 Requires(pre): rpm
-Requires(post): issabel-framework >= 5.0.0-9
+Requires(post): issabel-framework >= 5.0.0-11
 Requires(post): coreutils
 Requires(post): diffutils
 Requires(post): gawk
@@ -29,8 +29,8 @@ Requires(post): systemd
 Requires(post): postfix
 Requires(post): postfix-lmdb
 Requires(post): cyrus-imapd
-Requires(preun): issabel-framework >= 5.0.0-9
-Requires: issabel-framework >= 5.0.0-9
+Requires(preun): issabel-framework >= 5.0.0-11
+Requires: issabel-framework >= 5.0.0-11
 # email_stats draws its charts in the browser with the framework copy of
 # Chart.js (libs/js/chart.js); no php-jpgraph.
 
@@ -199,6 +199,12 @@ fi
 %attr(0644, root, root) %{_sysconfdir}/cron.d/postfix_stats.cron
 
 %changelog
+* Wed Nov 18 2026 Issabel modernization <noreply@localhost> - 5.0.0-7
+- jQuery 3: antispam and remote_smtp: jquery.ibutton (uses $.browser,
+  removed in jQuery 3) replaced by a small on/off switch; module JS ported
+  to jQuery 3.
+- Requires issabel-framework >= 5.0.0-11 (jQuery 3.7.1, jQuery UI 1.14.2).
+
 * Wed Nov 18 2026 Issabel modernization <noreply@localhost> - 5.0.0-6
 - vacations: report a missing Cyrus admin password instead of logging in
   with an empty one (framework no longer falls back to "palosanto").

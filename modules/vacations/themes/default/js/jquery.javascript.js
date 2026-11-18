@@ -1,5 +1,5 @@
 $(document).ready(function() {
-    $('input[name="ini_date"], input[name="end_date"]').change(function() {
+    $('input[name="ini_date"], input[name="end_date"]').on('change', function() {
         update_date_span($(document));
     });
 });

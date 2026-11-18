@@ -2,7 +2,7 @@ $(document).ready(function(){
 
     setSelectedDomain();
     changeActivateDefault();
-    $('#SMTP_Server').change(function(){
+    $('#SMTP_Server').on('change', function(){
         var domain = $('#SMTP_Server option:selected').val();
         if(domain == "custom"){
             $('input[name=relayhost]').val("");
@@ -13,7 +13,7 @@ $(document).ready(function(){
         }
     });
 
-    $('input[name=chkoldstatus]').iButton({
+    $('input[name=chkoldstatus]').onOffSwitch({
         labelOn: "On",
         labelOff: "Off",
         change: function ($input){
@@ -24,7 +24,7 @@ $(document).ready(function(){
 //	changeActivateDefault();
 //	setSelectedDomain();
 
-    $('#SMTP_Server').change(function(){
+    $('#SMTP_Server').on('change', function(){
         var server = $('#SMTP_Server option:selected').text();
         var example = "";
 

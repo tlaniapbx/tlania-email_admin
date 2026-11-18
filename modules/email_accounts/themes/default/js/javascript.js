@@ -21,7 +21,7 @@ function Activate_Option()
 }
 
 $(document).ready(function(){
-    $('#domain').change(function() {
-        $(this).closest('form').submit();
+    $('#domain').on('change', function() {
+        $(this).closest('form').trigger('submit');
     });
 });

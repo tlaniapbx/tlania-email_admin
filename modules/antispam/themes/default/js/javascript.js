@@ -1,7 +1,7 @@
 $(document).ready(function (){
     verifySieve();
 
-   $(":checkbox[name='chkoldstatus']").iButton({
+   $(":checkbox[name='chkoldstatus']").onOffSwitch({
         labelOn: "On",
         labelOff: "Off",
         change: function ($input){
@@ -25,7 +25,7 @@ $(document).ready(function (){
     $("#amount").text($("#slider-range-max").slider("value"));
     $("#levelnum").val($("#slider-range-max").slider("value"));
 
-    $("#politica").change(function(){
+    $("#politica").on('change', function(){
         var opcion = $("#politica option:selected").val();
         if(opcion == "capturar_spam"){
             $('#time_spam').show();
