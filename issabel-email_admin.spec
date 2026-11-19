@@ -3,7 +3,7 @@
 Summary: Issabel Email Module
 Name: issabel-email_admin
 Version: 5.0.0
-Release: 13
+Release: 14
 License: GPL
 Group:   Applications/System
 Source0: issabel-%{modname}-%{version}.tar.gz
@@ -214,6 +214,11 @@ fi
 %attr(0644, root, root) %{_sysconfdir}/cron.d/postfix_stats.cron
 
 %changelog
+* Thu Nov 19 2026 Issabel modernization <noreply@localhost> - 5.0.0-14
+- Authenticated mail submission: postfix submission service (TCP 587,
+  STARTTLS required) with SASL PLAIN/LOGIN against the mailbox sasldb, so mail
+  clients outside the local networks can send. Port 25 is unchanged.
+
 * Thu Nov 19 2026 Issabel modernization <noreply@localhost> - 5.0.0-13
 - EL8 configurations: hash:/btree: maps in main.cf become lmdb: (EL10
   postfix has no Berkeley DB) and existing map files are rebuilt.

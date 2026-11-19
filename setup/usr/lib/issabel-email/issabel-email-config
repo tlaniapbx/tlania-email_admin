@@ -32,12 +32,14 @@ POSTALIAS=${POSTALIAS:-/usr/sbin/postalias}
 
 POSTFIX_DIR=$ETC/postfix
 MAIN_CF=$POSTFIX_DIR/main.cf
+MASTER_CF=$POSTFIX_DIR/master.cf
 IMAPD_CONF=$ETC/imapd.conf
 CYRUS_CONF=$ETC/cyrus.conf
 NETWORK_TABLE=$POSTFIX_DIR/network_table
 VIRTUAL=$POSTFIX_DIR/virtual
 ALIASES=$ETC/aliases
 SASLDB=$ETC/sasl2/sasldb2
+SMTPD_SASL=$ETC/sasl2/smtpd.conf
 LMTP_SOCKET=/run/cyrus/socket/lmtp
 SASLDB_OWNER=${ISSABEL_EMAIL_SASLDB_OWNER:-root:mail}
 
@@ -163,6 +165,39 @@ cyrus_apply() {
     commit_file "$CYRUS_CONF" "$tmp"
 }
 
+# --- authenticated mail submission (TCP 587) ---
+# Mail clients outside mynetworks send through the submission service:
+# STARTTLS required, then SASL (PLAIN/LOGIN) against the mailbox passwords in
+# the sasldb that Cyrus uses (postfix is in the mail group, which can read it).
+# Port 25 keeps accepting mail for the local domains without authentication.
+# An active submission service the administrator already has is kept as it is.
+submission_apply() {
+    local tmp
+    if [ ! -f "$SMTPD_SASL" ]; then
+        : > "$SMTPD_SASL" && chmod 0644 "$SMTPD_SASL" || { err "cannot create $SMTPD_SASL"; return 1; }
+    fi
+    imapd_edit "$SMTPD_SASL" pwcheck_method auxprop set
+    imapd_edit "$SMTPD_SASL" auxprop_plugin sasldb set
+    imapd_edit "$SMTPD_SASL" sasldb_path "$SASLDB" set
+    imapd_edit "$SMTPD_SASL" mech_list "plain login" set
+    [ -f "$MASTER_CF" ] || { err "$MASTER_CF not found"; return 1; }
+    grep -Eq '^submission[[:space:]]+inet[[:space:]]' "$MASTER_CF" && return 0
+    tmp=$(mktemp "$MASTER_CF.XXXXXX") || { err "mktemp for $MASTER_CF failed"; return 1; }
+    { cat "$MASTER_CF"; cat <<'EOF'
+# Issabel: authenticated mail submission (STARTTLS, mailbox user@domain and password)
+submission inet n       -       n       -       -       smtpd
+  -o syslog_name=postfix/submission
+  -o smtpd_tls_security_level=encrypt
+  -o smtpd_sasl_auth_enable=yes
+  -o smtpd_tls_auth_only=yes
+  -o smtpd_client_restrictions=permit_sasl_authenticated,reject
+  -o smtpd_relay_restrictions=permit_sasl_authenticated,reject
+  -o smtpd_recipient_restrictions=permit_sasl_authenticated,reject
+EOF
+    } > "$tmp" || { rm -f "$tmp"; err "failed to edit $MASTER_CF"; return 1; }
+    commit_file "$MASTER_CF" "$tmp"
+}
+
 # --- maps and files the settings above refer to ---
 maps_apply() {
     if [ ! -e "$NETWORK_TABLE" ]; then
@@ -204,11 +239,13 @@ if [ "$MODE" = install ]; then
     backup_once "$MAIN_CF"
     backup_once "$IMAPD_CONF"
     backup_once "$CYRUS_CONF"
+    backup_once "$MASTER_CF"
 fi
 postfix_apply
 hashmaps_apply
 imapd_apply
 cyrus_apply
+submission_apply
 maps_apply
 
 [ $errors -eq 0 ] || exit 1

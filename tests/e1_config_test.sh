@@ -107,6 +107,14 @@ SERVICES {
   https         cmd="httpd -s" listen="https" prefork=1
 }
 EOF
+    cat > "$etc/postfix/master.cf" <<'EOF'
+smtp      inet  n       -       n       -       -       smtpd
+#submission inet n       -       n       -       -       smtpd
+#  -o syslog_name=postfix/submission
+#  -o smtpd_tls_security_level=encrypt
+pickup    unix  n       -       n       60      1       pickup
+EOF
+    printf 'pwcheck_method: saslauthd\nmech_list: plain login\n' > "$etc/sasl2/smtpd.conf"
     printf 'postmaster:\troot\n' > "$etc/aliases"
     printf 'sasldb' > "$etc/sasl2/sasldb2"
     chmod 0644 "$etc/sasl2/sasldb2"
@@ -231,6 +239,34 @@ expect_pc "$H" transport_maps "lmdb:$H/postfix/missing_transport, regexp:$H/post
 check "el8 hash: maps: postmap lmdb: rebuilds an existing map file" grep -qx "postmap lmdb:$H/postfix/sasl/passwd" "$H/postfix/calls.log"
 refute "el8 hash: maps: no postmap for a missing file" grep -q "postmap lmdb:$H/postfix/missing_transport" "$H/calls.log"
 refute "no hash: map left in main.cf" grep -q "hash:" "$H/postfix/main.cf"
+
+# --- authenticated submission (587): STARTTLS + SASL against the mailbox sasldb ---
+SB=$SCRATCH/etc-sub
+make_etc "$SB"
+run "$SB" install >/dev/null 2>&1
+sasl_value() { awk -v k="$2" 'index($0, k ":") == 1 { sub("^" k ":[ \t]*", ""); print }' "$1/sasl2/smtpd.conf"; }
+check "smtpd SASL: auxprop" test "$(sasl_value "$SB" pwcheck_method)" = auxprop
+check "smtpd SASL: sasldb plugin" test "$(sasl_value "$SB" auxprop_plugin)" = sasldb
+check "smtpd SASL: the mailbox sasldb" test "$(sasl_value "$SB" sasldb_path)" = "$SB/sasl2/sasldb2"
+check "master.cf: one active submission service" test "$(grep -Ec '^submission[[:space:]]+inet' "$SB/postfix/master.cf")" = 1
+for o in smtpd_tls_security_level=encrypt smtpd_sasl_auth_enable=yes smtpd_tls_auth_only=yes \
+         smtpd_client_restrictions=permit_sasl_authenticated,reject \
+         smtpd_relay_restrictions=permit_sasl_authenticated,reject \
+         smtpd_recipient_restrictions=permit_sasl_authenticated,reject; do
+    check "submission: -o $o" grep -qx "  -o $o" "$SB/postfix/master.cf"
+done
+check "master.cf: port 25 smtp service untouched" grep -qx 'smtp      inet  n       -       n       -       -       smtpd' "$SB/postfix/master.cf"
+cp -p "$SB/postfix/master.cf" "$SCRATCH/snap.master"; cp -p "$SB/sasl2/smtpd.conf" "$SCRATCH/snap.smtpd"
+run "$SB" upgrade >/dev/null 2>&1
+check "submission: upgrade leaves master.cf unchanged" cmp -s "$SB/postfix/master.cf" "$SCRATCH/snap.master"
+check "submission: upgrade leaves smtpd.conf unchanged" cmp -s "$SB/sasl2/smtpd.conf" "$SCRATCH/snap.smtpd"
+# an administrator's own submission service is kept as it is
+SA=$SCRATCH/etc-sub-admin
+make_etc "$SA"
+printf 'submission inet n - n - - smtpd\n  -o smtpd_tls_security_level=may\n' >> "$SA/postfix/master.cf"
+run "$SA" upgrade >/dev/null 2>&1
+check "submission: an existing active service is not duplicated" test "$(grep -Ec '^submission[[:space:]]+inet' "$SA/postfix/master.cf")" = 1
+check "submission: the administrator's options are kept" grep -qx '  -o smtpd_tls_security_level=may' "$SA/postfix/master.cf"
 
 # --- missing files are reported, exit 1 ---
 M=$SCRATCH/etc3
