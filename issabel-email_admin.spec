@@ -3,7 +3,7 @@
 Summary: Issabel Email Module
 Name: issabel-email_admin
 Version: 5.0.0
-Release: 12
+Release: 13
 License: GPL
 Group:   Applications/System
 Source0: issabel-%{modname}-%{version}.tar.gz
@@ -214,6 +214,11 @@ fi
 %attr(0644, root, root) %{_sysconfdir}/cron.d/postfix_stats.cron
 
 %changelog
+* Thu Nov 19 2026 Issabel modernization <noreply@localhost> - 5.0.0-13
+- EL8 configurations: hash:/btree: maps in main.cf become lmdb: (EL10
+  postfix has no Berkeley DB) and existing map files are rebuilt.
+- Cyrus autocreated folders are named "Spam", like the antispam folder.
+
 * Thu Nov 19 2026 Issabel modernization <noreply@localhost> - 5.0.0-12
 - Mailbox passwords are no longer copied in clear into email.db (only
   sasldb2 keeps them); existing copies are removed. The Spam folder is

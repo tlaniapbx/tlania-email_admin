@@ -27,7 +27,9 @@ initial hashimapspool: true
 initial altnamespace: yes
 initial autocreate_quota: 10000
 initial autocreate_post: no
-initial autocreate_inbox_folders: spam
-initial autocreate_subscribe_folders: spam
+# Same name as the folder spamconfig creates and the antispam sieve script
+# files into ("Spam"): only used if Cyrus ever autocreates a mailbox
+initial autocreate_inbox_folders: Spam
+initial autocreate_subscribe_folders: Spam
 initial anysievefolder: yes
 delete  autocreatequota

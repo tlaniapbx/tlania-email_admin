@@ -218,12 +218,31 @@ expect_im "$U" virtdomains yes
 expect_im "$U" defaultdomain example.com
 refute "upgrade makes no backup" test -e "$U/postfix/main.cf.issabel-orig"
 
+# --- EL8 -> EL10: Berkeley DB (hash:) maps no longer exist: lmdb: ---
+H=$SCRATCH/etc-el8
+make_etc "$H"
+mkdir -p "$H/postfix/sasl"
+printf 'smtp.example.com:587 bob:pw\n' > "$H/postfix/sasl/passwd"
+printf 'smtp_sasl_password_maps = hash:%s\ntransport_maps = hash:%s, regexp:%s\n' \
+    "$H/postfix/sasl/passwd" "$H/postfix/missing_transport" "$H/postfix/re" >> "$H/postfix/main.cf"
+run "$H" upgrade >/dev/null 2>&1
+expect_pc "$H" smtp_sasl_password_maps "lmdb:$H/postfix/sasl/passwd"
+expect_pc "$H" transport_maps "lmdb:$H/postfix/missing_transport, regexp:$H/postfix/re"
+check "el8 hash: maps: postmap lmdb: rebuilds an existing map file" grep -qx "postmap lmdb:$H/postfix/sasl/passwd" "$H/postfix/calls.log"
+refute "el8 hash: maps: no postmap for a missing file" grep -q "postmap lmdb:$H/postfix/missing_transport" "$H/calls.log"
+refute "no hash: map left in main.cf" grep -q "hash:" "$H/postfix/main.cf"
+
 # --- missing files are reported, exit 1 ---
 M=$SCRATCH/etc3
 make_etc "$M"
 rm -f "$M/imapd.conf"
 if run "$M" install >/dev/null 2>&1; then fail "missing imapd.conf exits 1"; else pass "missing imapd.conf exits 1"; fi
 expect_pc "$M" virtual_transport "lmtp:unix:/run/cyrus/socket/lmtp"
+
+# Autocreated folders use the name of the antispam folder ("Spam"), never a
+# second lowercase "spam"
+check "imapd.settings: autocreated folders are \"Spam\"" \
+    sh -c "grep -qx 'initial autocreate_inbox_folders: Spam' '$REPO/setup/usr/lib/issabel-email/imapd.settings' && grep -qx 'initial autocreate_subscribe_folders: Spam' '$REPO/setup/usr/lib/issabel-email/imapd.settings'"
 
 echo
 if [ $fails -gt 0 ]; then echo "$fails check(s) failed"; exit 1; fi

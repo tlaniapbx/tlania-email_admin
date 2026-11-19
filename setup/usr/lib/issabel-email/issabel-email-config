@@ -183,12 +183,30 @@ maps_apply() {
     fi
 }
 
+# --- maps of an EL8 configuration: EL10 postfix has no Berkeley DB (hash:,
+# btree:), lmdb: replaces it; existing map files are rebuilt ---
+hashmaps_apply() {
+    local line name value newvalue path
+    [ -f "$MAIN_CF" ] || return 0
+    while IFS= read -r line; do
+        name=${line%%=*}; name=${name//[[:space:]]/}
+        value=$("$POSTCONF" -c "$POSTFIX_DIR" -n -h "$name" 2>/dev/null)
+        case "$value" in *hash:*|*btree:*) ;; *) continue ;; esac
+        newvalue=$(printf '%s' "$value" | sed -E 's/(^|[[:space:],])(hash|btree):/\1lmdb:/g')
+        "$POSTCONF" -c "$POSTFIX_DIR" -e "$name = $newvalue" || { err "postconf -e $name failed"; continue; }
+        for path in $(printf '%s' "$value" | grep -oE '(hash|btree):[^[:space:],]+' | sed -E 's/^(hash|btree)://'); do
+            [ -f "$path" ] && { "$POSTMAP" "lmdb:$path" || err "postmap lmdb:$path failed"; }
+        done
+    done < <(grep -E '^[A-Za-z_0-9]+[[:space:]]*=.*(hash|btree):' "$MAIN_CF")
+}
+
 if [ "$MODE" = install ]; then
     backup_once "$MAIN_CF"
     backup_once "$IMAPD_CONF"
     backup_once "$CYRUS_CONF"
 fi
 postfix_apply
+hashmaps_apply
 imapd_apply
 cyrus_apply
 maps_apply
