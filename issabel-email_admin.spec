@@ -3,7 +3,7 @@
 Summary: Issabel Email Module
 Name: issabel-email_admin
 Version: 5.0.0
-Release: 10
+Release: 11
 License: GPL
 Group:   Applications/System
 Source0: issabel-%{modname}-%{version}.tar.gz
@@ -214,6 +214,9 @@ fi
 %attr(0644, root, root) %{_sysconfdir}/cron.d/postfix_stats.cron
 
 %changelog
+* Thu Nov 19 2026 Issabel modernization <noreply@localhost> - 5.0.0-11
+- Webmail: a customized Roundcube config keeps its database user password.
+
 * Thu Nov 19 2026 Issabel modernization <noreply@localhost> - 5.0.0-10
 - Webmail: failed logins are logged and the fail2ban jail roundcube-auth
   bans them through the Issabel firewall.

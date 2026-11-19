@@ -8,7 +8,8 @@
 # - /etc/roundcubemail/config.inc.php: that database, the local Cyrus IMAP
 #   (localhost:143) and Postfix (localhost:25, no SMTP AUTH: localhost is in
 #   mynetworks). Rewritten only while it is the distribution sample or a file
-#   written by this script (marker below); a hand-made file is left alone.
+#   written by this script (marker below); a hand-made file, and then the
+#   roundcube database user too, is left alone.
 # - The web server runs PHP as asterisk: asterisk joins the apache group that
 #   owns /etc/roundcubemail, /var/lib/roundcubemail and /var/log/roundcubemail.
 #
@@ -53,14 +54,19 @@ if [ -f "$CONFIG" ] && grep -q "$MARKER" "$CONFIG"; then
 fi
 [ -n "$dbpass" ] || dbpass=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
 
+# Managed: no config yet, the distribution sample, or a file written by this
+# script. A customized config keeps its database settings: neither the file
+# nor the roundcube database user (its password) is touched then.
+managed=1
+if [ -f "$CONFIG" ] && ! grep -q "$MARKER" "$CONFIG" \
+        && ! grep -q "^\$config\['db_dsnw'\] = 'mysql://roundcube:pass@localhost/roundcubemail';" "$CONFIG" \
+        && ! grep -q "^\$config\['db_dsnw'\] = 'mysql://roundcube:@localhost/roundcubemail';" "$CONFIG"; then
+    managed=0
+    echo "issabel-webmail-config: $CONFIG was changed by hand: it and the database user are left as they are"
+fi
+
 write_config() {
     local deskey tmp
-    if [ -f "$CONFIG" ] && ! grep -q "$MARKER" "$CONFIG" \
-            && ! grep -q "^\$config\['db_dsnw'\] = 'mysql://roundcube:pass@localhost/roundcubemail';" "$CONFIG" \
-            && ! grep -q "^\$config\['db_dsnw'\] = 'mysql://roundcube:@localhost/roundcubemail';" "$CONFIG"; then
-        echo "issabel-webmail-config: $CONFIG was changed by hand, left as it is"
-        return 0
-    fi
     deskey=''
     [ -f "$CONFIG" ] && deskey=$(sed -n "s|^\$config\['des_key'\] = '\([A-Za-z0-9]\{24\}\)';$|\1|p" "$CONFIG")
     [ -n "$deskey" ] || deskey=$(tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 24)
@@ -158,9 +164,13 @@ EOF
 }
 
 rc=0
-write_config || rc=1
+if [ $managed -eq 1 ]; then
+    write_config || rc=1
+fi
 setup_fail2ban || rc=1
-setup_database || rc=1
+if [ $managed -eq 1 ]; then
+    setup_database || rc=1
+fi
 # PHP-FPM runs as asterisk: it needs the apache group of the Roundcube files
 if ! id -nG "$WEB_USER" 2>/dev/null | tr ' ' '\n' | grep -qx apache; then
     "$USERMOD" -a -G apache "$WEB_USER" && "$SYSTEMCTL" try-restart php-fpm.service >/dev/null 2>&1

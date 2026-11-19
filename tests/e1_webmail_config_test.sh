@@ -86,6 +86,12 @@ check "existing schema: initial SQL not loaded again" sh -c "! grep -q 'CREATE T
 printf '<?php\n$config["db_dsnw"] = "mysql://me:secret@db/rc";\n' > "$C"
 run >/dev/null 2>&1
 check "hand-made config untouched" grep -q 'mysql://me:secret@db/rc' "$C"
+# a customized config (marker removed, as its header allows) keeps working:
+# the roundcube database user and its password are not touched (review finding)
+printf '<?php\n$config["db_dsnw"] = "mysql://roundcube:%s@localhost/roundcubedb";\n' "$pw" > "$C"; : > "$S/mariadb.log"
+run >/dev/null 2>&1
+check "customized config: database user password not changed" sh -c "! grep -q 'ALTER USER' '$S/mariadb.log'"
+check "customized config: file untouched" grep -q "roundcube:$pw@localhost" "$C"
 
 # 5. without the Issabel firewall action no jail is written (fail2ban would fail it)
 rm -f "$S/f2b/jail.d/issabel-webmail.conf" "$S/f2b/action.d/nftables-issabel.conf"
