@@ -3,7 +3,7 @@
 Summary: Issabel Email Module
 Name: issabel-email_admin
 Version: 5.0.0
-Release: 7
+Release: 8
 License: GPL
 Group:   Applications/System
 Source0: issabel-%{modname}-%{version}.tar.gz
@@ -199,6 +199,10 @@ fi
 %attr(0644, root, root) %{_sysconfdir}/cron.d/postfix_stats.cron
 
 %changelog
+* Wed Nov 18 2026 Issabel modernization <noreply@localhost> - 5.0.0-8
+- email_accounts: the CSV export quotes every cell (RFC 4180); a password
+  with a comma or quote is imported back unchanged.
+
 * Wed Nov 18 2026 Issabel modernization <noreply@localhost> - 5.0.0-7
 - jQuery 3: antispam and remote_smtp: jquery.ibutton (uses $.browser,
   removed in jQuery 3) replaced by a small on/off switch; module JS ported

@@ -58,7 +58,7 @@ refute "spec: no *.issabel config copies" grep -Eq '\.conf\.issabel|main\.cf\.is
 check "spec: enables cyrus-imapd and postfix" grep -Eq 'systemctl enable cyrus-imapd\.service postfix\.service' <<<"$POST"
 refute "spec: never starts units in %post" grep -Eq 'systemctl (start|restart|enable --now)' <<<"$POST"
 refute "spec: no chown user.group syntax or chown -R" grep -Eq 'chown[[:space:]].*(asterisk\.asterisk|-R)' "$BODY"
-check "spec: Release 7" grep -Eq '^Release:[[:space:]]*7$' "$SPEC"
+check "spec: Release 8" grep -Eq '^Release:[[:space:]]*8$' "$SPEC"
 check "spec: changelog entry 5.0.0-3" grep -Eq '^\* .* - 5\.0\.0-3$' "$SPEC"
 
 # --- %install / %files ---

@@ -640,7 +640,7 @@ function exportAccounts($smarty, $module_name, $local_templates_dir, &$pDB, $arr
             if($text != "")
                 $text .= "\n";
             $user = explode("@",$account[0]);
-            $text .= $user[0].",".$account[1].",".$account[3];
+            $text .= emailAccountsCsvLine(array($user[0], $account[1], $account[3]));
         }
     }
 
@@ -772,6 +772,17 @@ function emailAccountsIsUpload($path)
     if (isset($GLOBALS['EMAIL_ADMIN_IS_UPLOAD']) && is_callable($GLOBALS['EMAIL_ADMIN_IS_UPLOAD']))
         return (bool)call_user_func($GLOBALS['EMAIL_ADMIN_IS_UPLOAD'], $path);
     return is_string($path) && is_uploaded_file($path);
+}
+
+/* One row of the export file, read back by emailAccountsReadCsvRow(): every
+ * cell quoted with inner quotes doubled (RFC 4180), so a password with a comma
+ * or a quote survives the round trip. No formula prefix: it would change the
+ * password on import. */
+function emailAccountsCsvLine($cells)
+{
+    $out = array();
+    foreach ($cells as $v) $out[] = '"'.str_replace('"', '""', (string)$v).'"';
+    return implode(',', $out);
 }
 
 /* One CSV row of the import file: RFC 4180 quoting, no backslash escape. */

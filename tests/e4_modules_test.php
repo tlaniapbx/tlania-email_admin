@@ -1,7 +1,7 @@
 <?php
 /*
  * Module pages: CSRF rejected on email_accounts / email_domains / antispam
- * writes, CSV import parsed with an explicit escape and read in place (no
+ * writes, CSV export quoted (RFC 4180) and CSV import parsed with an explicit escape and read in place (no
  * fixed /tmp copy), escaped grids, antispam notice when SpamAssassin is
  * missing (spamd absent or spamconfig exit 2), email_stats Chart.js data
  * (embedded JSON, no JpGraph) E_ALL clean,
@@ -97,6 +97,17 @@ if ($part == 'accounts') {
         fclose($h);
         check('backslash before the closing quote is data', $r1 === array('u1', 'p\\', '100'), var_export($r1, TRUE));
         check('RFC 4180 doubled quote', $r2 === array('u2', 'a,b"c', '200'), var_export($r2, TRUE));
+
+        if (!function_exists('emailAccountsCsvLine')) { check('emailAccountsCsvLine exists', FALSE); }
+        else {
+            $cells = array('u3', 'p,"q', '300');
+            $h = fopen('php://memory', 'w+');
+            fwrite($h, emailAccountsCsvLine($cells)."\n");
+            rewind($h);
+            $back = emailAccountsReadCsvRow($h);
+            fclose($h);
+            check('export row reads back unchanged (comma and quote in the password)', $back === $cells, var_export($back, TRUE));
+        }
 
         reset_state();
         $name = 'e4_import_'.getmypid().'.csv';

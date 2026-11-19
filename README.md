@@ -39,6 +39,8 @@ de correo en los respaldos) y `my_extension`.
   `spamd` o `sieveshell`.
 - **PHP 8.5:** páginas, ayudantes y crons sin avisos con E_ALL (constructor PHP4 de
   `sieve-php`, `utf8_encode`, `mhash`, `fgetcsv`, funciones no definidas).
+- **Exportación CSV de cuentas:** cada celda va entrecomillada (RFC 4180); una contraseña con
+  comas o comillas se vuelve a importar sin cambios.
 - **Seguridad:** los ayudantes root reciben solo argumentos validados (sin inyección de líneas
   en `main.cf`, `local.cf`, aliases, virtual, `sasl/passwd`, scripts sieve ni el flujo IMAP);
   las contraseñas nunca van en la línea de comandos; el código root (`cyradm.php`,
