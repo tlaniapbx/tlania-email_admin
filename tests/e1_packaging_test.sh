@@ -58,7 +58,15 @@ refute "spec: no *.issabel config copies" grep -Eq '\.conf\.issabel|main\.cf\.is
 check "spec: enables cyrus-imapd and postfix" grep -Eq 'systemctl enable cyrus-imapd\.service postfix\.service' <<<"$POST"
 refute "spec: never starts units in %post" grep -Eq 'systemctl (start|restart|enable --now)' <<<"$POST"
 refute "spec: no chown user.group syntax or chown -R" grep -Eq 'chown[[:space:]].*(asterisk\.asterisk|-R)' "$BODY"
-check "spec: Release 8" grep -Eq '^Release:[[:space:]]*8$' "$SPEC"
+check "spec: Release 9" grep -Eq '^Release:[[:space:]]*9$' "$SPEC"
+# Webmail (Roundcube): menu entry, weak dependency, setup on install and on
+# roundcubemail install/update, only public_html published at /mail
+check "menu: Email -> Webmail framed at /mail/" grep -Eq 'menuid="webmail".*parent="email_admin".*link="/mail/"' "$REPO/menu.xml"
+check "spec: Recommends roundcubemail" grep -Eq '^Recommends:[[:space:]]*roundcubemail$' "$SPEC"
+check "spec: %triggerin -- roundcubemail runs issabel-webmail-config" \
+    sh -c "grep -A3 '^%triggerin -- roundcubemail' '$SPEC' | grep -q '/usr/lib/issabel-email/issabel-webmail-config'"
+check "httpd: /mail serves only Roundcube public_html" \
+    grep -Eq '^[[:space:]]*Alias /mail /usr/share/roundcubemail/public_html$' "$REPO/setup/etc/httpd/conf.d/zz-issabel-webmail.conf"
 check "spec: changelog entry 5.0.0-3" grep -Eq '^\* .* - 5\.0\.0-3$' "$SPEC"
 
 # --- %install / %files ---

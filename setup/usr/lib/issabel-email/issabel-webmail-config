@@ -1,0 +1,133 @@
+#!/bin/bash
+# issabel-webmail-config: set up the distribution Roundcube (EPEL package
+# roundcubemail) as the Issabel webmail (Email -> Webmail, https://<server>/mail/).
+#
+# - MariaDB database roundcubedb (the name Issabel 5 used, so backups and
+#   migrations keep working) and user roundcube@localhost with a random
+#   password; the Roundcube schema is created or upgraded.
+# - /etc/roundcubemail/config.inc.php: that database, the local Cyrus IMAP
+#   (localhost:143) and Postfix (localhost:25, no SMTP AUTH: localhost is in
+#   mynetworks). Rewritten only while it is the distribution sample or a file
+#   written by this script (marker below); a hand-made file is left alone.
+# - The web server runs PHP as asterisk: asterisk joins the apache group that
+#   owns /etc/roundcubemail, /var/lib/roundcubemail and /var/log/roundcubemail.
+#
+# Without roundcubemail installed it does nothing. When MariaDB is not running
+# (image builds, before firstboot) the database part is queued for firstboot.
+# Idempotent. Run as root by the issabel-email_admin %post and its
+# roundcubemail trigger; never reachable through issabel-helper.
+#
+# Test overrides (environment): RC_DIR, RC_ETC, ISSABEL_CONF, MARIADB,
+# SPOOL_DIR, USERMOD, SYSTEMCTL, ISSABEL_WEBMAIL_USER.
+set -u
+
+RC_DIR=${RC_DIR:-/usr/share/roundcubemail}
+RC_ETC=${RC_ETC:-/etc/roundcubemail}
+ISSABEL_CONF=${ISSABEL_CONF:-/etc/issabel.conf}
+MARIADB=${MARIADB:-/usr/bin/mariadb}
+SPOOL_DIR=${SPOOL_DIR:-/var/spool/issabel-mysqldbscripts}
+USERMOD=${USERMOD:-/usr/sbin/usermod}
+SYSTEMCTL=${SYSTEMCTL:-/usr/bin/systemctl}
+WEB_USER=${ISSABEL_WEBMAIL_USER:-asterisk}
+CONFIG=$RC_ETC/config.inc.php
+MARKER='Issabel webmail: written by issabel-webmail-config'
+DB=roundcubedb
+DBUSER=roundcube
+
+if [ ! -f "$RC_DIR/index.php" ]; then
+    echo "issabel-webmail-config: roundcubemail is not installed, nothing to do"
+    exit 0
+fi
+
+# Password of the roundcube database user: kept from our own config file,
+# otherwise a new random one (hex: safe inside the DSN and SQL quotes).
+dbpass=''
+if [ -f "$CONFIG" ] && grep -q "$MARKER" "$CONFIG"; then
+    dbpass=$(sed -n "s|^\$config\['db_dsnw'\] = 'mysql://$DBUSER:\([0-9a-f]\{32\}\)@localhost/$DB';$|\1|p" "$CONFIG")
+fi
+[ -n "$dbpass" ] || dbpass=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+
+write_config() {
+    local deskey tmp
+    if [ -f "$CONFIG" ] && ! grep -q "$MARKER" "$CONFIG" \
+            && ! grep -q "^\$config\['db_dsnw'\] = 'mysql://roundcube:pass@localhost/roundcubemail';" "$CONFIG" \
+            && ! grep -q "^\$config\['db_dsnw'\] = 'mysql://roundcube:@localhost/roundcubemail';" "$CONFIG"; then
+        echo "issabel-webmail-config: $CONFIG was changed by hand, left as it is"
+        return 0
+    fi
+    deskey=''
+    [ -f "$CONFIG" ] && deskey=$(sed -n "s|^\$config\['des_key'\] = '\([A-Za-z0-9]\{24\}\)';$|\1|p" "$CONFIG")
+    [ -n "$deskey" ] || deskey=$(tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 24)
+    tmp=$(mktemp "$RC_ETC/.config.XXXXXX") || return 1
+    cat > "$tmp" <<EOF
+<?php
+/* $MARKER (issabel-email_admin).
+ * Rewritten on package updates while this line is present: to customize the
+ * webmail, remove this line and keep the database settings below. */
+\$config['db_dsnw'] = 'mysql://$DBUSER:$dbpass@localhost/$DB';
+\$config['imap_host'] = 'localhost:143';
+\$config['smtp_host'] = 'localhost:25';
+\$config['smtp_user'] = '';
+\$config['smtp_pass'] = '';
+\$config['support_url'] = '';
+\$config['product_name'] = 'Issabel Webmail';
+\$config['des_key'] = '$deskey';
+\$config['plugins'] = array('archive', 'zipdownload');
+\$config['skin'] = 'elastic';
+\$config['login_autocomplete'] = 0;
+EOF
+    chown root:apache "$tmp" 2>/dev/null || :
+    chmod 0640 "$tmp"
+    mv -f "$tmp" "$CONFIG"
+    command -v restorecon >/dev/null 2>&1 && restorecon "$CONFIG" 2>/dev/null
+    return 0
+}
+
+# SQL for the database and its user; the password goes through stdin only.
+db_sql() {
+    cat <<EOF
+CREATE DATABASE IF NOT EXISTS $DB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER IF NOT EXISTS '$DBUSER'@'localhost' IDENTIFIED BY '$dbpass';
+ALTER USER '$DBUSER'@'localhost' IDENTIFIED BY '$dbpass';
+GRANT ALL PRIVILEGES ON $DB.* TO '$DBUSER'@'localhost';
+FLUSH PRIVILEGES;
+EOF
+}
+
+mysql_root() {
+    local pw
+    pw=$(sed -n 's/^mysqlrootpwd=//p' "$ISSABEL_CONF" 2>/dev/null | head -1)
+    MYSQL_PWD="$pw" "$MARIADB" -uroot "$@"
+}
+
+setup_database() {
+    if ! mysql_root -N -e 'SELECT 1' >/dev/null 2>&1; then
+        # MariaDB not running yet: firstboot runs this again once it is
+        if [ -d "$SPOOL_DIR" ]; then
+            printf '#!/bin/bash\nexec %q\n' "$(readlink -f "$0")" > "$SPOOL_DIR/roundcubedb_webmail.sh"
+            echo "issabel-webmail-config: MariaDB is not running, database setup queued for firstboot"
+            return 0
+        fi
+        echo "issabel-webmail-config: MariaDB is not running, database not configured" >&2
+        return 1
+    fi
+    db_sql | mysql_root || return 1
+    if [ -z "$(mysql_root -N -e "SHOW TABLES FROM $DB LIKE 'users'")" ]; then
+        mysql_root "$DB" < "$RC_DIR/SQL/mysql.initial.sql" || return 1
+        echo "issabel-webmail-config: Roundcube schema created in $DB"
+    elif [ -x "$RC_DIR/bin/updatedb.sh" ]; then
+        "$RC_DIR/bin/updatedb.sh" --package=roundcube --dir="$RC_DIR/SQL" >/dev/null || return 1
+    fi
+    rm -f "$SPOOL_DIR/roundcubedb_webmail.sh"
+    return 0
+}
+
+rc=0
+write_config || rc=1
+setup_database || rc=1
+# PHP-FPM runs as asterisk: it needs the apache group of the Roundcube files
+if ! id -nG "$WEB_USER" 2>/dev/null | tr ' ' '\n' | grep -qx apache; then
+    "$USERMOD" -a -G apache "$WEB_USER" && "$SYSTEMCTL" try-restart php-fpm.service >/dev/null 2>&1
+fi
+"$SYSTEMCTL" try-reload-or-restart httpd.service >/dev/null 2>&1
+exit $rc

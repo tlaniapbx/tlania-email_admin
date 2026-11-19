@@ -3,7 +3,7 @@
 Summary: Issabel Email Module
 Name: issabel-email_admin
 Version: 5.0.0
-Release: 8
+Release: 9
 License: GPL
 Group:   Applications/System
 Source0: issabel-%{modname}-%{version}.tar.gz
@@ -58,6 +58,8 @@ Requires: util-linux
 # posix_getgrnam() for the sasldb2 group; make-dummy-cert for remote SMTP TLS
 Requires: php-process
 Requires: openssl
+# Webmail (Email -> Webmail): the EPEL Roundcube, set up by issabel-webmail-config
+Recommends: roundcubemail
 
 # Optional: antispam degrades with a notice without spamd/spamc (EPEL);
 # php-pecl-imap (Remi; php-imap is gone from EL10) for the IMAP functions.
@@ -104,6 +106,9 @@ install -m 0755 setup/usr/share/issabel/privileged/* %{buildroot}/usr/share/issa
 install -d %{buildroot}/usr/lib/issabel-email/
 install -m 0755 setup/usr/lib/issabel-email/issabel-email-config %{buildroot}/usr/lib/issabel-email/
 install -m 0644 setup/usr/lib/issabel-email/*.settings %{buildroot}/usr/lib/issabel-email/
+install -m 0755 setup/usr/lib/issabel-email/issabel-webmail-config %{buildroot}/usr/lib/issabel-email/
+install -d %{buildroot}%{_sysconfdir}/httpd/conf.d/
+install -m 0644 setup/etc/httpd/conf.d/zz-issabel-webmail.conf %{buildroot}%{_sysconfdir}/httpd/conf.d/
 
 # spamfilter system user, content filter and stats cron
 install -d %{buildroot}%{_sysusersdir}/
@@ -163,6 +168,14 @@ fi
 systemctl enable cyrus-imapd.service postfix.service rsyslog.service >/dev/null 2>&1 || :
 systemctl try-restart cyrus-imapd.service postfix.service >/dev/null 2>&1 || :
 
+# Webmail: Roundcube database, configuration and permissions (no-op without
+# roundcubemail; queued for firstboot while MariaDB is stopped)
+/usr/lib/issabel-email/issabel-webmail-config || :
+
+%triggerin -- roundcubemail
+# roundcubemail installed or updated after this package: set it up (again)
+/usr/lib/issabel-email/issabel-webmail-config || :
+
 %preun
 if [ $1 -eq 0 ] ; then # Validation for desinstall this rpm
   pathModule="/usr/share/issabel/module_installer/%{name}-%{version}-%{release}"
@@ -194,11 +207,18 @@ fi
 %dir /usr/lib/issabel-email
 %attr(0755, root, root) /usr/lib/issabel-email/issabel-email-config
 %attr(0644, root, root) /usr/lib/issabel-email/*.settings
+%attr(0755, root, root) /usr/lib/issabel-email/issabel-webmail-config
+%config(noreplace) %attr(0644, root, root) %{_sysconfdir}/httpd/conf.d/zz-issabel-webmail.conf
 %attr(0644, root, root) %{_sysusersdir}/issabel-email.conf
 %attr(0755, root, root) /usr/local/bin/spamfilter.sh
 %attr(0644, root, root) %{_sysconfdir}/cron.d/postfix_stats.cron
 
 %changelog
+* Thu Nov 19 2026 Issabel modernization <noreply@localhost> - 5.0.0-9
+- Webmail (Email -> Webmail, /mail/): the EPEL Roundcube (Recommends:
+  roundcubemail) set up by issabel-webmail-config: database roundcubedb, local
+  IMAP/SMTP, only public_html served; also on roundcubemail install/update.
+
 * Wed Nov 18 2026 Issabel modernization <noreply@localhost> - 5.0.0-8
 - email_accounts: the CSV export quotes every cell (RFC 4180); a password
   with a comma or quote is imported back unchanged.

@@ -27,6 +27,13 @@
             <group id="1" name="administrator" desc="total access"></group>
         </permissions>
     </menuitem>
+    <menuitem menuid="webmail"        desc="Webmail"     parent="email_admin" module="yes" link="/mail/" order="4">
+        <permissions>
+            <group id="1" name="administrator" desc="total access"></group>
+            <group id="2" name="Operator" desc="Operator"></group>
+            <group id="3" name="extension" desc="extension user"></group>
+        </permissions>
+    </menuitem>
     <menuitem menuid="email_list"     desc="Email list"  parent="email_admin" module="yes" link="" order="7">
         <permissions>
             <group id="1" name="administrator" desc="total access"></group>
