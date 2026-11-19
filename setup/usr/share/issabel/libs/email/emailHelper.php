@@ -199,10 +199,12 @@ function email_imap_admin_login()
     return $c;
 }
 
-/** IMAP session as an account (user@domain) with its own password. */
-function email_imap_user_login($email, $password)
+/** IMAP session as an account (user@domain): the Cyrus admin acting for it
+ *  (SASL PLAIN authzid), so the account password is not needed. */
+function email_imap_as_user($cyrusCfg, $email)
 {
-    $cfg = array('HOST' => 'localhost', 'PORT' => 143, 'ADMIN' => $email, 'PASS' => $password);
+    $cfg = array('HOST' => 'localhost', 'PORT' => 143, 'ADMIN' => $cyrusCfg['ADMIN'],
+        'PASS' => $cyrusCfg['PASS'], 'AUTHZ' => $email);
     $c = new cyradm($cfg, email_transport_for('imap_transport_factory'));
     return $c->imap_login() ? $c : FALSE;
 }

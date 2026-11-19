@@ -41,6 +41,17 @@ $c->imap_logout();
 check(strpos($t->written, "A0002 LOGOUT\r\n") !== FALSE, 'LOGOUT sent');
 
 // --- 8-bit password goes as a synchronizing literal
+// Admin acting for a user (SASL PLAIN authzid): no user password needed
+$t = new e2_fake_transport(array($GREET, $OK, "* BYE\r\n{TAG} OK bye\r\n"));
+$c = new cyradm(array_merge($CFG, array('AUTHZ' => 'john@example.com')), $t);
+check($c->imap_login() === TRUE, 'proxy login as the admin for a user');
+check(strpos($t->written, "A0001 AUTHENTICATE PLAIN ".base64_encode("john@example.com\0cyrus\0".$CFG['PASS'])."\r\n") === 0
+    && strpos($t->written, 'LOGIN') === FALSE,
+    'proxy login uses AUTHENTICATE PLAIN with authzid, no LOGIN', $t->written);
+$t = new e2_fake_transport(array($GREET));
+$c = new cyradm(array_merge($CFG, array('AUTHZ' => "john\r\nA9 DELETE x")), $t);
+check($c->imap_login() === FALSE && $t->written === '', 'control characters in the authzid refused before sending');
+
 $t = new e2_fake_transport(array($GREET, "+ go ahead\r\n", $OK));
 $c = new cyradm(array_merge($CFG, array('PASS' => 'pässwörd')), $t);
 check($c->imap_login() === TRUE, 'login with 8-bit password succeeds');

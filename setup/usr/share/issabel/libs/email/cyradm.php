@@ -28,6 +28,10 @@ class cyradm
     public $port = 143;
     public $admin = 'cyrus';
     public $pass = NULL;
+    /* Authorization identity: when set, log in as $admin acting for this
+     * user (SASL PLAIN authzid, allowed to Cyrus admins), so no user password
+     * is needed. */
+    public $authz = NULL;
     public $error_msg = '';
     public $timeout = 30;
 
@@ -45,7 +49,7 @@ class cyradm
     {
         if (!is_array($config))
             $config = (isset($GLOBALS['CYRUS']) && is_array($GLOBALS['CYRUS'])) ? $GLOBALS['CYRUS'] : array();
-        foreach (array('host', 'port', 'admin', 'pass') as $k) {
+        foreach (array('host', 'port', 'admin', 'pass', 'authz') as $k) {
             $K = strtoupper($k);
             if (isset($config[$K])) $this->$k = $config[$K];
         }
@@ -70,7 +74,9 @@ class cyradm
             return FALSE;
         }
         // Refuse unsafe credentials before opening any connection
-        if ($this->astring($this->admin) === FALSE || $this->astring($this->pass) === FALSE) {
+        if ($this->astring($this->admin) === FALSE || $this->astring($this->pass) === FALSE
+                || (!is_null($this->authz) && (!is_string($this->authz) || $this->authz === ''
+                    || $this->astring($this->authz) === FALSE))) {
             $this->error_msg = 'IMAP credentials contain control characters';
             return FALSE;
         }
@@ -87,7 +93,11 @@ class cyradm
             return FALSE;
         }
         $this->greeting = rtrim($g, "\r\n");
-        if ($this->run('LOGIN', array($this->admin, $this->pass)) === FALSE) {
+        $ok = is_null($this->authz)
+            ? $this->run('LOGIN', array($this->admin, $this->pass))
+            : $this->run('AUTHENTICATE', array(array('raw' => 'PLAIN'),
+                array('raw' => base64_encode($this->authz."\0".$this->admin."\0".$this->pass))));
+        if ($ok === FALSE) {
             $this->disconnect();
             return FALSE;
         }

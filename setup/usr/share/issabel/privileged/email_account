@@ -277,8 +277,10 @@ function ea_internal_create_account($conn, $cyr, $sUsername, $sDomain, $sPasswor
         return FALSE;
     }
     $sFull = $bVirt ? "{$sUsername}@{$sDomain}" : "{$sUsername}.{$sDomain}";
+    // The password lives only in sasldb2 (Cyrus authenticates there); email.db,
+    // readable by the web user, keeps an empty value.
     $conn->prepare('INSERT INTO accountuser (id_domain, username, password, quota) VALUES (?, ?, ?, ?)')
-        ->execute(array($idDomain, $sFull, $sPassword, (int)$sQuota));
+        ->execute(array($idDomain, $sFull, '', (int)$sQuota));
     $conn->prepare('INSERT INTO virtual (username, alias) VALUES (?, ?)')
         ->execute(array($sFull, "{$sUsername}@{$sDomain}"));
 
@@ -373,8 +375,9 @@ function ea_set_account_password(array $opts)
             $conn->rollBack();
             return ea_err('Specified username not found');
         }
-        $conn->prepare('UPDATE accountuser SET password = ? WHERE username = ?')
-            ->execute(array($sPassword, $sUsername));
+        // only sasldb2 keeps the password; clear any legacy copy in email.db
+        $conn->prepare("UPDATE accountuser SET password = '' WHERE username = ?")
+            ->execute(array($sUsername));
         $bSuccess = ea_sasl_set_password($sUsername, $sPassword, $bVirt);
         if ($bSuccess) $conn->commit(); else $conn->rollBack();
     } catch (PDOException $e) {

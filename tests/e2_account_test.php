@@ -103,6 +103,8 @@ check(strpos($n, 'CREATE "user/john@example.com"') !== FALSE, 'mailbox created')
 check(strpos($n, 'SETACL "user/john@example.com" "cyrus" "lrswipcda"') !== FALSE, 'admin ACL set');
 check(strpos($n, 'SETQUOTA "user/john@example.com" (STORAGE 102400)') !== FALSE, 'quota set');
 check($db->query("SELECT COUNT(*) FROM accountuser WHERE username='john@example.com' AND quota=102400")->fetchColumn() == 1, 'account row inserted');
+check($db->query("SELECT password FROM accountuser WHERE username='john@example.com'")->fetchColumn() === '',
+    'no password kept in email.db (Cyrus authenticates against sasldb2)');
 check($db->query("SELECT COUNT(*) FROM virtual WHERE username='john@example.com' AND alias='john@example.com'")->fetchColumn() == 1, 'alias row inserted');
 
 // argv password form refused
@@ -154,7 +156,7 @@ check($rc === 0, "setaccountpassword rc 0 ($err)");
 $c = calls();
 check(count($c) == 1 && $c[0]['argv'] === array('saslpasswd2', '-p', '-c', 'john@example.com') && $c[0]['stdin'] === 'N3w',
     'setaccountpassword: saslpasswd2 -p -c with the password on stdin');
-check($db->query("SELECT password FROM accountuser WHERE username='john@example.com'")->fetchColumn() === 'N3w', 'password updated in DB');
+check($db->query("SELECT password FROM accountuser WHERE username='john@example.com'")->fetchColumn() === '', 'password change keeps no copy in email.db');
 fixtures(array());
 list($rc, $out, $err) = run_ea(array('--setaccountpassword', '--username', 'john@example.com', '--password', 'x'), paths());
 check($rc === 1 && count(calls()) == 0, 'setaccountpassword refuses argv password');

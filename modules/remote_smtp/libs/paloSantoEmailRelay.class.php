@@ -106,7 +106,8 @@ class paloSantoEmailRelay {
             $bad[] = 'port';
         if ($user !== '' && !self::validUser($user)) $bad[] = 'user';
         if ($pass !== '' && !self::validPassword($pass)) $bad[] = 'password';
-        if (($user === '') != ($pass === '')) {
+        $keep = !empty($arrData['keep_password']);
+        if (($user === '') != ($pass === '' && !$keep)) {
             if ($user === '') $bad[] = 'user'; else $bad[] = 'password';
         }
         return array_values(array_unique($bad));
@@ -137,6 +138,11 @@ class paloSantoEmailRelay {
             $args[] = (string)$arrData['user'];
             $args[] = '--password-stdin';
             $stdin = $arrData['password']."\n";
+        } elseif ((string)$arrData['user'] !== '' && !empty($arrData['keep_password'])) {
+            // the stored password stays in the root-only Postfix map
+            $args[] = '--user';
+            $args[] = (string)$arrData['user'];
+            $args[] = '--keep-password';
         }
         if ($arrData['status'] == 'on') $args[] = '--enableremote';
         if ($arrData['autentification'] == 'on') $args[] = '--tls';

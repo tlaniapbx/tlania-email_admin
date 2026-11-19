@@ -118,7 +118,10 @@ check(in_array('systemctl enable spamassassin.service', $a) && in_array('systemc
 $n = net_cmds();
 $joined = implode("\n", $n);
 check(strpos($joined, 'CREATE "user/john/Spam@example.com"') !== FALSE, 'Spam folder created');
-check(strpos($joined, 'LOGIN "john@example.com" "jpw"') !== FALSE && strpos($joined, 'SUBSCRIBE "Spam"') !== FALSE, 'user subscribed to Spam');
+check(strpos($joined, 'SUBSCRIBE "Spam"') !== FALSE
+    && count(preg_grep('/^A[0-9]+ AUTHENTICATE PLAIN '.preg_quote(base64_encode("john@example.com\0cyrus\0adminpw"), '/').'$/', $n)) == 1,
+    'user subscribed to Spam through the admin acting for the user');
+check(strpos($joined, '"jpw"') === FALSE, 'the stored account password is never used');
 $put = preg_grep('/^PUTSCRIPT "scriptTest.sieve"/', $n);
 check(count($put) == 1 && strpos(reset($put), 'fileinto "Spam";') !== FALSE, 'antispam sieve script uploaded');
 check(in_array('SETACTIVE "scriptTest.sieve"', $n), 'antispam script activated');

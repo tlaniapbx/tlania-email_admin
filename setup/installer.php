@@ -121,4 +121,10 @@ function setupEmailDB($path)
             $db->exec("ALTER TABLE $table ADD COLUMN $column $type");
         }
     }
+    // Mailbox passwords used to be copied in clear into email.db (readable by
+    // the web user); Cyrus authenticates against sasldb2, so drop the copies.
+    $db->exec("UPDATE accountuser SET password = '' WHERE password IS NOT NULL AND password <> ''");
+    // The remote SMTP password is kept only in /etc/postfix/sasl/passwd (root)
+    if (emailTableExists($db, 'email_relay'))
+        $db->exec("UPDATE email_relay SET value = '' WHERE name = 'password' AND value IS NOT NULL AND value <> ''");
 }

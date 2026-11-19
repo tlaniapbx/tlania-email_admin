@@ -103,6 +103,20 @@ $rows = db_rows($db);
 check($rows['relayhost'] === 'smtp.example.com' && $rows['port'] === '587' && $rows['user'] === 'bob@example.com'
     && $rows['status'] === 'on' && $rows['autentification'] === 'on', 'email.db holds the new configuration');
 check(no_newline_in_argv(), 'no argv value contains a newline');
+check($rows['password'] === '', 'email.db keeps no copy of the relay password (only sasl/passwd, root 0600)');
+
+// --keep-password: same user, the password already in sasl/passwd is reused
+e3_reset_calls();
+list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp2.example.com', '--port', '465',
+    '--user', 'bob@example.com', '--keep-password', '--tls'));
+check($rc === 0 && @file_get_contents("$etc/sasl/passwd") === "smtp2.example.com:465 bob@example.com:$secret\n",
+    '--keep-password reuses the stored password for the same user (new relay/port)', trim($err));
+list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp2.example.com', '--user', 'other@example.com', '--keep-password'));
+check($rc === 1 && strpos($err, 'no stored password') !== FALSE
+    && @file_get_contents("$etc/sasl/passwd") === "smtp2.example.com:465 bob@example.com:$secret\n",
+    '--keep-password for another user is refused, nothing changed');
+list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp2.example.com', '--user', 'bob@example.com', '--keep-password', '--password-stdin'), "x\n");
+check($rc === 1, '--keep-password and --password-stdin together are refused');
 
 // A second run does not recreate an existing certificate
 list($rc) = rs(array('--enableremote', '--relay', 'smtp.example.com', '--port', '587',

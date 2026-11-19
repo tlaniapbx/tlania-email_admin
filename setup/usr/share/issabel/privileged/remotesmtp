@@ -27,10 +27,12 @@
  * Configure Postfix to deliver outgoing mail through a remote SMTP relay.
  *
  *  remotesmtp [--enableremote] [--relay HOST] [--port N] [--user NAME]
- *             [--password-stdin] [--tls]
+ *             [--password-stdin | --keep-password] [--tls]
  *
  * The password is read from stdin (first line) when --password-stdin is
- * given; it is never accepted on the command line. Every value is checked
+ * given; it is never accepted on the command line. --keep-password reuses
+ * the password of the same user already in /etc/postfix/sasl/passwd: it is
+ * kept only there, never in email.db (readable by the web user). Every value is checked
  * with an anchored allowlist (no newlines) before anything is written.
  * main.cf is changed with "postconf -e" (argv, no shell); the SASL
  * credentials go to /etc/postfix/sasl/passwd (root 0600, written through
@@ -78,9 +80,17 @@ function rs_main(array $argv, $stdin)
         return rs_error('invalid username');
 
     $password = '';
+    if ($opt['password_stdin'] && $opt['keep_password'])
+        return rs_error('--keep-password and --password-stdin are exclusive');
     if ($opt['password_stdin']) {
         $password = rs_read_password($stdin);
         if (is_null($password)) return rs_error('invalid password');
+    }
+    if ($opt['keep_password']) {
+        // the password stays only in sasl/passwd (root 0600): reuse it
+        if ($opt['user'] === '') return rs_error('--keep-password requires --user');
+        $password = rs_stored_password($opt['user']);
+        if (is_null($password)) return rs_error('no stored password for this user');
     }
     if (($opt['user'] === '') != ($password === ''))
         return rs_error('--user and a password must be specified together');
@@ -106,9 +116,11 @@ function rs_parse_args(array $args)
         'port'           => '25',
         'user'           => '',
         'password_stdin' => FALSE,
+        'keep_password'  => FALSE,
         'tls'            => FALSE,
     );
-    $flags = array('--enableremote' => 'enableremote', '--password-stdin' => 'password_stdin', '--tls' => 'tls');
+    $flags = array('--enableremote' => 'enableremote', '--password-stdin' => 'password_stdin',
+        '--keep-password' => 'keep_password', '--tls' => 'tls');
     $values = array('--relay' => 'relay', '--port' => 'port', '--user' => 'user');
     for ($i = 0; $i < count($args); $i++) {
         $a = (string)$args[$i];
@@ -208,6 +220,22 @@ function rs_private_dir($dir, $mode)
 }
 
 /** Write /etc/postfix/sasl/passwd (root 0600) and its lmdb map. */
+/** Password of $sUser in sasl/passwd ("relay:port user:password"), or NULL. */
+function rs_stored_password($sUser)
+{
+    $file = rs_path('sasl_dir').'/passwd';
+    if (is_link($file) || !is_file($file)) return NULL;
+    foreach (explode("\n", (string)file_get_contents($file)) as $line) {
+        $p = strpos($line, ' ');
+        if ($p === FALSE) continue;
+        $cred = substr($line, $p + 1);
+        $q = strpos($cred, ':');      // user names never contain ':'
+        if ($q !== FALSE && substr($cred, 0, $q) === $sUser && $q + 1 < strlen($cred))
+            return substr($cred, $q + 1);
+    }
+    return NULL;
+}
+
 function rs_write_sasl_map($sasldata)
 {
     $dir = rs_path('sasl_dir');
@@ -287,7 +315,8 @@ function rs_apply($bEnableRemote, $sRelay, $iPort, $sUser, $sPass, $bTLS)
             'relayhost'         =>  $sRelay,
             'port'              =>  (string)$iPort,
             'user'              =>  $sUser,
-            'password'          =>  $sPass,
+            // only sasl/passwd (root 0600) keeps the password
+            'password'          =>  '',
             'status'            =>  $bEnableRemote ? 'on' : 'off',
             'autentification'   =>  $bTLS ? 'on' : 'off',
         );

@@ -213,7 +213,7 @@ function spam_toggle_scripts($bEnable)
     $accounts = array();
     try {
         $conn = email_db();
-        $sql = 'SELECT username, password, subject, end_date, body FROM accountuser '.
+        $sql = 'SELECT username, subject, end_date, body FROM accountuser '.
             'LEFT JOIN messages_vacations ON accountuser.username = messages_vacations.account';
         foreach ($conn->query($sql) as $row) $accounts[$row['username']] = $row;
     } catch (PDOException $e) {
@@ -238,8 +238,7 @@ function spam_toggle_scripts($bEnable)
             fwrite(STDERR, 'WARN: Error creating Spam folder: '.$cyr->getMessage()."\n");
             continue;
         }
-        if ((string)$info['password'] === '') continue;
-        $user = email_imap_user_login($email, $info['password']);
+        $user = email_imap_as_user($cfg, $email);
         if ($user === FALSE) {
             fwrite(STDERR, "WARN: IMAP login error for user $email\n");
             continue;

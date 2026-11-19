@@ -33,6 +33,8 @@ $db = new PDO("sqlite:$dir/email.db");
 $db->exec(file_get_contents(dirname(__DIR__).'/setup/db/install/email/1_schema.sql'));
 $db->exec("INSERT INTO domain (domain_name) VALUES ('example.com')");
 $db->exec("INSERT INTO member_list (mailmember, id_emaillist) VALUES ('a@example.com', 1)");
+$db->exec("INSERT INTO accountuser (username, password, id_domain, quota) VALUES ('john@example.com', 'Cl3arText', 1, 100)");
+$db->exec("INSERT INTO email_relay (name, value) VALUES ('user', 'bob@example.com'), ('password', 'Rel4yPw')");
 $db = NULL;
 t('old database upgraded', emailInstall($dir) === TRUE);
 $db = new PDO("sqlite:$dir/email.db");
@@ -42,6 +44,10 @@ t('messages_vacations created with ini_date/end_date',
 t('statistics created', in_array('unix_time', $schemaColumns($db, 'statistics')));
 t('domain row kept', $db->query("SELECT domain_name FROM domain")->fetchColumn() === 'example.com');
 t('member_list row kept', $db->query("SELECT mailmember FROM member_list")->fetchColumn() === 'a@example.com');
+t('plaintext mailbox password copies removed, account kept',
+    $db->query("SELECT username || '|' || password FROM accountuser")->fetchColumn() === 'john@example.com|');
+t('remote SMTP password copy removed, user kept',
+    $db->query("SELECT group_concat(name || '=' || value, ',') FROM email_relay")->fetchColumn() === 'user=bob@example.com,password=');
 $db = NULL;
 
 // 3. Idempotent: a second run succeeds and changes nothing

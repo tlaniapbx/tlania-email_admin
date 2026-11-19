@@ -146,18 +146,21 @@ function saveNewEmailRelay($smarty, $module_name, $local_templates_dir, &$pDB, $
     if ($arrData['status'] != 'on') $arrData['status'] = 'off';
     if ($arrData['autentification'] != 'on') $arrData['autentification'] = 'off';
 
-    // An empty password keeps the stored one for the same user
+    // An empty password keeps the stored one for the same user: it stays in
+    // the root-only Postfix map, the helper reuses it (--keep-password)
+    $arrData['keep_password'] = FALSE;
     if ($arrData['user'] !== '' && $arrData['password'] === '') {
         $stored = $pEmailRelay->getMainConfigByAll();
-        if (isset($stored['user'], $stored['password']) && $stored['user'] === $arrData['user'] && is_string($stored['password']))
-            $arrData['password'] = $stored['password'];
+        if (isset($stored['user']) && $stored['user'] === $arrData['user'])
+            $arrData['keep_password'] = TRUE;
     }
 
     $SMTP_Server = getParameter('SMTP_Server');
-    if (is_string($SMTP_Server) && $SMTP_Server != "custom" && ($arrData['user'] == "" || $arrData['password'] == "")) {
+    if (is_string($SMTP_Server) && $SMTP_Server != "custom"
+            && ($arrData['user'] == "" || ($arrData['password'] == "" && !$arrData['keep_password']))) {
         $varErrors = array();
         if ($arrData['user'] == "") $varErrors[] = _tr("Username");
-        if ($arrData['password'] == "") $varErrors[] = _tr("Password");
+        if ($arrData['password'] == "" && !$arrData['keep_password']) $varErrors[] = _tr("Password");
         remoteSmtpError($smarty, _tr("Validation Error"), "<b>"._tr('The following fields contain errors').":</b><br/> ".
             htmlspecialchars(implode(', ', $varErrors), ENT_QUOTES, 'UTF-8'));
         return viewFormEmailRelay($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
@@ -176,7 +179,9 @@ function saveNewEmailRelay($smarty, $module_name, $local_templates_dir, &$pDB, $
 
     $tls_enabled  = ($arrData['autentification'] == "on");
     $auth_enabled = ($arrData['user'] != "" && $arrData['password'] != "");
-    $isOK = ($arrData['status'] == 'on')
+    // With the stored password kept the GUI does not have it: no login test
+    // (it was tested when it was entered)
+    $isOK = ($arrData['status'] == 'on' && !$arrData['keep_password'])
         ? $pEmailRelay->checkSMTP(
             $arrData['relayhost'],
             $arrData['port'],

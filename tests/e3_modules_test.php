@@ -227,7 +227,10 @@ if ($section == 'smtp') {
     $HELPER_CALLS = array();
     $_POST = array_merge($good, array('password' => '', 'remote_smtp_csrf' => $token));
     _moduleContent($sm, 'remote_smtp');
-    check(count($HELPER_CALLS) == 1 && $HELPER_CALLS[0][1] === "Stored#pw\n", 'empty password keeps the stored password');
+    check(count($HELPER_CALLS) == 1 && $HELPER_CALLS[0][1] === ''
+        && in_array('--keep-password', $HELPER_CALLS[0][0], TRUE) && !in_array('--password-stdin', $HELPER_CALLS[0][0], TRUE),
+        'empty password keeps the stored one through --keep-password (the GUI never handles it)',
+        count($HELPER_CALLS) ? json_encode($HELPER_CALLS[0]) : 'no call');
 
     $hostile = array(
         'relay with newline' => array('relayhost' => "smtp.example.com\nrelayhost = evil"),
