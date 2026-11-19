@@ -3,7 +3,7 @@
 Summary: Issabel Email Module
 Name: issabel-email_admin
 Version: 5.0.0
-Release: 14
+Release: 15
 License: GPL
 Group:   Applications/System
 Source0: issabel-%{modname}-%{version}.tar.gz
@@ -184,6 +184,10 @@ if [ $1 -eq 0 ] ; then # Validation for desinstall this rpm
 
   echo "Dump and delete %{name} databases"
   issabel-dbprocess "delete" "$pathModule/setup/db"
+
+  # crons written at run time by the vacation and antispam helpers: their
+  # scripts go away with the package
+  rm -f /etc/cron.d/vacations /etc/cron.d/checkSpamFolder.cron
 fi
 
 %files
@@ -214,6 +218,10 @@ fi
 %attr(0644, root, root) %{_sysconfdir}/cron.d/postfix_stats.cron
 
 %changelog
+* Thu Nov 19 2026 Issabel modernization <noreply@localhost> - 5.0.0-15
+- Erase removes /etc/cron.d/vacations and checkSpamFolder.cron (their scripts
+  are removed with the package).
+
 * Thu Nov 19 2026 Issabel modernization <noreply@localhost> - 5.0.0-14
 - Authenticated mail submission: postfix submission service (TCP 587,
   STARTTLS required) with SASL PLAIN/LOGIN against the mailbox sasldb, so mail
