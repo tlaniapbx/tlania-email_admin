@@ -10,7 +10,8 @@ fail() { echo "FAIL: $*"; fails=$((fails + 1)); }
 check() { local d=$1; shift; if "$@" >/dev/null 2>&1; then pass "$d"; else fail "$d"; fi; }
 
 S=$(mktemp -d); trap 'rm -rf "$S"' EXIT
-mkdir -p "$S/rc/SQL" "$S/rc/bin" "$S/etc" "$S/spool" "$S/bin"
+mkdir -p "$S/rc/SQL" "$S/rc/bin" "$S/etc" "$S/spool" "$S/bin" "$S/f2b/action.d" "$S/f2b/filter.d" "$S/f2b/jail.d" "$S/rclog"
+touch "$S/f2b/action.d/nftables-issabel.conf" "$S/f2b/filter.d/roundcube-auth.conf"
 echo '<?php' > "$S/rc/index.php"
 echo 'CREATE TABLE users (user_id int);' > "$S/rc/SQL/mysql.initial.sql"
 printf '#!/bin/bash\necho "$*" >> %q\n' "$S/updatedb.log" > "$S/rc/bin/updatedb.sh"; chmod +x "$S/rc/bin/updatedb.sh"
@@ -35,7 +36,7 @@ printf '#!/bin/bash\necho "usermod $*" >> %q\n' "$S/calls.log" > "$S/bin/usermod
 printf '#!/bin/bash\necho "systemctl $*" >> %q\n' "$S/calls.log" > "$S/bin/systemctl"
 chmod +x "$S/bin/"*
 run() { RC_DIR=$S/rc RC_ETC=$S/etc ISSABEL_CONF=$S/issabel.conf MARIADB=$S/bin/mariadb SPOOL_DIR=$S/spool \
-        USERMOD=$S/bin/usermod SYSTEMCTL=$S/bin/systemctl ISSABEL_WEBMAIL_USER=nosuchuser-webmail bash "$SCRIPT" "$@"; }
+        USERMOD=$S/bin/usermod SYSTEMCTL=$S/bin/systemctl F2B_ETC=$S/f2b RC_LOG=$S/rclog ISSABEL_WEBMAIL_USER=nosuchuser-webmail bash "$SCRIPT" "$@"; }
 C=$S/etc/config.inc.php
 
 # 1. MariaDB down (image build): config written, database queued for firstboot
@@ -51,6 +52,14 @@ check "config mode 0640" test "$(stat -c %a "$C")" = 640
 check "PHP validity of the config" php -l "$C"
 check "firstboot job queued" test -x "$S/spool/roundcubedb_webmail.sh" -o -f "$S/spool/roundcubedb_webmail.sh"
 check "firstboot job runs this script" grep -q "issabel-webmail-config" "$S/spool/roundcubedb_webmail.sh"
+check "failed logins logged for fail2ban (log_logins)" grep -qx "\$config\['log_logins'\] = true;" "$C"
+J=$S/f2b/jail.d/issabel-webmail.conf
+check "fail2ban jail roundcube-auth installed" grep -qx '\[roundcube-auth\]' "$J"
+check "jail bans through the Issabel firewall" grep -qx 'banaction = nftables-issabel' "$J"
+check "jail reads the Roundcube login log" grep -qx "logpath = $S/rclog/userlogins.log" "$J"
+check "jail enabled, 5 retries, localhost ignored" sh -c "grep -qx 'enabled = 1' '$J' && grep -qx 'maxretry = 5' '$J' && grep -qx 'ignoreip = 127.0.0.1 ::1' '$J'"
+check "login log exists before fail2ban reads it" test -f "$S/rclog/userlogins.log"
+check "fail2ban reloaded" grep -q "systemctl try-reload-or-restart fail2ban.service" "$S/calls.log"
 check "web user joins the apache group" grep -q "usermod -a -G apache nosuchuser-webmail" "$S/calls.log"
 
 # 2. MariaDB up, no schema: database, user (same password), schema; job removed
@@ -78,7 +87,12 @@ printf '<?php\n$config["db_dsnw"] = "mysql://me:secret@db/rc";\n' > "$C"
 run >/dev/null 2>&1
 check "hand-made config untouched" grep -q 'mysql://me:secret@db/rc' "$C"
 
-# 5. without roundcubemail: nothing happens
+# 5. without the Issabel firewall action no jail is written (fail2ban would fail it)
+rm -f "$S/f2b/jail.d/issabel-webmail.conf" "$S/f2b/action.d/nftables-issabel.conf"
+run >/dev/null 2>&1
+check "no nftables-issabel action: no jail" test ! -e "$S/f2b/jail.d/issabel-webmail.conf"
+
+# 6. without roundcubemail: nothing happens
 rm "$S/rc/index.php"; : > "$S/calls.log"
 out=$(run 2>&1); rc=$?
 check "roundcubemail absent: exit 0, nothing done ($out)" sh -c "[ $rc -eq 0 ] && [ ! -s '$S/calls.log' ]"

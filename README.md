@@ -76,3 +76,4 @@ GPLv2 or Later
 
 Requiere `issabel-framework >= 5.0.0-11` (jQuery 3.7.1, jQuery UI 1.14.2). Se reemplazó jquery.ibutton por un interruptor on/off propio compatible con jQuery 3 y se modernizó el código jQuery de los módulos.
 - Webmail (Correo → Webmail, `https://<servidor>/mail/`): Roundcube de EPEL (`roundcubemail`, dependencia recomendada) configurado por `issabel-webmail-config`: base `roundcubedb` (el nombre de Issabel 5), IMAP y SMTP locales, solo se publica `public_html`. Se configura al instalar este paquete y cada vez que se instala o actualiza `roundcubemail`.
+- Webmail: los logins fallidos se registran y la jail de fail2ban `roundcube-auth` banea por el firewall de Issabel (5 intentos, 12 h).

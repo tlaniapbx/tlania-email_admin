@@ -58,7 +58,7 @@ refute "spec: no *.issabel config copies" grep -Eq '\.conf\.issabel|main\.cf\.is
 check "spec: enables cyrus-imapd and postfix" grep -Eq 'systemctl enable cyrus-imapd\.service postfix\.service' <<<"$POST"
 refute "spec: never starts units in %post" grep -Eq 'systemctl (start|restart|enable --now)' <<<"$POST"
 refute "spec: no chown user.group syntax or chown -R" grep -Eq 'chown[[:space:]].*(asterisk\.asterisk|-R)' "$BODY"
-check "spec: Release 9" grep -Eq '^Release:[[:space:]]*9$' "$SPEC"
+check "spec: Release 10" grep -Eq '^Release:[[:space:]]*10$' "$SPEC"
 # Webmail (Roundcube): menu entry, weak dependency, setup on install and on
 # roundcubemail install/update, only public_html published at /mail
 check "menu: Email -> Webmail framed at /mail/" grep -Eq 'menuid="webmail".*parent="email_admin".*link="/mail/"' "$REPO/menu.xml"

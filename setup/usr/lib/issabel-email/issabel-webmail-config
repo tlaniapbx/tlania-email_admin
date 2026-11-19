@@ -17,12 +17,18 @@
 # Idempotent. Run as root by the issabel-email_admin %post and its
 # roundcubemail trigger; never reachable through issabel-helper.
 #
-# Test overrides (environment): RC_DIR, RC_ETC, ISSABEL_CONF, MARIADB,
-# SPOOL_DIR, USERMOD, SYSTEMCTL, ISSABEL_WEBMAIL_USER.
+# - fail2ban: jail roundcube-auth (stock filter) on the Roundcube login log,
+#   banning through the Issabel firewall; only when its nftables-issabel action
+#   is installed. Not managed by Security -> Fail2ban.
+#
+# Test overrides (environment): RC_DIR, RC_ETC, RC_LOG, ISSABEL_CONF, MARIADB,
+# SPOOL_DIR, USERMOD, SYSTEMCTL, ISSABEL_WEBMAIL_USER, F2B_ETC.
 set -u
 
 RC_DIR=${RC_DIR:-/usr/share/roundcubemail}
 RC_ETC=${RC_ETC:-/etc/roundcubemail}
+RC_LOG=${RC_LOG:-/var/log/roundcubemail}
+F2B_ETC=${F2B_ETC:-/etc/fail2ban}
 ISSABEL_CONF=${ISSABEL_CONF:-/etc/issabel.conf}
 MARIADB=${MARIADB:-/usr/bin/mariadb}
 SPOOL_DIR=${SPOOL_DIR:-/var/spool/issabel-mysqldbscripts}
@@ -75,6 +81,8 @@ write_config() {
 \$config['plugins'] = array('archive', 'zipdownload');
 \$config['skin'] = 'elastic';
 \$config['login_autocomplete'] = 0;
+// failed logins go to userlogins.log, read by the fail2ban jail roundcube-auth
+\$config['log_logins'] = true;
 EOF
     chown root:apache "$tmp" 2>/dev/null || :
     chmod 0640 "$tmp"
@@ -122,8 +130,36 @@ setup_database() {
     return 0
 }
 
+# Brute force against the webmail: jail roundcube-auth (stock fail2ban filter)
+setup_fail2ban() {
+    [ -f "$F2B_ETC/action.d/nftables-issabel.conf" ] && [ -f "$F2B_ETC/filter.d/roundcube-auth.conf" ] || return 0
+    local log=$RC_LOG/userlogins.log
+    if [ ! -e "$log" ]; then
+        # fail2ban refuses a jail whose log file does not exist yet
+        touch "$log" || return 1
+        chown "$WEB_USER":apache "$log" 2>/dev/null
+        chmod 0640 "$log"
+    fi
+    cat > "$F2B_ETC/jail.d/issabel-webmail.conf" <<EOF
+# Issabel webmail: written by issabel-webmail-config (issabel-email_admin).
+[roundcube-auth]
+banaction = nftables-issabel
+action = %(banaction)s
+enabled = 1
+filter = roundcube-auth
+logpath = $log
+maxretry = 5
+bantime = 43200
+ignoreip = 127.0.0.1 ::1
+EOF
+    chmod 0644 "$F2B_ETC/jail.d/issabel-webmail.conf"
+    "$SYSTEMCTL" try-reload-or-restart fail2ban.service >/dev/null 2>&1
+    return 0
+}
+
 rc=0
 write_config || rc=1
+setup_fail2ban || rc=1
 setup_database || rc=1
 # PHP-FPM runs as asterisk: it needs the apache group of the Roundcube files
 if ! id -nG "$WEB_USER" 2>/dev/null | tr ' ' '\n' | grep -qx apache; then
