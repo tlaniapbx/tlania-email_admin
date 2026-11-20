@@ -6,7 +6,7 @@
  |___|___/___/\__,_|_.__/ \___|_|
 ```
 
-Issabel es una distribución y una interfaz gráfica de código abierto para sistemas de comunicaciones unificadas, derivada de Elastix&copy;.
+Tlania es una distribución y una interfaz gráfica de código abierto para sistemas de comunicaciones unificadas, basada en [Issabel](https://www.issabel.org/ "Sitio de Issabel").
 
 Usa como núcleo el software de PBX de código abierto [Asterisk©](http://www.asterisk.org/ "Página de Asterisk").
 
@@ -80,3 +80,10 @@ Requiere `issabel-framework >= 5.0.0-11` (jQuery 3.7.1, jQuery UI 1.14.2). Se re
 - Contraseñas: las de los buzones ya no se copian en claro en `email.db` (solo las guarda `sasldb2`) y las existentes se borran al actualizar; la carpeta Spam se suscribe con el administrador de Cyrus actuando por el usuario; la exportación CSV de cuentas ya no incluye contraseñas. La del relay SMTP remoto queda solo en `/etc/postfix/sasl/passwd` (root); dejar el campo vacío la conserva.
 - Migración desde EL8: los mapas `hash:`/`btree:` de `main.cf` pasan a `lmdb:` (Postfix de EL10 no tiene Berkeley DB) y se regeneran. El `/etc/sasldb2` de EL8 (Berkeley DB) no se puede leer en EL10: las contraseñas de los buzones vuelven restaurando un respaldo de EL8 (las trae en `email.db`) o asignándolas de nuevo.
 - Envío autenticado (puerto 587): Postfix ofrece el servicio *submission* con STARTTLS obligatorio y autenticación (usuario `buzón@dominio` y la contraseña del buzón), para clientes de correo fuera de las redes locales. El puerto 25 sigue igual. El firewall de Issabel abre el 587 (issabel-security 5.0.0-16) y la cárcel `postfix-sasl` de fail2ban vigila los intentos fallidos.
+
+Créditos y licencia
+----
+
+Tlania está basada en [Issabel](https://www.issabel.org/) y es software de código abierto. Este repositorio conserva las licencias y los avisos de copyright del software original (ver el archivo `LICENSE`, la etiqueta `License` del paquete y las cabeceras de cada archivo).
+
+La modernización de esta versión (AlmaLinux 10, PHP 8.5, Asterisk 24 y MariaDB 11.8) fue realizada por **Evert Daniel Romero Garrido** ([taniapbx@gmail.com](mailto:taniapbx@gmail.com)).

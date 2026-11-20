@@ -218,21 +218,21 @@ fi
 %attr(0644, root, root) %{_sysconfdir}/cron.d/postfix_stats.cron
 
 %changelog
-* Thu Nov 19 2026 Issabel modernization <noreply@localhost> - 5.0.0-15
+* Thu Nov 19 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 5.0.0-15
 - Erase removes /etc/cron.d/vacations and checkSpamFolder.cron (their scripts
   are removed with the package).
 
-* Thu Nov 19 2026 Issabel modernization <noreply@localhost> - 5.0.0-14
+* Thu Nov 19 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 5.0.0-14
 - Authenticated mail submission: postfix submission service (TCP 587,
   STARTTLS required) with SASL PLAIN/LOGIN against the mailbox sasldb, so mail
   clients outside the local networks can send. Port 25 is unchanged.
 
-* Thu Nov 19 2026 Issabel modernization <noreply@localhost> - 5.0.0-13
+* Thu Nov 19 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 5.0.0-13
 - EL8 configurations: hash:/btree: maps in main.cf become lmdb: (EL10
   postfix has no Berkeley DB) and existing map files are rebuilt.
 - Cyrus autocreated folders are named "Spam", like the antispam folder.
 
-* Thu Nov 19 2026 Issabel modernization <noreply@localhost> - 5.0.0-12
+* Thu Nov 19 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 5.0.0-12
 - Mailbox passwords are no longer copied in clear into email.db (only
   sasldb2 keeps them); existing copies are removed. The Spam folder is
   subscribed by the Cyrus admin acting for the user. Account CSV exports no
@@ -240,44 +240,44 @@ fi
 - The remote SMTP password is kept only in /etc/postfix/sasl/passwd (root);
   an empty password field keeps it (remotesmtp --keep-password).
 
-* Thu Nov 19 2026 Issabel modernization <noreply@localhost> - 5.0.0-11
+* Thu Nov 19 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 5.0.0-11
 - Webmail: a customized Roundcube config keeps its database user password.
 
-* Thu Nov 19 2026 Issabel modernization <noreply@localhost> - 5.0.0-10
+* Thu Nov 19 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 5.0.0-10
 - Webmail: failed logins are logged and the fail2ban jail roundcube-auth
   bans them through the Issabel firewall.
 
-* Thu Nov 19 2026 Issabel modernization <noreply@localhost> - 5.0.0-9
+* Thu Nov 19 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 5.0.0-9
 - Webmail (Email -> Webmail, /mail/): the EPEL Roundcube (Recommends:
   roundcubemail) set up by issabel-webmail-config: database roundcubedb, local
   IMAP/SMTP, only public_html served; also on roundcubemail install/update.
 
-* Wed Nov 18 2026 Issabel modernization <noreply@localhost> - 5.0.0-8
+* Wed Nov 18 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 5.0.0-8
 - email_accounts: the CSV export quotes every cell (RFC 4180); a password
   with a comma or quote is imported back unchanged.
 
-* Wed Nov 18 2026 Issabel modernization <noreply@localhost> - 5.0.0-7
+* Wed Nov 18 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 5.0.0-7
 - jQuery 3: antispam and remote_smtp: jquery.ibutton (uses $.browser,
   removed in jQuery 3) replaced by a small on/off switch; module JS ported
   to jQuery 3.
 - Requires issabel-framework >= 5.0.0-11 (jQuery 3.7.1, jQuery UI 1.14.2).
 
-* Wed Nov 18 2026 Issabel modernization <noreply@localhost> - 5.0.0-6
+* Wed Nov 18 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 5.0.0-6
 - vacations: report a missing Cyrus admin password instead of logging in
   with an empty one (framework no longer falls back to "palosanto").
 - spamconfig --disablespamfilter removes the smtp/inet content_filter and
   reloads Postfix (mail kept going to the stopped spamassassin filter).
 
-* Tue Nov 17 2026 Issabel modernization <noreply@localhost> - 5.0.0-5
+* Tue Nov 17 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 5.0.0-5
 - email_stats: charts drawn in the browser with the framework's Chart.js
   4.6.1 instead of JpGraph PNGs (requires issabel-framework >= 5.0.0-9).
 
-* Mon Nov 16 2026 Issabel modernization <noreply@localhost> - 5.0.0-4
+* Mon Nov 16 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 5.0.0-4
 - imapd.conf: servername example.com (SASL realm of the cyrus admin).
 - cyrus.conf: comment out the Cyrus http/https services, which bound
   [::]:80 and [::]:443 and took https://localhost away from Apache.
 
-* Sun Nov 15 2026 Issabel modernization <noreply@localhost> - 5.0.0-3
+* Sun Nov 15 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 5.0.0-3
 - EL10 packaging: Requires postfix, postfix-lmdb, cyrus-imapd,
   cyrus-imapd-utils, cyrus-sasl, cyrus-sasl-plain, rsyslog, cronie,
   issabel-framework >= 5.0.0-9, php-cli, php-pdo, util-linux; spamassassin
