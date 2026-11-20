@@ -1,11 +1,11 @@
 <?php
 /*
- * vacations: Sieve script built from validated subject/body with RFC 5228
- * string escaping (quotes, backslashes, newlines), uploaded from memory over
- * a ManageSieve session (no shell, no fixed /tmp file), degraded notice when
- * ManageSieve is unavailable, CSRF on activate/disactivate.
+ * vacations: script Sieve construido a partir de asunto/cuerpo validados con escape de cadenas
+ * RFC 5228 (comillas, barras invertidas, saltos de línea), subido desde memoria mediante
+ * una sesión ManageSieve (sin shell, sin archivo fijo en /tmp), aviso degradado cuando
+ * ManageSieve no está disponible, CSRF en activate/disactivate.
  *
- * Usage: php tests/e4_vacations_test.php   (E4_REPO=<tree> to test another)
+ * Uso: php tests/e4_vacations_test.php   (E4_REPO=<tree> para probar otro)
  */
 require __DIR__.'/e4_bootstrap.php';
 
@@ -14,7 +14,7 @@ $index = "$repo/modules/vacations/index.php";
 require_once $lib;
 load_module($index);
 
-/* Decode the quoted strings of a Sieve script (RFC 5228 2.4.2). */
+/* Decodifica las cadenas entre comillas de un script Sieve (RFC 5228 2.4.2). */
 function sieve_strings($script)
 {
     $out = array();
@@ -32,7 +32,7 @@ function sieve_strings($script)
     return $out;
 }
 
-/* Fake ManageSieve session recording every operation. */
+/* Sesión ManageSieve falsa que registra cada operación. */
 class FakeSieve
 {
     public $log = array();
@@ -113,7 +113,7 @@ section('upload over ManageSieve, no fixed temp file', function () {
         check('only argv helper calls: '.implode(' ', $c[0]), $c[0][0] === '/usr/bin/issabel-helper' && is_null($c[1]));
     check('no /tmp/vacations.sieve left', !file_exists('/tmp/vacations.sieve') || filemtime('/tmp/vacations.sieve') < time() - 60);
 
-    // end of the vacation: script removed, spam script reactivated
+    // fin de las vacaciones: script eliminado, script de spam reactivado
     $fake->log = array();
     $GLOBALS['db_handler'] = function ($m, $sql, $p) {
         if ($m == 'getFirstRowQuery') return array('account' => 'ana@example.com', 'ini_date' => '2001-01-01',
@@ -128,8 +128,8 @@ section('upload over ManageSieve, no fixed temp file', function () {
 });
 
 section('Cyrus admin password not configured', function () {
-    // obtenerClaveCyrusAdmin() returns NULL instead of a default password:
-    // open() must refuse without trying to log in with an empty password.
+    // obtenerClaveCyrusAdmin() devuelve NULL en lugar de una contraseña por defecto:
+    // open() debe negarse sin intentar iniciar sesión con una contraseña vacía.
     if (!class_exists('sieve', FALSE)) {
         eval('class sieve { static $logins = 0; public $error; public $response;
             function __construct($h, $p, $u, $pw, $auth = "", $mech = "") {}
@@ -215,7 +215,7 @@ section('index: account list with accounts that never had a vacation', function 
     $smarty = new FakeSmarty();
     chdir($repo);
     reset_state();
-    // LEFT JOIN messages_vacations: no row -> NULL dates, subject, body, vacation
+    // LEFT JOIN messages_vacations: sin fila -> fechas, asunto, cuerpo y vacation en NULL
     $GLOBALS['db_handler'] = function ($m, $sql, $params) {
         if ($m == 'getFirstRowQuery' && strpos($sql, 'COUNT(*)') !== FALSE) return array(1);
         if ($m == 'fetchTable' && strpos($sql, 'LEFT JOIN') !== FALSE)

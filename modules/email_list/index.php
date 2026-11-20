@@ -20,16 +20,16 @@
   | The Initial Developer of the Original Code is PaloSanto Solutions    |
   +----------------------------------------------------------------------+
   $Id: index.php,v 1.1 2011-07-27 05:07:46 Alberto Santos asantos@palosanto.com Exp $ */
-//include issabel framework
+//incluir el framework de issabel
 include_once "libs/paloSantoGrid.class.php";
 include_once "libs/paloSantoForm.class.php";
 include_once "modules/email_accounts/libs/paloSantoEmail.class.php";
 
-// Mailman is not packaged for EL10: the module only shows the lists and
-// members already stored, with a notice; nothing calls the mailman helper.
+// Mailman no está empaquetado para EL10: el módulo solo muestra las listas y
+// los miembros ya almacenados, con un aviso; nada llama al helper de mailman.
 function _moduleContent(&$smarty, $module_name)
 {
-    //include module files
+    //incluir archivos del módulo
     include_once "modules/$module_name/configs/default.conf.php";
     include_once "modules/$module_name/libs/paloSantoEmaillist.class.php";
 
@@ -42,7 +42,7 @@ function _moduleContent(&$smarty, $module_name)
     global $arrConfModule;
     $arrConf = array_merge($arrConf,$arrConfModule);
 
-    //folder path for custom templates
+    //ruta de las plantillas personalizadas
     $templates_dir=(isset($arrConf['templates_dir']))?$arrConf['templates_dir']:'themes';
     $local_templates_dir="$base_dir/modules/$module_name/".$templates_dir.'/'.$arrConf['theme'];
 
@@ -204,7 +204,7 @@ function exportMembers($smarty, $module_name, $local_templates_dir, $pDB, $arrCo
     } else {
         $listName = "";
     }
-    // The list name goes into a header: keep only safe filename characters
+    // El nombre de la lista va en un encabezado: conservar solo caracteres seguros de nombre de archivo
     $fileName = preg_replace('/[^A-Za-z0-9._-]/', '_', $listName)."_members.txt";
 
     header("Pragma: public");

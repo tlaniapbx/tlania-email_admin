@@ -19,20 +19,20 @@
 */
 
 /*
- * Root cron (/etc/cron.d/postfix_stats.cron, hourly): SMTP connection
- * statistics for the email_stats module, in the email.db "statistics"
+ * Cron de root (/etc/cron.d/postfix_stats.cron, cada hora): estadísticas de conexiones
+ * SMTP para el módulo email_stats, en la tabla "statistics" de email.db
  * table:
- *   type 0  connections ("...]: connect from ...") during the hour that
- *           started two hours ago, one row per hour
- *   type 1  sum of the type 0 rows of the last 6 hours, when the current
- *           hour is a multiple of 6 (kept 10 days)
- *   type 2  sum of the type 0 rows since mid/end of month, at 00:xx on the
- *           1st and 16th (kept 380 days; older type 0 rows are dropped)
+ *   type 0  conexiones ("...]: connect from ...") durante la hora que
+ *           comenzó hace dos horas, una fila por hora
+ *   type 1  suma de las filas type 0 de las últimas 6 horas, cuando la hora
+ *           actual es múltiplo de 6 (se conserva 10 días)
+ *   type 2  suma de las filas type 0 desde mediados/fin de mes, a las 00:xx del
+ *           día 1 y 16 (se conserva 380 días; las filas type 0 más antiguas se eliminan)
  *
- * Reads the rsyslog /var/log/maillog and its uncompressed rotations
- * (maillog-YYYYMMDD, maillog.N) line by line (bounded memory), both the
- * traditional "Mmm dd HH:MM:SS" and the RFC 3339 timestamp formats.
- * Installed root-owned as /usr/share/issabel/email/postfix_stats.php.
+ * Lee el /var/log/maillog de rsyslog y sus rotaciones sin comprimir
+ * (maillog-YYYYMMDD, maillog.N) línea por línea (memoria acotada), tanto los formatos de marca de tiempo
+ * tradicional "Mmm dd HH:MM:SS" como RFC 3339.
+ * Instalado con dueño root como /usr/share/issabel/email/postfix_stats.php.
  */
 
 $__emailLib = (isset($GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir']))
@@ -75,7 +75,7 @@ function ps_main(array $argv)
     return $rc;
 }
 
-/** Timezone of the system when php.ini sets none. */
+/** Zona horaria del sistema cuando php.ini no define ninguna. */
 function ps_set_timezone()
 {
     $tz = email_path('timezone', NULL);
@@ -86,7 +86,7 @@ function ps_set_timezone()
     if (is_string($tz) && in_array($tz, timezone_identifiers_list(), TRUE)) date_default_timezone_set($tz);
 }
 
-/** The log and its uncompressed rotations, oldest first. */
+/** El log y sus rotaciones sin comprimir, de la más antigua a la más reciente. */
 function ps_log_files($base)
 {
     $files = array();
@@ -98,7 +98,7 @@ function ps_log_files($base)
     return $files;
 }
 
-/** Timestamp of a log line, NULL when it has none. */
+/** Marca de tiempo de una línea de log, NULL si no tiene. */
 function ps_line_time($line, $fileYear, $fileMonth)
 {
     static $months = array('Jan' => 1, 'Feb' => 2, 'Mar' => 3, 'Apr' => 4, 'May' => 5, 'Jun' => 6,
@@ -106,7 +106,7 @@ function ps_line_time($line, $fileYear, $fileMonth)
     if (preg_match('/^([A-Z][a-z]{2}) +([0-9]{1,2}) ([0-9]{2}):([0-9]{2}):([0-9]{2}) /', $line, $m)) {
         if (!isset($months[$m[1]])) return NULL;
         $month = $months[$m[1]];
-        // no year in the line: a month after the file's last write is last year
+        // sin año en la línea: un mes posterior a la última escritura del archivo es del año anterior
         $year = ($month > $fileMonth) ? $fileYear - 1 : $fileYear;
         return mktime((int)$m[3], (int)$m[4], (int)$m[5], $month, (int)$m[2], $year);
     }
@@ -117,7 +117,7 @@ function ps_line_time($line, $fileYear, $fileMonth)
     return NULL;
 }
 
-/** SMTP connections logged in [$from, $to) in $file, read line by line. */
+/** Conexiones SMTP registradas en [$from, $to) en $file, leídas línea por línea. */
 function ps_count_connections($file, $from, $to)
 {
     $mtime = filemtime($file);
@@ -130,14 +130,14 @@ function ps_count_connections($file, $from, $to)
     while (($line = fgets($fh, 8192)) !== FALSE) {
         $t = ps_line_time($line, $fileYear, $fileMonth);
         if (is_null($t) || $t < $from) continue;
-        if ($t >= $to + 3600) break;    // chronological log, one hour of slack
+        if ($t >= $to + 3600) break;    // log cronológico, una hora de margen
         if ($t < $to && strpos($line, ']: connect from ') !== FALSE) $n++;
     }
     fclose($fh);
     return $n;
 }
 
-/** Insert (or replace, on a re-run) the row of $type for $unixTime. */
+/** Inserta (o reemplaza, en una re-ejecución) la fila de $type para $unixTime. */
 function ps_store($db, $date, $unixTime, $total, $type)
 {
     $db->prepare('DELETE FROM statistics WHERE unix_time = ? AND type = ?')->execute(array($unixTime, $type));
@@ -145,7 +145,7 @@ function ps_store($db, $date, $unixTime, $total, $type)
         ->execute(array($date, $unixTime, $total, $type));
 }
 
-/** Rows of type 0 since $since, oldest first. */
+/** Filas de type 0 desde $since, de la más antigua a la más reciente. */
 function ps_hourly_since($db, $since)
 {
     $sth = $db->prepare('SELECT date, unix_time, total FROM statistics WHERE unix_time >= ? AND type = 0 ORDER BY unix_time');

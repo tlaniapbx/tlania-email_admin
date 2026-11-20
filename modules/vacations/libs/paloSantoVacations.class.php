@@ -26,9 +26,9 @@
 if (!class_exists('paloEmail', FALSE)) include_once "modules/email_accounts/libs/paloSantoEmail.class.php";
 
 /**
- * ManageSieve session (RFC 5804, port 4190) through the root-owned
- * sieve-php library, authenticated as the Cyrus admin on behalf of the
- * mailbox owner. No shell, no temporary files: scripts are sent from memory.
+ * Sesión ManageSieve (RFC 5804, puerto 4190) a través de la biblioteca
+ * sieve-php propiedad de root, autenticada como admin de Cyrus en nombre del
+ * dueño del buzón. Sin shell ni archivos temporales: los scripts se envían desde memoria.
  */
 class paloVacationsManageSieve
 {
@@ -40,7 +40,7 @@ class paloVacationsManageSieve
 
     private function __construct($s) { $this->_s = $s; }
 
-    /** Returns a session, or a string with the reason it is unavailable. */
+    /** Devuelve una sesión, o una cadena con el motivo por el que no está disponible. */
     static function open($email)
     {
         if (!class_exists('sieve', FALSE)) {
@@ -50,7 +50,7 @@ class paloVacationsManageSieve
         if (!class_exists('sieve', FALSE))
             return _tr('Vacation messages are not available: the ManageSieve library is not installed');
 
-        // NULL when cyrususerpwd is missing from /etc/issabel.conf (no default)
+        // NULL cuando falta cyrususerpwd en /etc/issabel.conf (sin valor por defecto)
         $pass = obtenerClaveCyrusAdmin('/var/www/html/');
         if (!is_string($pass) || $pass === '')
             return _tr('Vacation messages are not available: the Cyrus admin password is not configured');
@@ -60,12 +60,12 @@ class paloVacationsManageSieve
         return new paloVacationsManageSieve($s);
     }
 
-    /** array('scripts' => names, 'active' => name or '') or NULL on error. */
+    /** array('scripts' => nombres, 'active' => nombre o '') o NULL si hay error. */
     function listScripts()
     {
         $r = array('scripts' => array(), 'active' => '');
         if (!$this->_s->sieve_listscripts()) {
-            // sieve-php reports "no scripts" as a failure
+            // sieve-php informa "no scripts" como un fallo
             return (defined('EC_NOSCRIPTS') && isset($this->_s->error) && $this->_s->error == EC_NOSCRIPTS)
                 ? $r : NULL;
         }
@@ -83,9 +83,9 @@ class paloVacationsManageSieve
     }
 
     /*
-     * PUTSCRIPT is written here on the authenticated socket with a literal,
-     * instead of sieve_sendscript(), which historically ran stripslashes()
-     * over the script and would undo the RFC 5228 string escaping.
+     * PUTSCRIPT se escribe aquí sobre el socket autenticado con un literal,
+     * en lugar de sieve_sendscript(), que históricamente ejecutaba stripslashes()
+     * sobre el script y deshacía el escape de cadenas de RFC 5228.
      */
     function putScript($name, $script)
     {
@@ -114,19 +114,19 @@ class paloSantoVacations {
     var $_DB;
     var $errMsg;
 
-    /* TRUE when the last operation failed because ManageSieve is not usable. */
+    /* TRUE cuando la última operación falló porque ManageSieve no es utilizable. */
     var $sieveUnavailable = FALSE;
 
     const SCRIPT_VACATION = 'vacations.sieve';
     const SCRIPT_SPAM = 'scriptTest.sieve';
-    const SUBJECT_MAX = 255;    // characters
+    const SUBJECT_MAX = 255;    // caracteres
     const BODY_MAX = 8192;      // bytes
     const SYSTEMCTL = '/usr/bin/systemctl';
 
     /**
-     * Optional replacement for the ManageSieve session:
-     * callable(string $email) returning an object with listScripts(),
-     * putScript(), setActive(), deleteScript(), close(), or a string error.
+     * Reemplazo opcional de la sesión ManageSieve:
+     * callable(string $email) que devuelve un objeto con listScripts(),
+     * putScript(), setActive(), deleteScript(), close(), o un error de tipo cadena.
      */
     public static $sieveFactory = NULL;
 
@@ -148,7 +148,7 @@ class paloSantoVacations {
 
     /* ---------------------------------------------- validation / scripts */
 
-    /** Subject: one line of UTF-8 text, no control characters. */
+    /** Asunto: una línea de texto UTF-8, sin caracteres de control. */
     static function validSubject($subject)
     {
         return is_string($subject) && $subject !== ''
@@ -157,13 +157,13 @@ class paloSantoVacations {
             && !preg_match('/[\x00-\x1F\x7F]/', $subject);
     }
 
-    /** Body with line endings normalized to "\n". */
+    /** Cuerpo con los finales de línea normalizados a "\n". */
     static function normalizeBody($body)
     {
         return str_replace(array("\r\n", "\r"), "\n", (string)$body);
     }
 
-    /** Body: UTF-8 text, no control characters except newline. */
+    /** Cuerpo: texto UTF-8, sin caracteres de control salvo salto de línea. */
     static function validBody($body)
     {
         if (!is_string($body)) return FALSE;
@@ -173,19 +173,19 @@ class paloSantoVacations {
             && !preg_match('/[\x00-\x09\x0B-\x1F\x7F]/', $body);
     }
 
-    /** RFC 5228 quoted string: backslash and double quote are escaped. */
+    /** Cadena entre comillas de RFC 5228: se escapan la barra invertida y las comillas dobles. */
     static function sieveQuote($s)
     {
         return '"'.str_replace(array('\\', '"'), array('\\\\', '\\"'), (string)$s).'"';
     }
 
     /**
-     * Complete Sieve script for a vacation reply, optionally preceded by the
-     * spam capture rules. Uses CRLF line endings.
+     * Script Sieve completo para una respuesta de vacaciones, precedido opcionalmente por las
+     * reglas de captura de spam. Usa finales de línea CRLF.
      */
     static function buildScript($subject, $body, $spamCapture)
     {
-        // A subject never spans lines, whatever was stored
+        // Un asunto nunca abarca varias líneas, sea lo que sea que se guardó
         $subject = preg_replace('/[\x00-\x1F\x7F]+/', ' ', (string)$subject);
         $body = preg_replace('/[\x00-\x09\x0B-\x1F\x7F]/', '', self::normalizeBody($body));
 
@@ -290,8 +290,8 @@ SCRIPT;
     }
 
     /**
-     * Scripts of an account: array('status' => TRUE when $search exists,
-     * 'actived' => name of the active script or ''), or NULL on error.
+     * Scripts de una cuenta: array('status' => TRUE cuando $search existe,
+     * 'actived' => nombre del script activo o ''), o NULL si hay error.
      */
     function existScriptSieve($email, $search)
     {
@@ -311,7 +311,7 @@ SCRIPT;
 
     /* ---------------------------------------------------------- database */
 
-    /* Grid filter: only these columns, never SQL from the request. */
+    /* Filtro del grid: solo estas columnas, nunca SQL de la solicitud. */
     private static function _filterClause($filter_field, $filter_value, &$arrParam)
     {
         $arrParam = array();

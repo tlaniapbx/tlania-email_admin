@@ -1,20 +1,20 @@
 <?php
 /*
- * Shared support for the tests/e3_*_test.php scripts (remotesmtp,
- * relayconfig, mailman_config helpers and the email_relay, remote_smtp,
- * email_list modules). No root, network, docker or Postfix needed.
+ * Soporte compartido de los scripts tests/e3_*_test.php (helpers remotesmtp,
+ * relayconfig, mailman_config y los módulos email_relay, remote_smtp,
+ * email_list). No se necesita root, red, docker ni Postfix.
  *
- *  - check()/finish(): PASS/FAIL lines, exit 1 on any failure
- *  - scratch directory under sys_get_temp_dir(), removed at exit
- *  - the shared validator library: the repository copy
- *    setup/usr/share/issabel/libs/email/emailValidate.php when present,
- *    otherwise a local stub with the same function names
- *  - stubbed programs (postconf, postmap, systemctl, make-dummy-cert) that
- *    log their argv and stdin as JSON lines
- *  - run_helper(): runs a privileged helper's main function in a child PHP
- *    process with $GLOBALS['ISSABEL_PRIV_PATHS'] pointing at the scratch
+ *  - check()/finish(): líneas PASS/FAIL, salida 1 ante cualquier fallo
+ *  - directorio temporal bajo sys_get_temp_dir(), eliminado al salir
+ *  - la biblioteca de validadores compartida: la copia del repositorio
+ *    setup/usr/share/issabel/libs/email/emailValidate.php cuando existe,
+ *    si no un stub local con los mismos nombres de función
+ *  - programas simulados (postconf, postmap, systemctl, make-dummy-cert) que
+ *    registran su argv y stdin como líneas JSON
+ *  - run_helper(): ejecuta la función main de un helper privilegiado en un proceso PHP
+ *    hijo con $GLOBALS['ISSABEL_PRIV_PATHS'] apuntando al directorio temporal
  *
- * E3_TEST_ROOT=/path/to/tree runs the same checks against another tree.
+ * E3_TEST_ROOT=/path/to/tree ejecuta las mismas comprobaciones contra otro árbol.
  */
 error_reporting(E_ALL);
 ini_set('display_errors', '1');
@@ -122,7 +122,7 @@ function e3_reset_calls()
     @unlink("$E3_TMP/calls.log");
 }
 
-/** The calls whose program is $prog. */
+/** Las llamadas cuyo programa es $prog. */
 function e3_calls_of($prog)
 {
     return array_values(array_filter(e3_calls(), function ($c) use ($prog) { return $c['argv'][0] === $prog; }));
@@ -155,8 +155,8 @@ RUNNER
 );
 
 /**
- * Run helper $name (file under the privileged dir) through its $main
- * function. Returns array(exit code, stdout, stderr).
+ * Ejecuta el helper $name (archivo en el directorio privilegiado) mediante su función
+ * $main. Devuelve array(código de salida, stdout, stderr).
  */
 function run_helper($name, $main, array $args, array $paths, $stdin = '', array $env = array())
 {
@@ -181,7 +181,7 @@ function run_helper($name, $main, array $args, array $paths, $stdin = '', array 
     return array(proc_close($proc), $out, $err);
 }
 
-/** All regular files below $dir (relative paths), for "nothing written" checks. */
+/** Todos los archivos regulares bajo $dir (rutas relativas), para comprobaciones de "no se escribió nada". */
 function e3_tree($dir)
 {
     $r = array();

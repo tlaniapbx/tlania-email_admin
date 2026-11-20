@@ -23,9 +23,9 @@
   $Id: paloSantoEmaillist.class.php, Thu 20 May 2021 08:20:21 AM EDT, nicolas@issabel.com
 */
 /*
- * Read-only access to the mailing lists stored in email.db. Mailman is not
- * packaged for EL10, so lists can no longer be created, changed or
- * deleted; the existing data is kept and shown.
+ * Acceso de solo lectura a las listas de correo almacenadas en email.db. Mailman no está
+ * empaquetado para EL10, por lo que ya no se pueden crear, cambiar ni
+ * eliminar listas; los datos existentes se conservan y se muestran.
  */
 class paloSantoEmailList {
     private $_DB;

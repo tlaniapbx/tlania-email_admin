@@ -1,7 +1,7 @@
 #!/bin/bash
-# issabel-webmail-config (Roundcube as the Issabel webmail) against a fake
-# Roundcube tree, a fake mariadb client and fake usermod/systemctl.
-# Run: bash tests/e1_webmail_config_test.sh   (exit 1 on any failure)
+# issabel-webmail-config (Roundcube como el webmail de Issabel) contra un árbol
+# Roundcube falso, un cliente mariadb falso y usermod/systemctl falsos.
+# Ejecutar: bash tests/e1_webmail_config_test.sh   (sale con 1 ante cualquier fallo)
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 SCRIPT=$REPO/setup/usr/lib/issabel-email/issabel-webmail-config
 pass() { echo "PASS: $*"; }
@@ -23,8 +23,8 @@ $config['db_dsnw'] = 'mysql://roundcube:pass@localhost/roundcubemail';
 $config['imap_host'] = 'localhost:143';
 EOF
 printf 'mysqlrootpwd=R00t-pw\ncyrususerpwd=x\n' > "$S/issabel.conf"
-# fake mariadb: logs argv, MYSQL_PWD and stdin; $S/db_up controls reachability,
-# $S/has_users whether the schema exists
+# mariadb falso: registra argv, MYSQL_PWD y stdin; $S/db_up controla la accesibilidad,
+# $S/has_users si el esquema existe
 cat > "$S/bin/mariadb" <<EOF
 #!/bin/bash
 [ -f "$S/db_up" ] || exit 1
@@ -39,7 +39,7 @@ run() { RC_DIR=$S/rc RC_ETC=$S/etc ISSABEL_CONF=$S/issabel.conf MARIADB=$S/bin/m
         USERMOD=$S/bin/usermod SYSTEMCTL=$S/bin/systemctl F2B_ETC=$S/f2b RC_LOG=$S/rclog ISSABEL_WEBMAIL_USER=nosuchuser-webmail bash "$SCRIPT" "$@"; }
 C=$S/etc/config.inc.php
 
-# 1. MariaDB down (image build): config written, database queued for firstboot
+# 1. MariaDB caída (construcción de imagen): configuración escrita, base de datos encolada para firstboot
 out=$(run 2>&1); rc=$?
 check "MariaDB down: exit 0 ($out)" test $rc -eq 0
 check "config written over the distribution sample" grep -q 'Issabel webmail: written by issabel-webmail-config' "$C"
@@ -62,7 +62,7 @@ check "login log exists before fail2ban reads it" test -f "$S/rclog/userlogins.l
 check "fail2ban reloaded" grep -q "systemctl try-reload-or-restart fail2ban.service" "$S/calls.log"
 check "web user joins the apache group" grep -q "usermod -a -G apache nosuchuser-webmail" "$S/calls.log"
 
-# 2. MariaDB up, no schema: database, user (same password), schema; job removed
+# 2. MariaDB activa, sin esquema: base de datos, usuario (misma contraseña), esquema; trabajo eliminado
 touch "$S/db_up"; : > "$S/mariadb.log"
 out=$(run 2>&1); rc=$?
 check "MariaDB up: exit 0 ($out)" test $rc -eq 0
@@ -76,29 +76,29 @@ check "grants only roundcubedb" grep -q "GRANT ALL PRIVILEGES ON roundcubedb.\* 
 check "initial schema loaded into roundcubedb" grep -q "CREATE TABLE users" "$S/mariadb.log"
 check "firstboot job removed" test ! -e "$S/spool/roundcubedb_webmail.sh"
 
-# 3. schema present: upgraded with updatedb.sh, not reloaded
+# 3. esquema presente: actualizado con updatedb.sh, no recargado
 touch "$S/has_users"; : > "$S/mariadb.log"
 run >/dev/null 2>&1
 check "existing schema: updatedb.sh runs" grep -q -- "--package=roundcube" "$S/updatedb.log"
 check "existing schema: initial SQL not loaded again" sh -c "! grep -q 'CREATE TABLE users' '$S/mariadb.log'"
 
-# 4. a hand-made config is left alone
+# 4. una configuración hecha a mano se deja intacta
 printf '<?php\n$config["db_dsnw"] = "mysql://me:secret@db/rc";\n' > "$C"
 run >/dev/null 2>&1
 check "hand-made config untouched" grep -q 'mysql://me:secret@db/rc' "$C"
-# a customized config (marker removed, as its header allows) keeps working:
-# the roundcube database user and its password are not touched (review finding)
+# una configuración personalizada (marcador eliminado, como permite su encabezado) sigue funcionando:
+# el usuario de base de datos roundcube y su contraseña no se tocan (hallazgo de la revisión)
 printf '<?php\n$config["db_dsnw"] = "mysql://roundcube:%s@localhost/roundcubedb";\n' "$pw" > "$C"; : > "$S/mariadb.log"
 run >/dev/null 2>&1
 check "customized config: database user password not changed" sh -c "! grep -q 'ALTER USER' '$S/mariadb.log'"
 check "customized config: file untouched" grep -q "roundcube:$pw@localhost" "$C"
 
-# 5. without the Issabel firewall action no jail is written (fail2ban would fail it)
+# 5. sin la acción del firewall de Issabel no se escribe ningún jail (fail2ban lo haría fallar)
 rm -f "$S/f2b/jail.d/issabel-webmail.conf" "$S/f2b/action.d/nftables-issabel.conf"
 run >/dev/null 2>&1
 check "no nftables-issabel action: no jail" test ! -e "$S/f2b/jail.d/issabel-webmail.conf"
 
-# 6. without roundcubemail: nothing happens
+# 6. sin roundcubemail: no ocurre nada
 rm "$S/rc/index.php"; : > "$S/calls.log"
 out=$(run 2>&1); rc=$?
 check "roundcubemail absent: exit 0, nothing done ($out)" sh -c "[ $rc -eq 0 ] && [ ! -s '$S/calls.log' ]"

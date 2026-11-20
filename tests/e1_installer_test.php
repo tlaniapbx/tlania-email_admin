@@ -1,6 +1,6 @@
 <?php
-/* Checks for setup/installer.php (email.db upkeep through PDO, idempotent).
- * Usage: php tests/e1_installer_test.php   (exits 1 on any FAIL) */
+/* Comprobaciones de setup/installer.php (mantenimiento de email.db mediante PDO, idempotente).
+ * Uso: php tests/e1_installer_test.php   (sale con 1 ante cualquier FAIL) */
 
 $fails = 0;
 function t($desc, $ok) { global $fails; echo ($ok ? 'PASS' : 'FAIL').": $desc\n"; if (!$ok) $fails++; }
@@ -24,11 +24,11 @@ $schemaColumns = function ($db, $table) {
         $db->query("PRAGMA table_info($table)")->fetchAll(PDO::FETCH_ASSOC));
 };
 
-// 1. Missing database: reported, exit status false
+// 1. Base de datos inexistente: se informa, estado de salida false
 fwrite(STDERR, "(expected error follows)\n");
 t('missing email.db returns FALSE', emailInstall($dir) === FALSE);
 
-// 2. Old release database: only the install schema, rows kept
+// 2. Base de datos de una versión antigua: solo el esquema de instalación, filas conservadas
 $db = new PDO("sqlite:$dir/email.db");
 $db->exec(file_get_contents(dirname(__DIR__).'/setup/db/install/email/1_schema.sql'));
 $db->exec("INSERT INTO domain (domain_name) VALUES ('example.com')");
@@ -50,12 +50,12 @@ t('remote SMTP password copy removed, user kept',
     $db->query("SELECT group_concat(name || '=' || value, ',') FROM email_relay")->fetchColumn() === 'user=bob@example.com,password=');
 $db = NULL;
 
-// 3. Idempotent: a second run succeeds and changes nothing
+// 3. Idempotente: una segunda ejecución tiene éxito y no cambia nada
 $before = md5_file("$dir/email.db");
 t('second run succeeds', emailInstall($dir) === TRUE);
 t('second run leaves email.db unchanged', md5_file("$dir/email.db") === $before);
 
-// 4. Current release database (install schema + every version_sql update)
+// 4. Base de datos de la versión actual (esquema de instalación + cada actualización version_sql)
 unlink("$dir/email.db");
 $db = new PDO("sqlite:$dir/email.db");
 $db->exec(file_get_contents(dirname(__DIR__).'/setup/db/install/email/1_schema.sql'));

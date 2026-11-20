@@ -1,12 +1,12 @@
 <?php
 /*
- * Common code for the root email helpers and crons (email_account,
- * spamconfig, vacationconfig, /usr/share/issabel/email/*): path overrides,
- * option parsing without PEAR, argv-only command execution, atomic file
- * replacement, password from stdin, Cyrus connections.
+ * Código común para los helpers y crons root de email (email_account,
+ * spamconfig, vacationconfig, /usr/share/issabel/email/*): sobrescrituras de rutas,
+ * análisis de opciones sin PEAR, ejecución de comandos solo con argv, reemplazo
+ * atómico de archivos, contraseña desde stdin, conexiones a Cyrus.
  *
- * Installed root-owned 0644 as /usr/share/issabel/libs/email/emailHelper.php.
- * Never loads anything from the web tree.
+ * Instalado con dueño root 0644 como /usr/share/issabel/libs/email/emailHelper.php.
+ * Nunca carga nada del árbol web.
  */
 
 require_once __DIR__.'/emailValidate.php';
@@ -14,8 +14,8 @@ require_once __DIR__.'/cyradm.php';
 require_once __DIR__.'/sieve-php.lib.php';
 
 /**
- * Path or setting $key, $default unless the including code (the test suite)
- * set $GLOBALS['ISSABEL_PRIV_PATHS'][$key]. Never from the command line.
+ * Ruta o ajuste $key, $default salvo que el código que incluye (la suite de pruebas)
+ * defina $GLOBALS['ISSABEL_PRIV_PATHS'][$key]. Nunca desde la línea de comandos.
  */
 function email_path($key, $default)
 {
@@ -25,16 +25,16 @@ function email_path($key, $default)
     return $default;
 }
 
-/** Current time (overridable by the tests). */
+/** Hora actual (sobrescribible por las pruebas). */
 function email_now()
 {
     return (int)email_path('now', time());
 }
 
 /**
- * Parse long options: "--name value" or "--name=value" for names in
- * $withValue, "--name" for names in $flags. Returns a list of
- * array(name, value|TRUE) in command line order, or an error string.
+ * Analiza opciones largas: "--name value" o "--name=value" para nombres en
+ * $withValue, "--name" para nombres en $flags. Devuelve una lista de
+ * array(name, value|TRUE) en el orden de la línea de comandos, o una cadena de error.
  */
 function email_getopt(array $argv, array $withValue, array $flags)
 {
@@ -62,7 +62,7 @@ function email_getopt(array $argv, array $withValue, array $flags)
     return $r;
 }
 
-/** Last value of option $name in an email_getopt() result, or NULL. */
+/** Último valor de la opción $name en un resultado de email_getopt(), o NULL. */
 function email_opt(array $opts, $name)
 {
     $v = NULL;
@@ -71,8 +71,8 @@ function email_opt(array $opts, $name)
 }
 
 /**
- * Run $argv (no shell). $stdin is written to the child's stdin; stdout and
- * stderr are captured. Returns the exit code (127 when it cannot start).
+ * Ejecuta $argv (sin shell). $stdin se escribe en el stdin del hijo; stdout y
+ * stderr se capturan. Devuelve el código de salida (127 si no puede iniciarse).
  */
 function email_run(array $argv, $stdin = '', &$stdout = NULL, &$stderr = NULL)
 {
@@ -101,9 +101,9 @@ function email_systemctl($verb, $unit)
 }
 
 /**
- * Replace $path atomically: exclusive temporary file in the same directory
- * created with the final mode, lchown/lchgrp, rename (a symlink at $path is
- * replaced, never followed).
+ * Reemplaza $path de forma atómica: archivo temporal exclusivo en el mismo directorio
+ * creado con el modo final, lchown/lchgrp, rename (un enlace simbólico en $path se
+ * reemplaza, nunca se sigue).
  */
 function email_replace_file($path, $content, $mode, $uid = NULL, $gid = NULL)
 {
@@ -135,8 +135,8 @@ function email_replace_file($path, $content, $mode, $uid = NULL, $gid = NULL)
 }
 
 /**
- * Root-owned 0644 file with fixed content (cron files): uid/gid 0 when
- * running as root, the current user otherwise (tests).
+ * Archivo con dueño root 0644 con contenido fijo (archivos cron): uid/gid 0 cuando
+ * se ejecuta como root, el usuario actual en otro caso (pruebas).
  */
 function email_write_root_file($path, $content)
 {
@@ -145,8 +145,8 @@ function email_write_root_file($path, $content)
 }
 
 /**
- * Secret read from $stream (one line; a single trailing "\n" or "\r\n" is
- * dropped). FALSE when empty, longer than 1024 bytes, or containing NUL,
+ * Secreto leído de $stream (una línea; un único "\n" o "\r\n" final se
+ * descarta). FALSE cuando está vacío, supera los 1024 bytes o contiene NUL,
  * CR or LF.
  */
 function email_read_stdin_secret($stream = NULL)
@@ -160,7 +160,7 @@ function email_read_stdin_secret($stream = NULL)
     return $s;
 }
 
-/** Is Cyrus configured with virtual domains (user@domain accounts)? */
+/** ¿Está Cyrus configurado con dominios virtuales (cuentas user@domain)? */
 function email_virtdomains()
 {
     $lines = @file(email_path('imapd_conf', '/etc/imapd.conf'));
@@ -170,20 +170,20 @@ function email_virtdomains()
     return FALSE;
 }
 
-/** Cyrus admin settings, NULL when no admin password is configured. */
+/** Ajustes de admin de Cyrus, NULL cuando no hay contraseña de admin configurada. */
 function email_cyrus_config()
 {
     return cyradm_load_config(email_path('issabel_conf', '/etc/issabel.conf'));
 }
 
-/** Transport for a factory path key (tests), NULL for the TCP default. */
+/** Transporte para una clave de ruta de fábrica (pruebas), NULL para el TCP por defecto. */
 function email_transport_for($key)
 {
     $f = email_path($key, NULL);
     return (is_string($f) && function_exists($f)) ? $f() : NULL;
 }
 
-/** Logged-in cyradm, or FALSE with the reason on stderr. */
+/** cyradm con sesión iniciada, o FALSE con el motivo en stderr. */
 function email_imap_admin_login()
 {
     $cfg = email_cyrus_config();
@@ -199,8 +199,8 @@ function email_imap_admin_login()
     return $c;
 }
 
-/** IMAP session as an account (user@domain): the Cyrus admin acting for it
- *  (SASL PLAIN authzid), so the account password is not needed. */
+/** Sesión IMAP como una cuenta (user@domain): el admin de Cyrus actuando por ella
+ * (authzid de SASL PLAIN), de modo que no se necesita la contraseña de la cuenta. */
 function email_imap_as_user($cyrusCfg, $email)
 {
     $cfg = array('HOST' => 'localhost', 'PORT' => 143, 'ADMIN' => $cyrusCfg['ADMIN'],
@@ -209,7 +209,7 @@ function email_imap_as_user($cyrusCfg, $email)
     return $c->imap_login() ? $c : FALSE;
 }
 
-/** ManageSieve session as the Cyrus admin acting for $email, or FALSE. */
+/** Sesión ManageSieve como admin de Cyrus actuando por $email, o FALSE. */
 function email_sieve_login($cyrusCfg, $email)
 {
     $s = new sieve('localhost', 4190, $cyrusCfg['ADMIN'], $cyrusCfg['PASS'], $email, 'PLAIN',
@@ -217,7 +217,7 @@ function email_sieve_login($cyrusCfg, $email)
     return $s->sieve_login() ? $s : FALSE;
 }
 
-/** PDO on the email database with exceptions enabled. */
+/** PDO sobre la base de datos de email con excepciones habilitadas. */
 function email_db()
 {
     $conn = new PDO(email_path('sqlite_dsn', 'sqlite:/var/www/db/email.db'));
@@ -226,8 +226,8 @@ function email_db()
 }
 
 /**
- * Full account name as stored in accountuser.username: "user@domain" with
- * virtual domains, "user.domain" otherwise. Validated with the D8 rules.
+ * Nombre completo de cuenta como se guarda en accountuser.username: "user@domain" con
+ * dominios virtuales, "user.domain" en otro caso. Validado con las reglas D8.
  */
 function email_valid_account($s, $bVirtDomains)
 {
@@ -238,7 +238,7 @@ function email_valid_account($s, $bVirtDomains)
     return email_valid_user(substr($s, 0, $p)) && email_valid_domain(substr($s, $p + 1));
 }
 
-/** Spam folder of an account ("user/NAME/Spam@DOMAIN" with virtual domains). */
+/** Carpeta Spam de una cuenta ("user/NAME/Spam@DOMAIN" con dominios virtuales). */
 function email_spam_folder($account)
 {
     $p = strrpos($account, '@');

@@ -24,19 +24,19 @@
 */
 
 /*
- * Set the networks allowed to relay through Postfix.
+ * Define las redes autorizadas a hacer relay mediante Postfix.
  *
  *  relayconfig NETWORK [NETWORK ...]
  *
- * Each NETWORK (address or address/prefix) is checked with the shared
- * anchored validator. The list is written to /etc/postfix/network_table
- * (the file main.cf names in "mynetworks"), root 0644, through a temporary
- * file and a rename; then "mynetworks" is pointed at it with postconf -e
- * and Postfix is reloaded. No arguments keeps only 127.0.0.1/32.
+ * Cada NETWORK (dirección o dirección/prefijo) se comprueba con el validador
+ * anclado compartido. La lista se escribe en /etc/postfix/network_table
+ * (el archivo que main.cf nombra en "mynetworks"), root 0644, mediante un archivo temporal
+ * y un rename; luego "mynetworks" se apunta a él con postconf -e
+ * y se recarga Postfix. Sin argumentos conserva solo 127.0.0.1/32.
  */
 
-// Paths of external programs and files. Overridable only by code that
-// includes this file (the test suite); never from the command line.
+// Rutas de programas y archivos externos. Solo puede sobrescribirlas el código que
+// incluye este archivo (la suite de pruebas); nunca desde la línea de comandos.
 function rc_path($key)
 {
     static $defaults = array(
@@ -90,8 +90,8 @@ function rc_error($msg)
 }
 
 /**
- * Run a program with an argv array (no shell), stdin from /dev/null.
- * $argv[0] is a key of rc_path(). Returns array(exit code, stdout+stderr).
+ * Ejecuta un programa con un array argv (sin shell), stdin desde /dev/null.
+ * $argv[0] es una clave de rc_path(). Devuelve array(código de salida, stdout+stderr).
  */
 function rc_run(array $argv)
 {
@@ -109,9 +109,9 @@ function rc_run(array $argv)
 }
 
 /**
- * Replace $path with $content: a temporary file is created exclusively
- * (never through a symlink) in the same directory with the final mode,
- * then renamed over the target.
+ * Reemplaza $path con $content: se crea un archivo temporal de forma exclusiva
+ * (nunca a través de un enlace simbólico) en el mismo directorio con el modo final,
+ * y luego se renombra sobre el destino.
  */
 function rc_replace_file($path, $content, $mode)
 {

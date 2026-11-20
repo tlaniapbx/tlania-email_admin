@@ -1,16 +1,16 @@
 <?php
 /*
- * Module pages: CSRF rejected on email_accounts / email_domains / antispam
- * writes, CSV export quoted (RFC 4180) and CSV import parsed with an explicit escape and read in place (no
- * fixed /tmp copy), escaped grids, antispam notice when SpamAssassin is
- * missing (spamd absent or spamconfig exit 2), email_stats Chart.js data
- * (embedded JSON, no JpGraph) E_ALL clean,
- * webmail plugin never echoes a password.
+ * Páginas de módulos: CSRF rechazado en las escrituras de email_accounts / email_domains / antispam,
+ * exportación CSV entrecomillada (RFC 4180) e importación CSV analizada con un escape explícito y leída en sitio (sin
+ * copia fija en /tmp), grids escapados, aviso de antispam cuando SpamAssassin
+ * falta (spamd ausente o spamconfig con salida 2), datos de Chart.js de email_stats
+ * (JSON incrustado, sin JpGraph) limpio con E_ALL,
+ * el plugin webmail nunca devuelve una contraseña.
  *
- * The module index.php files define functions with the same names, so each
- * part runs in its own PHP process: `php tests/e4_modules_test.php` runs all
- * of them; `php tests/e4_modules_test.php <part>` runs one.
- * E4_REPO=<tree> tests another checkout.
+ * Los archivos index.php de los módulos definen funciones con los mismos nombres, así que cada
+ * parte se ejecuta en su propio proceso PHP: `php tests/e4_modules_test.php` las ejecuta
+ * todas; `php tests/e4_modules_test.php <parte>` ejecuta una.
+ * E4_REPO=<tree> prueba otro checkout.
  */
 $parts = array('accounts', 'domains', 'antispam', 'stats', 'webmail');
 
@@ -268,7 +268,7 @@ if ($part == 'stats') {
     section('email_stats', function () use ($repo) {
         reset_state();
         require_once "$repo/modules/email_stats/libs/paloSantoPostfixStats.class.php";
-        // type 0 (hour): three samples out of order, type 1 (day): one, type 2 (month): none
+        // type 0 (hora): tres muestras desordenadas, type 1 (día): una, type 2 (mes): ninguna
         $GLOBALS['db_handler'] = function ($m, $sql, $p) {
             if ($m != 'fetchTable') return NULL;
             if ($p[1] === 0) return array(array('unix_time' => '1700010000', 'total' => '4'),

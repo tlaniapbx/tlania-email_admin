@@ -1,17 +1,17 @@
 <?php
 /*
- * Shared input validators for the Issabel email helpers and modules (D8).
- * Installed root-owned 0644 as /usr/share/issabel/libs/email/emailValidate.php
- * and loaded by that absolute path from the root helpers, the root crons and
- * the web modules.
+ * Validadores de entrada compartidos para los helpers y módulos de email de Issabel (D8).
+ * Instalado con dueño root 0644 como /usr/share/issabel/libs/email/emailValidate.php
+ * y cargado por esa ruta absoluta desde los helpers root, los crons root y
+ * los módulos web.
  *
- * Every function takes the raw value, returns TRUE only for a string that
- * matches the whole allowlist (anchored with /D, so a trailing newline never
- * passes) and FALSE for anything else, including non-strings. None of them
- * normalizes or trims: the caller passes exactly what will be written.
+ * Cada función toma el valor crudo, devuelve TRUE solo para una cadena que
+ * coincide con toda la lista de permitidos (anclada con /D, así que un salto de línea final nunca
+ * pasa) y FALSE para cualquier otra cosa, incluidos los no-cadenas. Ninguna
+ * normaliza ni recorta: el llamador pasa exactamente lo que se escribirá.
  */
 
-/** DNS domain for a mail domain: lowercase LDH labels, at least two. */
+/** Dominio DNS de un dominio de correo: etiquetas LDH en minúsculas, al menos dos. */
 function email_valid_domain($s)
 {
     if (!is_string($s) || strlen($s) > 253) return FALSE;
@@ -19,9 +19,9 @@ function email_valid_domain($s)
 }
 
 /**
- * Local part of a mailbox (without "@domain"): lowercase letters, digits,
- * single ".", "_" or "-" between them, optionally one trailing "_" or "-";
- * 1 to 64 characters.
+ * Parte local de un buzón (sin "@domain"): letras minúsculas, dígitos,
+ * "." , "_" o "-" simples entre ellos, opcionalmente un "_" o "-" final;
+ * de 1 a 64 caracteres.
  */
 function email_valid_user($s)
 {
@@ -29,7 +29,7 @@ function email_valid_user($s)
     return preg_match('/^[a-z0-9]++(?:[._-][a-z0-9]++)*+[_-]?$/D', $s) === 1;
 }
 
-/** Quota in KiB: decimal integer without sign or leading zeros, 0..4294967295. */
+/** Cuota en KiB: entero decimal sin signo ni ceros a la izquierda, 0..4294967295. */
 function email_valid_quota($s)
 {
     if (!is_string($s) || preg_match('/^(?:0|[1-9][0-9]{0,9})$/D', $s) !== 1) return FALSE;
@@ -37,9 +37,9 @@ function email_valid_quota($s)
 }
 
 /**
- * One Postfix mynetworks entry: IPv4 address or IPv4/prefix; IPv6 address
- * with an optional /prefix, bare or in brackets ("[::1]/128", the form
- * Postfix documents for mynetworks).
+ * Una entrada mynetworks de Postfix: dirección IPv4 o IPv4/prefijo; dirección IPv6
+ * con /prefijo opcional, sola o entre corchetes ("[::1]/128", la forma
+ * que Postfix documenta para mynetworks).
  */
 function email_valid_network($s)
 {
@@ -59,10 +59,10 @@ function email_valid_network($s)
 }
 
 /**
- * Canonical Postfix form of a network accepted by email_valid_network():
- * IPv6 always in brackets ("[addr]" or "[addr]/prefix"), because Postfix
- * reads an unbracketed pattern containing ':' as a type:table lookup.
- * Returns NULL for an invalid network.
+ * Forma canónica de Postfix de una red aceptada por email_valid_network():
+ * IPv6 siempre entre corchetes ("[addr]" o "[addr]/prefix"), porque Postfix
+ * lee un patrón sin corchetes que contiene ':' como una búsqueda type:table.
+ * Devuelve NULL para una red inválida.
  */
 function email_postfix_network($s)
 {
@@ -73,9 +73,9 @@ function email_postfix_network($s)
 }
 
 /**
- * Postfix relayhost: host or [host] with an optional :port (1-65535). The
- * host is a DNS name (case-insensitive, one label allowed), an IPv4 address,
- * or inside brackets "ipv6:ADDRESS".
+ * Relayhost de Postfix: host o [host] con :puerto opcional (1-65535). El
+ * host es un nombre DNS (sin distinguir mayúsculas, se permite una sola etiqueta), una dirección IPv4,
+ * o entre corchetes "ipv6:ADDRESS".
  */
 function email_valid_relayhost($s)
 {
@@ -90,7 +90,7 @@ function email_valid_relayhost($s)
     return preg_match('/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?+(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?+)*+$/D', $host) === 1;
 }
 
-/** Mailing list name: lowercase letters, digits, ".", "_", "-"; 1-64, starts alphanumeric. */
+/** Nombre de lista de correo: letras minúsculas, dígitos, ".", "_", "-"; 1-64, empieza con alfanumérico. */
 function email_valid_listname($s)
 {
     if (!is_string($s)) return FALSE;
@@ -98,9 +98,9 @@ function email_valid_listname($s)
 }
 
 /**
- * One-line free text written into a configuration value (e.g. the
- * SpamAssassin rewrite_header Subject tag): valid UTF-8, 1-128 bytes, no
- * control characters (no CR, LF, TAB, NUL, DEL), not only spaces.
+ * Texto libre de una línea escrito en un valor de configuración (p. ej. la
+ * etiqueta Subject de rewrite_header de SpamAssassin): UTF-8 válido, 1-128 bytes, sin
+ * caracteres de control (sin CR, LF, TAB, NUL, DEL), no solo espacios.
  */
 function email_valid_header_text($s)
 {

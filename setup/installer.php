@@ -22,21 +22,21 @@
 */
 
 /*
- * issabel-email_admin module installer. The RPM %post runs it as the asterisk
- * user (setsid -w runuser -u asterisk -- /usr/bin/php installer.php), after
- * issabel-dbprocess created or updated /var/www/db/email.db. It runs no shell
- * commands; SQLite is accessed through PDO. Every step is idempotent, so
- * install and upgrade run the same steps:
+ * Instalador del módulo issabel-email_admin. El %post del RPM lo ejecuta como el usuario
+ * asterisk (setsid -w runuser -u asterisk -- /usr/bin/php installer.php), después de que
+ * issabel-dbprocess creó o actualizó /var/www/db/email.db. No ejecuta
+ * comandos de shell; SQLite se accede mediante PDO. Cada paso es idempotente, de modo que
+ * instalar y actualizar ejecutan los mismos pasos:
  *
- *  - email.db: the tables and columns of setup/db (install schema plus the
- *    version_sql updates) exist, also on a database carried over from an
- *    older release whose update history issabel-dbprocess does not know.
- *    Existing rows are never changed.
+ *  - email.db: las tablas y columnas de setup/db (esquema de instalación más las
+ *    actualizaciones version_sql) existen, también en una base de datos heredada de una
+ *    versión anterior cuyo historial de actualizaciones issabel-dbprocess no conoce.
+ *    Las filas existentes nunca se modifican.
  *
- * Root-owned configuration (main.cf, imapd.conf, cyrus.conf, maps, sasldb2)
- * is handled by issabel-email-config in the same %post, never here.
+ * La configuración propiedad de root (main.cf, imapd.conf, cyrus.conf, maps, sasldb2)
+ * la gestiona issabel-email-config en el mismo %post, nunca aquí.
  *
- * Exit status: 0 when every step succeeded, 1 otherwise.
+ * Estado de salida: 0 cuando todos los pasos tuvieron éxito, 1 en caso contrario.
  */
 
 if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
@@ -74,15 +74,15 @@ function emailTableExists(PDO $db, $table)
 
 function emailColumnExists(PDO $db, $table, $column)
 {
-    // $table comes from the fixed list below, never from input
+    // $table proviene de la lista fija de abajo, nunca de la entrada
     foreach ($db->query("PRAGMA table_info($table)")->fetchAll(PDO::FETCH_ASSOC) as $col) {
         if ($col['name'] === $column) return TRUE;
     }
     return FALSE;
 }
 
-/* Tables (CREATE statements of setup/db) and the columns added later by the
- * version_sql updates. */
+/* Tablas (sentencias CREATE de setup/db) y las columnas agregadas después por las
+ * actualizaciones version_sql. */
 function emailSchema()
 {
     return array(
@@ -121,10 +121,10 @@ function setupEmailDB($path)
             $db->exec("ALTER TABLE $table ADD COLUMN $column $type");
         }
     }
-    // Mailbox passwords used to be copied in clear into email.db (readable by
-    // the web user); Cyrus authenticates against sasldb2, so drop the copies.
+    // Las contraseñas de buzón solían copiarse en claro en email.db (legibles por
+    // el usuario web); Cyrus autentica contra sasldb2, así que se eliminan las copias.
     $db->exec("UPDATE accountuser SET password = '' WHERE password IS NOT NULL AND password <> ''");
-    // The remote SMTP password is kept only in /etc/postfix/sasl/passwd (root)
+    // La contraseña del SMTP remoto se guarda solo en /etc/postfix/sasl/passwd (root)
     if (emailTableExists($db, 'email_relay'))
         $db->exec("UPDATE email_relay SET value = '' WHERE name = 'password' AND value IS NOT NULL AND value <> ''");
 }

@@ -1,11 +1,11 @@
 <?php
 /*
- * Tests for the spamconfig and vacationconfig root helpers with stubbed
- * postconf/systemctl and auto-answering IMAP/ManageSieve fakes: keyed
- * local.cf edit (hostile header text refused), master.cf only through
- * postconf -M/-P, cron files with fixed content written by temp+rename,
- * spamassassin missing -> exit 2 (D5), sieve scripts with escaped text.
- * Run: php tests/e2_spam_vacation_test.php   (exit 1 on any failure)
+ * Pruebas de los helpers root spamconfig y vacationconfig con
+ * postconf/systemctl simulados y falsos IMAP/ManageSieve que responden automáticamente: edición
+ * de local.cf por clave (texto de encabezado hostil rechazado), master.cf solo mediante
+ * postconf -M/-P, archivos cron con contenido fijo escritos con temp+rename,
+ * spamassassin ausente -> salida 2 (D5), scripts sieve con texto escapado.
+ * Ejecutar: php tests/e2_spam_vacation_test.php   (salida 1 ante cualquier fallo)
  */
 require __DIR__.'/e2_testlib.inc.php';
 
@@ -87,7 +87,7 @@ list($rc, $out, $err) = run_sp(array('--setlevelheader', '--requiredhits', '4', 
 check($rc === 0 && file_get_contents("$tmp/local.cf") === "report_safe 0\n#required_hits 3\nrequired_hits 4\nrewrite_header Subject *SPAM*\n",
     'missing keys appended, comments untouched');
 
-// ------------------------------------------------- not installed: exit 2
+// no instalado: salida 2
 foreach (array(array('--setlevelheader', '--requiredhits', '5', '--headersubject', 'x'),
     array('--enablespamfilter'), array('--disablespamfilter'), array('--refreshspamfilter')) as $a) {
     fixtures(array());
@@ -138,7 +138,7 @@ foreach (array('0', '366', '7; rm -rf /', '1e3', '') as $bad) {
 list($rc, $out, $err) = run_sp(array('--getdeleteperiod'), spaths());
 check($rc === 0 && $out === "14\n", 'getdeleteperiod reads the cron');
 
-// enable without period: cron removed
+// enable sin período: cron eliminado
 fixtures(array());
 net_fixtures(array('/^LISTSCRIPTS/' => "\"vacations.sieve\" ACTIVE\r\n"));
 list($rc, $out, $err) = run_sp(array('--enablespamfilter'), spaths());
@@ -158,7 +158,7 @@ if (count($put) == 1) {
 fixtures(array());
 list($rc, $out, $err) = run_sp(array('--disablespamfilter'), spaths());
 check($rc === 0 && in_array('systemctl disable --now spamassassin.service', call_argvs()), 'disable via systemctl disable --now');
-// smtpd must stop handing mail to the spamfilter pipe once spamd is off
+// smtpd debe dejar de entregar correo al pipe spamfilter una vez que spamd está apagado
 check(in_array('postconf -PX smtp/inet/content_filter', call_argvs()), 'disable removes smtp/inet content_filter (postconf -PX)');
 check(in_array('systemctl try-reload-or-restart postfix.service', call_argvs()), 'disable reloads postfix');
 

@@ -1,27 +1,27 @@
 <?php
 /**
- * sieve-php.lib.php - MANAGESIEVE client.
+ * sieve-php.lib.php - cliente MANAGESIEVE.
  *
  * Based on sieve-php 0.1.0 (sieve-php.lib.php,v 1.5 2003/12/18 avel),
  * Copyright 2001-2003 Dan Ellis <danellis@rushmore.com>; hmac_md5() is
  * Copyright (c) 1999-2003 The SquirrelMail Project Team. Released under the
  * GNU General Public License.
  *
- * Ported for Issabel on EL10 / PHP 8.5: __construct instead of the PHP4
- * constructor, declared properties, mb_convert_encoding instead of
- * utf8_encode and hash_hmac/md5 instead of mhash (byte-identical results),
- * script names quoted (a name with a control character is refused), script
- * bodies sent verbatim as literals (no stripslashes: callers escape sieve
- * strings themselves), response literals read by byte count, connection
- * errors returned instead of printed.
+ * Portado para Issabel en EL10 / PHP 8.5: __construct en lugar del constructor
+ * PHP4, propiedades declaradas, mb_convert_encoding en lugar de
+ * utf8_encode y hash_hmac/md5 en lugar de mhash (resultados idénticos byte a byte),
+ * nombres de script entre comillas (un nombre con un carácter de control se rechaza), cuerpos
+ * de script enviados tal cual como literales (sin stripslashes: los llamadores escapan
+ * las cadenas sieve por sí mismos), literales de respuesta leídos por número de bytes, errores
+ * de conexión devueltos en lugar de impresos.
  *
- * Installed root-owned 0644 as /usr/share/issabel/libs/email/sieve-php.lib.php.
+ * Instalado con dueño root 0644 como /usr/share/issabel/libs/email/sieve-php.lib.php.
  *
- * Usage: $s = new sieve($host, $port, $adminUser, $adminPass, $forUser);
+ * Uso: $s = new sieve($host, $port, $adminUser, $adminPass, $forUser);
  *        $s->sieve_login(); $s->sieve_sendscript(...); $s->sieve_logout();
- * All methods return TRUE/FALSE; $s->error holds an EC_* code, $s->error_raw
- * the server text, $s->response the data of the last command (script lines
- * for GETSCRIPT, names and ['ACTIVE'] for LISTSCRIPTS).
+ * Todos los métodos devuelven TRUE/FALSE; $s->error contiene un código EC_*, $s->error_raw
+ * el texto del servidor, $s->response los datos del último comando (líneas del script
+ * para GETSCRIPT, nombres y ['ACTIVE'] para LISTSCRIPTS).
  */
 
 require_once __DIR__.'/emailTransport.php';
@@ -43,7 +43,7 @@ class sieve
     public $user;
     public $pass;
     public $auth;
-    /** Space separated allowed SASL mechanisms, in order of preference. */
+    /** Mecanismos SASL permitidos separados por espacios, en orden de preferencia. */
     public $auth_types;
     public $auth_in_use = NULL;
 
@@ -58,21 +58,21 @@ class sieve
     public $found_script = FALSE;
     public $timeout = 30;
     /**
-     * Socket of the session (legacy callers write commands to it and read
-     * the answer with get_response()); NULL with an injected transport.
+     * Socket de la sesión (los llamadores heredados le escriben comandos y leen
+     * la respuesta con get_response()); NULL con un transporte inyectado.
      */
     public $fp = NULL;
 
     private $transport;
 
     /**
-     * @param string $host       ManageSieve server
-     * @param int    $port       usually 4190
-     * @param string $user       authentication identity (e.g. the Cyrus admin)
-     * @param string $pass       its password
-     * @param string $auth       identity whose scripts are managed ("" = $user)
-     * @param string $auth_types allowed mechanisms, preferred first
-     * @param object $transport  email_transport-like object (tests)
+     * @param string $host       servidor ManageSieve
+     * @param int    $port       normalmente 4190
+     * @param string $user       identidad de autenticación (p. ej. el admin de Cyrus)
+     * @param string $pass       su contraseña
+     * @param string $auth       identidad cuyos scripts se gestionan ("" = $user)
+     * @param string $auth_types mecanismos permitidos, el preferido primero
+     * @param object $transport  objeto tipo email_transport (pruebas)
      */
     public function __construct($host, $port, $user, $pass, $auth = "", $auth_types = 'PLAIN', $transport = NULL)
     {
@@ -85,7 +85,7 @@ class sieve
         $this->transport = is_null($transport) ? new email_socket_transport() : $transport;
     }
 
-    /** ManageSieve quoted string, FALSE when $s has a control character. */
+    /** Cadena entre comillas de ManageSieve, FALSE cuando $s tiene un carácter de control. */
     private function quote($s)
     {
         if (!is_string($s) || preg_match('/[\x00-\x1f\x7f]/', $s)) return FALSE;
@@ -115,7 +115,7 @@ class sieve
         return $l;
     }
 
-    /** Read a "{n}" or "{n+}" literal announced at the end of $line. */
+    /** Lee un literal "{n}" o "{n+}" anunciado al final de $line. */
     private function read_literal($line)
     {
         if (!preg_match('/\{(\d+)\+?\}\r?\n?$/', $line, $m)) return FALSE;
@@ -126,7 +126,7 @@ class sieve
         return $data;
     }
 
-    /** Read the answer of a command; TRUE on OK. */
+    /** Lee la respuesta de un comando; TRUE si es OK. */
     public function get_response()
     {
         if (!$this->loggedin) return $this->fail(EC_NOT_LOGGED_IN, 'You are not logged in.');
@@ -149,13 +149,13 @@ class sieve
                 if (preg_match('/\{\d+\+?\}$/', $rest)) {
                     $lit = $this->read_literal($t);
                     $msg = ($lit === FALSE) ? $rest : $lit;
-                    $this->readline();  // CRLF after the literal
+                    $this->readline();  // CRLF después del literal
                 }
                 if (strtoupper($m[1]) == 'BYE') $this->loggedin = FALSE;
                 return $this->fail($code, trim($msg));
             }
             if (preg_match('/^\{\d+\+?\}$/', $t)) {
-                // GETSCRIPT: the script as a literal, kept as lines
+                // GETSCRIPT: el script como literal, conservado como líneas
                 $data = $this->read_literal($t);
                 if ($data === FALSE) return $this->fail(EC_UNKNOWN, 'short literal from server');
                 $this->script = $data;
@@ -175,14 +175,14 @@ class sieve
         }
     }
 
-    /** Split a line into its quoted strings. */
+    /** Divide una línea en sus cadenas entre comillas. */
     public function parse_for_quotes($string)
     {
         preg_match_all('/"((?:[^"\\\\]|\\\\.)*)"/', (string)$string, $m);
         return count($m[1]) ? array_map('stripcslashes', $m[1]) : FALSE;
     }
 
-    /** F_NO, F_OK, F_HEAD ("{") or F_DATA for a response line. */
+    /** F_NO, F_OK, F_HEAD ("{") o F_DATA para una línea de respuesta. */
     public function status($string)
     {
         $string = (string)$string;
@@ -192,7 +192,7 @@ class sieve
         return F_DATA;
     }
 
-    /** Capability lines up to OK; FALSE on NO/EOF. */
+    /** Líneas de capacidades hasta OK; FALSE ante NO/EOF. */
     private function read_capabilities()
     {
         $this->capabilities = array();
@@ -220,7 +220,7 @@ class sieve
         }
     }
 
-    /** Connect, read capabilities and authenticate. */
+    /** Conecta, lee las capacidades y autentica. */
     public function sieve_login()
     {
         foreach (array($this->user, $this->pass, $this->auth) as $v) {
@@ -262,7 +262,7 @@ class sieve
         return TRUE;
     }
 
-    /** Upload $script as $scriptname (not activated). */
+    /** Sube $script como $scriptname (sin activar). */
     public function sieve_sendscript($scriptname, $script)
     {
         if (!$this->loggedin) return $this->fail(EC_NOT_LOGGED_IN, 'You are not logged in.');
@@ -284,7 +284,7 @@ class sieve
         return $this->get_response();
     }
 
-    /** Activate $scriptname; "" deactivates every script. */
+    /** Activa $scriptname; "" desactiva todos los scripts. */
     public function sieve_setactivescript($scriptname)
     {
         if (!$this->loggedin) return $this->fail(EC_NOT_LOGGED_IN, 'You are not logged in.');
@@ -314,8 +314,8 @@ class sieve
     }
 
     /**
-     * List scripts into $this->response (['ACTIVE'] = active script). FALSE
-     * with EC_NOSCRIPTS when the account has none.
+     * Lista los scripts en $this->response (['ACTIVE'] = script activo). FALSE
+     * con EC_NOSCRIPTS cuando la cuenta no tiene ninguno.
      */
     public function sieve_listscripts()
     {
@@ -336,7 +336,7 @@ class sieve
         return TRUE;
     }
 
-    /** Server challenge: a quoted string or a literal line. */
+    /** Desafío del servidor: una cadena entre comillas o una línea literal. */
     private function read_challenge()
     {
         $l = $this->readline();
@@ -351,7 +351,7 @@ class sieve
         return ($this->status($t) == F_NO) ? FALSE : $t;
     }
 
-    /** Lines up to OK/NO after an AUTHENTICATE exchange. */
+    /** Líneas hasta OK/NO tras un intercambio AUTHENTICATE. */
     private function finish_auth()
     {
         for (;;) {
@@ -366,7 +366,7 @@ class sieve
         }
     }
 
-    /** SASL authentication with $this->auth_in_use. */
+    /** Autenticación SASL con $this->auth_in_use. */
     public function authenticate()
     {
         switch ($this->auth_in_use) {
@@ -378,7 +378,7 @@ class sieve
             return $this->finish_auth();
 
         case 'DIGEST-MD5':
-            // RFC 2831 response to the server challenge
+            // Respuesta RFC 2831 al desafío del servidor
             if (!$this->transport->write("AUTHENTICATE \"DIGEST-MD5\"\r\n")) return $this->fail(EC_UNKNOWN, 'write failed');
             $challenge = $this->read_challenge();
             if ($challenge === FALSE) return $this->fail(EC_UNKNOWN, 'no DIGEST-MD5 challenge');
@@ -404,7 +404,7 @@ class sieve
             return $this->finish_auth();
 
         case 'CRAM-MD5':
-            // RFC 2195; no proxy authorization
+            // RFC 2195; sin autorización de proxy
             if (!$this->transport->write("AUTHENTICATE \"CRAM-MD5\"\r\n")) return $this->fail(EC_UNKNOWN, 'write failed');
             $challenge = $this->read_challenge();
             if ($challenge === FALSE) return $this->fail(EC_UNKNOWN, 'no CRAM-MD5 challenge');
@@ -424,7 +424,7 @@ class sieve
         }
     }
 
-    /** Re-read the capabilities of a logged-in session. */
+    /** Relee las capacidades de una sesión iniciada. */
     public function sieve_get_capability()
     {
         if (!$this->loggedin) return FALSE;
@@ -434,7 +434,7 @@ class sieve
     }
 }
 
-/** utf8_encode() replacement: ISO-8859-1 bytes to UTF-8 (same output). */
+/** Reemplazo de utf8_encode(): bytes ISO-8859-1 a UTF-8 (misma salida). */
 function sieve_latin1_to_utf8($s)
 {
     return mb_convert_encoding((string)$s, 'UTF-8', 'ISO-8859-1');
@@ -442,8 +442,8 @@ function sieve_latin1_to_utf8($s)
 
 if (!function_exists('hmac_md5')) {
     /**
-     * Binary MD5 digest of $data, or HMAC-MD5 with $key (RFC 2104), the
-     * same bytes mhash(MHASH_MD5, $data[, $key]) returned.
+     * Resumen MD5 binario de $data, o HMAC-MD5 con $key (RFC 2104), los
+     * mismos bytes que devolvía mhash(MHASH_MD5, $data[, $key]).
      */
     function hmac_md5($data, $key = '')
     {
@@ -452,7 +452,7 @@ if (!function_exists('hmac_md5')) {
     }
 }
 
-/** Fields of a base64 DIGEST-MD5 challenge (nonce, realm, qop). */
+/** Campos de un desafío DIGEST-MD5 en base64 (nonce, realm, qop). */
 function decode_challenge($input)
 {
     $input = base64_decode((string)$input);

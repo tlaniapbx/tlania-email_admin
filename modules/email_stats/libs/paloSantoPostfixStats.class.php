@@ -54,14 +54,14 @@ class paloSantoPostfixStats{
     /*HERE YOUR FUNCTIONS*/
 
     /**
-     * Data of one incoming email chart, drawn in the browser with Chart.js.
+     * Datos de un gráfico de correo entrante, dibujado en el navegador con Chart.js.
      *
-     * @param int $id 0 = by hour (last 28 hours), 1 = by day (last 7 days),
-     *                2 = by month (last 366 days); other values mean 0.
+     * @param int $id 0 = por hora (últimas 28 horas), 1 = por día (últimos 7 días),
+     *                2 = por mes (últimos 366 días); otros valores equivalen a 0.
      *
-     * @return array title, label (series name), color, labels (x axis
-     *               text), timestamps, values and has_data (FALSE when there
-     *               are fewer than two samples).
+     * @return array título, label (nombre de la serie), color, labels (texto del
+     *               eje x), timestamps, values y has_data (FALSE cuando hay
+     *               menos de dos muestras).
      */
     function chartData($id)
     {
@@ -118,7 +118,7 @@ class paloSantoPostfixStats{
 	return $result;
     }
 
-    /* Text of an x axis label for the sample taken at $value. */
+    /* Texto de la etiqueta del eje x para la muestra tomada en $value. */
     function functionCallback($value)
     {
 	$value = (int)$value;

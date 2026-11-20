@@ -1,7 +1,7 @@
 #!/bin/bash
-# Checks for setup/usr/lib/issabel-email/issabel-email-config against sample
-# EL10 distribution files in a temporary directory, with postconf, postmap and
-# postalias stubs. Usage: bash tests/e1_config_test.sh   (exits 1 on any FAIL)
+# Comprobaciones de setup/usr/lib/issabel-email/issabel-email-config contra archivos de muestra de la
+# distribución EL10 en un directorio temporal, con stubs de postconf, postmap y
+# postalias. Uso: bash tests/e1_config_test.sh   (sale con 1 ante cualquier FAIL)
 set -u
 
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -24,7 +24,7 @@ trap 'rm -rf "$SCRATCH"' EXIT
 BIN=$SCRATCH/bin
 mkdir -p "$BIN"
 
-# postconf stub: -c DIR [-n] [-h] NAME | -c DIR -e "NAME = VALUE"
+# stub de postconf: -c DIR [-n] [-h] NAME | -c DIR -e "NAME = VALUE"
 cat > "$BIN/postconf" <<'EOF'
 #!/bin/bash
 dir=/etc/postfix; edit=""; names=()
@@ -66,7 +66,7 @@ f=${1#lmdb:}; echo "postalias $1" >> "$f.calls"; : > "$f.lmdb"
 EOF
 chmod +x "$BIN"/*
 
-# Sample distribution files (shape of the AlmaLinux 10 packages)
+# Archivos de muestra de la distribución (forma de los paquetes de AlmaLinux 10)
 make_etc() {
     local etc=$1
     mkdir -p "$etc/postfix" "$etc/sasl2"
@@ -188,7 +188,7 @@ check "postmap lmdb:virtual run" grep -q "postmap lmdb:$E/postfix/virtual" "$E/c
 check "postalias lmdb:/etc/aliases run" test -f "$E/aliases.lmdb"
 check "sasldb2 is 0640" test "$(stat -c %a "$E/sasl2/sasldb2")" = 640
 
-# --- idempotent: a second install changes nothing ---
+# --- idempotente: una segunda instalación no cambia nada ---
 for f in postfix/main.cf imapd.conf cyrus.conf postfix/network_table; do cp -p "$E/$f" "$SCRATCH/snap.$(basename "$f")"; done
 : > "$E/calls.log"
 run "$E" install >/dev/null 2>&1
@@ -202,7 +202,7 @@ for f in postfix/main.cf imapd.conf cyrus.conf; do
     check "upgrade after install leaves $f unchanged" cmp -s "$E/$f" "$SCRATCH/snap.$(basename "$f")"
 done
 
-# --- upgrade keeps administrator choices for "initial" settings ---
+# --- upgrade conserva las decisiones del administrador para los ajustes "initial" ---
 "$BIN/postconf" -c "$E/postfix" -e "inet_interfaces = 192.0.2.10"
 sed -i 's/^allowplaintext: yes/allowplaintext: no/; s/^sasl_pwcheck_method: auxprop/sasl_pwcheck_method: saslauthd/' "$E/imapd.conf"
 sed -i 's#^virtual_transport = .*#virtual_transport = lmtp:unix:/var/lib/imap/socket/lmtp#' "$E/postfix/main.cf"
@@ -215,7 +215,7 @@ expect_im "$E" sasl_pwcheck_method auxprop
 check "upgrade keeps network_table content" test "$(cat "$E/postfix/network_table")" = "10.0.0.0/8"
 check "upgrade makes no new backup over the first" test "$(cat "$E/imapd.conf.issabel-orig")" = "$ORIG_IMAPD"
 
-# --- upgrade on an untouched distribution tree sets "initial" keys only when unset ---
+# --- upgrade sobre un árbol de distribución sin tocar define las claves "initial" solo cuando no están definidas ---
 U=$SCRATCH/etc2
 make_etc "$U"
 run "$U" upgrade >/dev/null 2>&1
@@ -240,7 +240,7 @@ check "el8 hash: maps: postmap lmdb: rebuilds an existing map file" grep -qx "po
 refute "el8 hash: maps: no postmap for a missing file" grep -q "postmap lmdb:$H/postfix/missing_transport" "$H/calls.log"
 refute "no hash: map left in main.cf" grep -q "hash:" "$H/postfix/main.cf"
 
-# --- authenticated submission (587): STARTTLS + SASL against the mailbox sasldb ---
+# --- envío autenticado (587): STARTTLS + SASL contra la sasldb de los buzones ---
 SB=$SCRATCH/etc-sub
 make_etc "$SB"
 run "$SB" install >/dev/null 2>&1
@@ -260,7 +260,7 @@ cp -p "$SB/postfix/master.cf" "$SCRATCH/snap.master"; cp -p "$SB/sasl2/smtpd.con
 run "$SB" upgrade >/dev/null 2>&1
 check "submission: upgrade leaves master.cf unchanged" cmp -s "$SB/postfix/master.cf" "$SCRATCH/snap.master"
 check "submission: upgrade leaves smtpd.conf unchanged" cmp -s "$SB/sasl2/smtpd.conf" "$SCRATCH/snap.smtpd"
-# an administrator's own submission service is kept as it is
+# un servicio submission propio del administrador se conserva tal cual
 SA=$SCRATCH/etc-sub-admin
 make_etc "$SA"
 printf 'submission inet n - n - - smtpd\n  -o smtpd_tls_security_level=may\n' >> "$SA/postfix/master.cf"
@@ -268,15 +268,15 @@ run "$SA" upgrade >/dev/null 2>&1
 check "submission: an existing active service is not duplicated" test "$(grep -Ec '^submission[[:space:]]+inet' "$SA/postfix/master.cf")" = 1
 check "submission: the administrator's options are kept" grep -qx '  -o smtpd_tls_security_level=may' "$SA/postfix/master.cf"
 
-# --- missing files are reported, exit 1 ---
+# --- los archivos faltantes se informan, salida 1 ---
 M=$SCRATCH/etc3
 make_etc "$M"
 rm -f "$M/imapd.conf"
 if run "$M" install >/dev/null 2>&1; then fail "missing imapd.conf exits 1"; else pass "missing imapd.conf exits 1"; fi
 expect_pc "$M" virtual_transport "lmtp:unix:/run/cyrus/socket/lmtp"
 
-# Autocreated folders use the name of the antispam folder ("Spam"), never a
-# second lowercase "spam"
+# Las carpetas autocreadas usan el nombre de la carpeta antispam ("Spam"), nunca un
+# segundo "spam" en minúsculas
 check "imapd.settings: autocreated folders are \"Spam\"" \
     sh -c "grep -qx 'initial autocreate_inbox_folders: Spam' '$REPO/setup/usr/lib/issabel-email/imapd.settings' && grep -qx 'initial autocreate_subscribe_folders: Spam' '$REPO/setup/usr/lib/issabel-email/imapd.settings'"
 

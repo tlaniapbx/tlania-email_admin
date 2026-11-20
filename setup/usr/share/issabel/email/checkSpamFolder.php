@@ -1,10 +1,10 @@
 #!/usr/bin/php
 <?php
 /*
- * Root cron (/etc/cron.d/checkSpamFolder.cron, written by spamconfig):
- * when SpamAssassin is running, give new accounts their Spam folder and
- * antispam sieve script (spamconfig --refreshspamfilter).
- * Installed root-owned as /usr/share/issabel/email/checkSpamFolder.php.
+ * Cron de root (/etc/cron.d/checkSpamFolder.cron, escrito por spamconfig):
+ * cuando SpamAssassin está en ejecución, da a las cuentas nuevas su carpeta Spam y
+ * su script sieve antispam (spamconfig --refreshspamfilter).
+ * Instalado con dueño root como /usr/share/issabel/email/checkSpamFolder.php.
  */
 
 $__emailLib = (isset($GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir']))

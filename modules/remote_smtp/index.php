@@ -20,7 +20,7 @@
   | The Initial Developer of the Original Code is PaloSanto Solutions    |
   +----------------------------------------------------------------------+
   $Id: index.php,v 1.1 2010-07-21 01:08:56 Bruno Macias bmacias@palosanto.com Exp $ */
-//include issabel framework
+//incluir el framework de issabel
 include_once "libs/paloSantoGrid.class.php";
 include_once "libs/paloSantoForm.class.php";
 include_once "libs/paloSantoConfig.class.php";
@@ -28,7 +28,7 @@ include_once "libs/paloSantoConfig.class.php";
 function _moduleContent(&$smarty, $module_name)
 {
 
-    //include module files
+    //incluir archivos del módulo
     include_once "modules/$module_name/configs/default.conf.php";
     include_once "modules/$module_name/libs/paloSantoEmailRelay.class.php";
 
@@ -41,7 +41,7 @@ function _moduleContent(&$smarty, $module_name)
     global $arrConfModule;
     $arrConf = array_merge($arrConf,$arrConfModule);
 
-    //folder path for custom templates
+    //ruta de las plantillas personalizadas
     $templates_dir=(isset($arrConf['templates_dir']))?$arrConf['templates_dir']:'themes';
     $local_templates_dir="$base_dir/modules/$module_name/".$templates_dir.'/'.$arrConf['theme'];
 
@@ -72,7 +72,7 @@ function viewFormEmailRelay($smarty, $module_name, $local_templates_dir, &$pDB, 
     foreach (array('relayhost' => '', 'port' => '25', 'user' => '', 'autentification' => 'off') as $k => $v) {
         if (!isset($_DATA[$k]) || !is_string($_DATA[$k])) $_DATA[$k] = $v;
     }
-    // The stored password is never sent back to the browser
+    // La contraseña guardada nunca se devuelve al navegador
     $_DATA['password'] = '';
 
     $activated = $pEmailRelay->getStatus();
@@ -146,8 +146,8 @@ function saveNewEmailRelay($smarty, $module_name, $local_templates_dir, &$pDB, $
     if ($arrData['status'] != 'on') $arrData['status'] = 'off';
     if ($arrData['autentification'] != 'on') $arrData['autentification'] = 'off';
 
-    // An empty password keeps the stored one for the same user: it stays in
-    // the root-only Postfix map, the helper reuses it (--keep-password)
+    // Una contraseña vacía conserva la guardada para el mismo usuario: permanece en
+    // el mapa de Postfix accesible solo por root, el helper la reutiliza (--keep-password)
     $arrData['keep_password'] = FALSE;
     if ($arrData['user'] !== '' && $arrData['password'] === '') {
         $stored = $pEmailRelay->getMainConfigByAll();
@@ -166,7 +166,7 @@ function saveNewEmailRelay($smarty, $module_name, $local_templates_dir, &$pDB, $
         return viewFormEmailRelay($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
     }
 
-    // Same rules as the remotesmtp helper (no newlines, anchored allowlists)
+    // Mismas reglas que el helper remotesmtp (sin saltos de línea, listas de permitidos ancladas)
     $bad = paloSantoEmailRelay::validateConfig($arrData);
     if (count($bad) > 0) {
         $labels = array('relayhost' => _tr("Domain"), 'port' => _tr("Port"), 'user' => _tr("Username"), 'password' => _tr("Password"));
@@ -179,8 +179,8 @@ function saveNewEmailRelay($smarty, $module_name, $local_templates_dir, &$pDB, $
 
     $tls_enabled  = ($arrData['autentification'] == "on");
     $auth_enabled = ($arrData['user'] != "" && $arrData['password'] != "");
-    // With the stored password kept the GUI does not have it: no login test
-    // (it was tested when it was entered)
+    // Con la contraseña guardada conservada la GUI no la tiene: sin prueba de login
+    // (se probó cuando se ingresó)
     $isOK = ($arrData['status'] == 'on' && !$arrData['keep_password'])
         ? $pEmailRelay->checkSMTP(
             $arrData['relayhost'],
@@ -205,7 +205,7 @@ function saveNewEmailRelay($smarty, $module_name, $local_templates_dir, &$pDB, $
     return viewFormEmailRelay($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
 }
 
-// Per-session token that the save form must send back (CSRF protection)
+// Token por sesión que el formulario de guardado debe devolver (protección CSRF)
 function remoteSmtpCsrfToken()
 {
     if (!isset($_SESSION['remote_smtp_csrf']) || !is_string($_SESSION['remote_smtp_csrf']) || strlen($_SESSION['remote_smtp_csrf']) < 32) {

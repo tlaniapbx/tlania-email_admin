@@ -24,7 +24,7 @@
 
 function _moduleContent(&$smarty, $module_name)
 {
-    // the module configuration below fills these globals
+    // la configuración del módulo de abajo rellena estos globales
     global $arrConf, $arrConfModule;
     include_once "libs/paloSantoGrid.class.php";
     include_once "modules/email_accounts/libs/paloSantoEmail.class.php";
@@ -32,7 +32,7 @@ function _moduleContent(&$smarty, $module_name)
     include_once "libs/paloSantoForm.class.php";
     include_once "configs/email.conf.php";
 
-    //include module files
+    //incluir archivos del módulo
     include_once "modules/$module_name/configs/default.conf.php";
 
     $base_dir=dirname($_SERVER['SCRIPT_FILENAME']);
@@ -44,7 +44,7 @@ function _moduleContent(&$smarty, $module_name)
     global $arrConfModule;
     $arrConf = array_merge($arrConf,$arrConfModule);
 
-    //folder path for custom templates
+    //ruta de las plantillas personalizadas
     $templates_dir=(isset($arrConf['templates_dir']))?$arrConf['templates_dir']:'themes';
     $local_templates_dir="$base_dir/modules/$module_name/".$templates_dir.'/'.$arrConf['theme'];
 
@@ -105,7 +105,7 @@ function _moduleContent(&$smarty, $module_name)
 }
 
 
-/* Write actions need the session CSRF token; FALSE (with a message) when missing. */
+/* Las acciones de escritura necesitan el token CSRF de sesión; FALSE (con un mensaje) cuando falta. */
 function emailAccountsCsrfGuard($smarty, $accion)
 {
     if (!in_array($accion, array('save', 'delete', 'apply_changes', 'edit_quota', 'reconstruir'), TRUE))
@@ -175,7 +175,7 @@ function viewFormAccount($smarty, $module_name, $local_templates_dir, &$pDB, $ar
     if(is_array($arrAccounts)){
         //username, password, id_domain, quota
         $end = count($arrAccounts);
-        //$configPostfix2 = isPostfixToIssabel2();// in misc.lib.php
+        //$configPostfix2 = isPostfixToIssabel2();// en misc.lib.php
         $csrf = paloEmail::csrfToken();
         foreach($arrAccounts as $account) {
             $arrTmp    = array();
@@ -230,7 +230,7 @@ function viewFormAccount($smarty, $module_name, $local_templates_dir, &$pDB, $ar
 
 function reconstruir_mailBox($smarty, $module_name, $local_templates_dir, &$pDB, $arrConf)
 {
-    // paloACL takes its DB by reference: pass a variable (PHP 8 notice)
+    // paloACL recibe su BD por referencia: pasar una variable (aviso de PHP 8)
     $pDBACL = new paloDB($arrConf['issabel_dsn']['acl']);
     $pACL = new paloACL($pDBACL);
     $pEmail = new paloEmail($pDB);
@@ -356,7 +356,7 @@ function saveAccount($smarty, $module_name, $local_templates_dir, &$pDB, $arrCon
                     $smarty->assign("mb_message", _tr("Possible file upload attack. The file must end in .csv"));
                     return viewDetailAccount($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
                 }
-                // Read the upload in place: no copy under a fixed /tmp name
+                // Leer la subida en su sitio: sin copia bajo un nombre fijo en /tmp
                 if (!emailAccountsIsUpload($_FILES['file_accounts']['tmp_name'])) {
                     $smarty->assign("mb_title", _tr('ERROR').":");
                     $smarty->assign("mb_message", _tr("Possible file upload attack. The file must end in .csv"));
@@ -378,7 +378,7 @@ function saveAccount($smarty, $module_name, $local_templates_dir, &$pDB, $arrCon
                                 $quotaIsTooGreat = true;
                                 $_POST["quota"] = 5242880;
                             }
-                            $configPostfix2 = isPostfixToIssabel2();// in misc.lib.php
+                            $configPostfix2 = isPostfixToIssabel2();// en misc.lib.php
                             if($configPostfix2)
                                 $username=$_POST['address'].'@'.$domain;
                             else
@@ -688,7 +688,7 @@ function create_email_account($pDB,$domain_name,&$errMsg)
     // -- si hay error al insertarlo en la bd lo elimino del sistema
     // -- creo el mailbox para la cuenta (si hay error deshacer lo realizado)
     $username = "";
-    $configPostfix2 = isPostfixToIssabel2();// in misc.lib.php
+    $configPostfix2 = isPostfixToIssabel2();// en misc.lib.php
 
     if($configPostfix2)
         $username=$_POST['address'].'@'.$domain_name;
@@ -766,7 +766,7 @@ function edit_email_account($pDB,&$error)
     return $bExito;
 }
 
-/* Upload check, replaceable in tests through $GLOBALS['EMAIL_ADMIN_IS_UPLOAD']. */
+/* Comprobación de subida, reemplazable en las pruebas mediante $GLOBALS['EMAIL_ADMIN_IS_UPLOAD']. */
 function emailAccountsIsUpload($path)
 {
     if (isset($GLOBALS['EMAIL_ADMIN_IS_UPLOAD']) && is_callable($GLOBALS['EMAIL_ADMIN_IS_UPLOAD']))
@@ -774,10 +774,10 @@ function emailAccountsIsUpload($path)
     return is_string($path) && is_uploaded_file($path);
 }
 
-/* One row of the export file, read back by emailAccountsReadCsvRow(): every
- * cell quoted with inner quotes doubled (RFC 4180), so a password with a comma
- * or a quote survives the round trip. No formula prefix: it would change the
- * password on import. */
+/* Una fila del archivo de exportación, leída de vuelta por emailAccountsReadCsvRow(): cada
+ * celda entre comillas con las comillas internas duplicadas (RFC 4180), de modo que una contraseña con coma
+ * o comilla sobrevive al viaje de ida y vuelta. Sin prefijo de fórmula: cambiaría la
+ * contraseña al importar. */
 function emailAccountsCsvLine($cells)
 {
     $out = array();
@@ -785,7 +785,7 @@ function emailAccountsCsvLine($cells)
     return implode(',', $out);
 }
 
-/* One CSV row of the import file: RFC 4180 quoting, no backslash escape. */
+/* Una fila CSV del archivo de importación: comillas según RFC 4180, sin escape con barra invertida. */
 function emailAccountsReadCsvRow($handler)
 {
     return fgetcsv($handler, 10000, ',', '"', '');

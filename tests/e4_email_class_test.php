@@ -1,11 +1,11 @@
 <?php
 /*
- * paloEmail (setup/paloSantoEmail.class.php): helper calls are argv arrays
- * through issabel-helper, passwords go on stdin (--password-stdin) and never
- * on the command line, hostile names are refused before any process starts,
- * CSRF helpers, PHP 8 clean.
+ * paloEmail (setup/paloSantoEmail.class.php): las llamadas a helpers son arrays argv
+ * mediante issabel-helper, las contraseñas van por stdin (--password-stdin) y nunca
+ * en la línea de comandos, los nombres hostiles se rechazan antes de iniciar cualquier proceso,
+ * helpers CSRF, limpio en PHP 8.
  *
- * Usage: php tests/e4_email_class_test.php   (E4_REPO=<tree> to test another)
+ * Uso: php tests/e4_email_class_test.php   (E4_REPO=<tree> para probar otro)
  */
 require __DIR__.'/e4_bootstrap.php';
 

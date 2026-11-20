@@ -1,10 +1,10 @@
 <?php
 /*
- * relayconfig helper (S3 S5): every network checked with the shared
- * anchored validator before anything is written; network_table written
- * root 0644 through a temporary file and a rename; mynetworks set with
- * "postconf -e" argv; postfix reloaded with systemctl argv.
- * Run: php tests/e3_relay_test.php   (exit 1 on any failure)
+ * helper relayconfig (S3 S5): cada red se comprueba con el validador
+ * anclado compartido antes de escribir nada; network_table se escribe
+ * con root 0644 mediante un archivo temporal y un rename; mynetworks se define con
+ * argv de "postconf -e"; postfix se recarga con argv de systemctl.
+ * Ejecutar: php tests/e3_relay_test.php   (salida 1 ante cualquier fallo)
  */
 require __DIR__.'/e3_lib.inc.php';
 
@@ -37,8 +37,8 @@ check(count($pc) == 1 && $pc[0]['argv'] === array('postconf', '-e', "mynetworks=
 $sc = e3_calls_of('systemctl');
 check(count($sc) == 1 && $sc[0]['argv'] === array('systemctl', 'reload-or-restart', 'postfix.service'), 'postfix reloaded with systemctl argv');
 
-// Postfix parses an unbracketed pattern with a colon as a type:table
-// lookup (smtpd exits fatally), so IPv6 must be written in brackets
+// Postfix interpreta un patrón sin corchetes con dos puntos como una búsqueda
+// type:table (smtpd termina con error fatal), así que IPv6 debe escribirse entre corchetes
 list($rc) = rc(array('fe80::1/64', '[2001:db8::]/32', '::1', '192.168.1.0/24'));
 check($rc === 0 && file_get_contents($table) === "[fe80::1]/64\n[2001:db8::]/32\n[::1]\n192.168.1.0/24\n",
     'IPv6 networks written in brackets');
@@ -71,7 +71,7 @@ check(file_get_contents($table) === "127.0.0.1/32\n", 'refused input leaves netw
 list($rc, $out, $err) = rc(array('10.0.0.0/8'), array('STUB_FAIL' => 'postconf'));
 check($rc === 1 && strpos($err, 'ERR: failed to update main.cf') !== FALSE && count(e3_calls_of('systemctl')) == 0, 'postconf failure is reported, no reload');
 
-// A symlink planted at the table path is replaced, never followed
+// Un enlace simbólico plantado en la ruta de la tabla se reemplaza, nunca se sigue
 unlink($table);
 file_put_contents("$E3_TMP/victim", "keep\n");
 symlink("$E3_TMP/victim", $table);

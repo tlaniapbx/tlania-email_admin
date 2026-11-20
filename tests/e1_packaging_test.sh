@@ -1,7 +1,7 @@
 #!/bin/bash
-# Static packaging checks for issabel-email_admin on EL10 (AlmaLinux 10,
-# postfix lmdb, cyrus-imapd 3.8, systemd). Usage: bash tests/e1_packaging_test.sh
-# (exits 1 on any FAIL). EMAIL_TEST_ROOT=/path/to/tree checks another tree.
+# Comprobaciones estáticas de empaquetado de issabel-email_admin en EL10 (AlmaLinux 10,
+# postfix lmdb, cyrus-imapd 3.8, systemd). Uso: bash tests/e1_packaging_test.sh
+# (sale con 1 ante cualquier FAIL). EMAIL_TEST_ROOT=/path/to/tree comprueba otro árbol.
 set -u
 
 REPO=${EMAIL_TEST_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}
@@ -13,7 +13,7 @@ fail() { echo "FAIL: $*"; fails=$((fails + 1)); }
 check() { local d=$1; shift; if "$@" >/dev/null 2>&1; then pass "$d"; else fail "$d"; fi; }
 refute() { local d=$1; shift; if "$@" >/dev/null 2>&1; then fail "$d"; else pass "$d"; fi; }
 
-# Spec without %changelog (history may mention removed things).
+# Spec sin %changelog (el historial puede mencionar cosas eliminadas).
 BODY=$(mktemp)
 trap 'rm -f "$BODY"' EXIT
 sed '/^%changelog/,$d' "$SPEC" > "$BODY"
@@ -59,8 +59,8 @@ check "spec: enables cyrus-imapd and postfix" grep -Eq 'systemctl enable cyrus-i
 refute "spec: never starts units in %post" grep -Eq 'systemctl (start|restart|enable --now)' <<<"$POST"
 refute "spec: no chown user.group syntax or chown -R" grep -Eq 'chown[[:space:]].*(asterisk\.asterisk|-R)' "$BODY"
 check "spec: Release 15" grep -Eq '^Release:[[:space:]]*15$' "$SPEC"
-# Webmail (Roundcube): menu entry, weak dependency, setup on install and on
-# roundcubemail install/update, only public_html published at /mail
+# Webmail (Roundcube): entrada de menú, dependencia débil, configuración al instalar y al
+# instalar/actualizar roundcubemail, solo public_html publicado en /mail
 check "menu: Email -> Webmail framed at /mail/" grep -Eq 'menuid="webmail".*parent="email_admin".*link="/mail/"' "$REPO/menu.xml"
 check "spec: Recommends roundcubemail" grep -Eq '^Recommends:[[:space:]]*roundcubemail$' "$SPEC"
 check "spec: %triggerin -- roundcubemail runs issabel-webmail-config" \
@@ -121,7 +121,7 @@ done
 
 echo
 if [ $fails -gt 0 ]; then echo "$fails check(s) failed"; exit 1; fi
-# erase removes the crons the helpers wrote (their scripts are gone)
+# erase elimina los crons que escribieron los helpers (sus scripts ya no existen)
 check "%preun removes the run-time crons on erase" sh -c "sed -n '/^%preun/,/^%files/p' '$SPEC' | grep -q 'rm -f /etc/cron.d/vacations /etc/cron.d/checkSpamFolder.cron'"
 
 echo "all checks passed"

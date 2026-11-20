@@ -24,20 +24,20 @@
   $Id: emailaccount.php,v 1.1 2012/03/21 11:32:00 rocio Exp $*/
 
 /*
- * Privileged helper: SpamAssassin filter for the Issabel mail accounts.
+ * Helper privilegiado: filtro SpamAssassin para las cuentas de correo de Issabel.
  *
- *  --getdeleteperiod                 print the spam delete period in days (0 = off)
+ *  --getdeleteperiod                 imprime el período de eliminación de spam en días (0 = desactivado)
  *  --setlevelheader --requiredhits N --headersubject TEXT
- *                                    required_hits and "rewrite_header Subject" in local.cf
+ *                                    required_hits y "rewrite_header Subject" en local.cf
  *  --enablespamfilter [--deleteperiod DAYS]
- *                                    Postfix content filter, spamassassin service,
- *                                    Spam folders and sieve scripts; with DAYS (1-365)
- *                                    also the nightly cron that deletes older spam
- *  --disablespamfilter               stop and disable spamassassin
- *  --refreshspamfilter               Spam folders and sieve scripts for new accounts
+ *                                    Filtro de contenido de Postfix, servicio spamassassin,
+ *                                    carpetas Spam y scripts sieve; con DAYS (1-365)
+ *                                    también el cron nocturno que elimina el spam antiguo
+ *  --disablespamfilter               detiene y deshabilita spamassassin
+ *  --refreshspamfilter               carpetas Spam y scripts sieve para las cuentas nuevas
  *
- * Exit 0 on success, 1 on error ("ERR: ..." on stderr), 2 when SpamAssassin
- * is not installed (EPEL package, optional: D5).
+ * Salida 0 si hay éxito, 1 ante error ("ERR: ..." en stderr), 2 cuando SpamAssassin
+ * no está instalado (paquete EPEL, opcional: D5).
  */
 
 $__emailLib = (isset($GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir']))
@@ -75,7 +75,7 @@ function spam_err($msg)
     return 1;
 }
 
-/** SpamAssassin installed? FALSE prints the notice for exit code 2. */
+/** ¿Está SpamAssassin instalado? FALSE imprime el aviso para el código de salida 2. */
 function spam_installed()
 {
     if (is_file(email_path('spamd', '/usr/bin/spamd'))) return TRUE;
@@ -89,8 +89,8 @@ function spam_cron_path()
 }
 
 /*
- * The cron file references deleteSpam.php with the number of days to keep
- * spam; no file means the spam delete is off.
+ * El archivo cron referencia deleteSpam.php con el número de días que se conserva el
+ * spam; sin archivo significa que la eliminación de spam está desactivada.
  */
 function spam_getdeleteperiod()
 {
@@ -108,7 +108,7 @@ function spam_getdeleteperiod()
     return spam_err('invalid or corrupted checkSpamFolder.cron');
 }
 
-/** required_hits and rewrite_header Subject in local.cf, keyed in place. */
+/** required_hits y rewrite_header Subject en local.cf, modificados in situ. */
 function spam_setlevelheader(array $opts)
 {
     $hits = email_opt($opts, 'requiredhits');
@@ -156,7 +156,7 @@ function spam_enable(array $opts)
         return spam_err('--enablespamfilter: invalid delete period, expected 1-365 days.');
     if (!spam_installed()) return SPAM_NOT_INSTALLED;
 
-    // Cron for the removal of old spam messages
+    // Cron para la eliminación de mensajes de spam antiguos
     $cron = spam_cron_path();
     if (!is_null($period)) {
         $content = "55 23 * * * root /usr/bin/php -q /usr/share/issabel/email/checkSpamFolder.php\n".
@@ -167,7 +167,7 @@ function spam_enable(array $opts)
     }
     if (!spam_toggle_scripts(!is_null($period))) return 1;
 
-    // Postfix: smtpd hands mail to the spamfilter pipe service (master.cf)
+    // Postfix: smtpd entrega el correo al servicio pipe spamfilter (master.cf)
     $postconf = email_path('postconf', '/usr/sbin/postconf');
     $out = $err = NULL;
     if (email_run(array($postconf, '-M', 'spamfilter/unix='.SPAM_MASTER_SERVICE), '', $out, $err) != 0 ||
@@ -185,7 +185,7 @@ function spam_enable(array $opts)
 function spam_disable()
 {
     if (!spam_installed()) return SPAM_NOT_INSTALLED;
-    // smtpd stops handing mail to the spamfilter pipe (set by spam_enable)
+    // smtpd deja de entregar el correo al pipe spamfilter (lo define spam_enable)
     $postconf = email_path('postconf', '/usr/sbin/postconf');
     $out = $err = NULL;
     if (email_run(array($postconf, '-PX', 'smtp/inet/content_filter'), '', $out, $err) != 0)
@@ -204,9 +204,9 @@ function spam_refresh()
 }
 
 /**
- * Every account gets a Spam folder (subscribed), and the antispam sieve
- * script installed ($bEnable) or removed; an active vacation script is
- * regenerated with or without the antispam rules.
+ * Cada cuenta recibe una carpeta Spam (suscrita), y el script sieve antispam
+ * se instala ($bEnable) o se elimina; un script de vacaciones activo se
+ * regenera con o sin las reglas antispam.
  */
 function spam_toggle_scripts($bEnable)
 {

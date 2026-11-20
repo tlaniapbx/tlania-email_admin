@@ -28,8 +28,8 @@ class paloSantoEmailRelay {
     const VALIDATE_LIB = '/usr/share/issabel/libs/email/emailValidate.php';
 
     /**
-     * Optional replacement for the helper call (tests):
-     * callable(array $argv, string $stdin) returning array(int $exitcode, array $outputLines).
+     * Reemplazo opcional de la llamada al helper (pruebas):
+     * callable(array $argv, string $stdin) que devuelve array(int $exitcode, array $outputLines).
      */
     public static $runner = NULL;
 
@@ -73,13 +73,13 @@ class paloSantoEmailRelay {
             ? $GLOBALS['ISSABEL_EMAIL_VALIDATE_LIB'] : self::VALIDATE_LIB;
     }
 
-    /** SASL username: printable ASCII without spaces or ':' (same rule as the remotesmtp helper). */
+    /** Usuario SASL: ASCII imprimible sin espacios ni ':' (misma regla que el helper remotesmtp). */
     static function validUser($s)
     {
         return is_string($s) && preg_match('/^[\x21-\x39\x3b-\x7e]{1,255}$/D', $s) === 1;
     }
 
-    /** Password: printable, no control characters, no leading/trailing space, at most 255 bytes (same rule as the helper). */
+    /** Contraseña: imprimible, sin caracteres de control, sin espacio inicial/final, máximo 255 bytes (misma regla que el helper). */
     static function validPassword($s)
     {
         return is_string($s) && strlen($s) <= 255
@@ -87,8 +87,8 @@ class paloSantoEmailRelay {
     }
 
     /**
-     * Check the configuration with the rules of the remotesmtp helper.
-     * Returns the list of the fields (keys of $arrData) that are not valid.
+     * Comprueba la configuración con las reglas del helper remotesmtp.
+     * Devuelve la lista de los campos (claves de $arrData) que no son válidos.
      */
     static function validateConfig(array $arrData)
     {
@@ -139,7 +139,7 @@ class paloSantoEmailRelay {
             $args[] = '--password-stdin';
             $stdin = $arrData['password']."\n";
         } elseif ((string)$arrData['user'] !== '' && !empty($arrData['keep_password'])) {
-            // the stored password stays in the root-only Postfix map
+            // la contraseña guardada permanece en el mapa de Postfix accesible solo por root
             $args[] = '--user';
             $args[] = (string)$arrData['user'];
             $args[] = '--keep-password';
@@ -163,9 +163,9 @@ class paloSantoEmailRelay {
     }
 
     /**
-     * Run issabel-helper with an argv array (no shell); $stdin is written to
-     * its standard input (the password never goes on the command line).
-     * Returns the exit code (-1 when the helper could not be started).
+     * Ejecuta issabel-helper con un array argv (sin shell); $stdin se escribe en
+     * su entrada estándar (la contraseña nunca va en la línea de comandos).
+     * Devuelve el código de salida (-1 si el helper no pudo iniciarse).
      */
     static function runHelper(array $args, $stdin, &$output = NULL)
     {
@@ -231,10 +231,10 @@ class paloSantoEmailRelay {
     }
 
     /**
-     * Try the remote server: connect, EHLO, optional STARTTLS, optional
-     * authentication (AUTH PLAIN). Returns TRUE or
-     * array('ERROR' => ..., 'SMTP_ERROR' => ...). Built-in client over
-     * stream_socket_client (php-PHPMailer is not packaged for EL10).
+     * Prueba el servidor remoto: conexión, EHLO, STARTTLS opcional, autenticación
+     * opcional (AUTH PLAIN). Devuelve TRUE o
+     * array('ERROR' => ..., 'SMTP_ERROR' => ...). Cliente integrado sobre
+     * stream_socket_client (php-PHPMailer no está empaquetado para EL10).
      */
     function checkSMTP($smtp_server, $smtp_port, $username, $password, $auth_enabled = false, $tls_enabled = true)
     {
@@ -290,14 +290,14 @@ class paloSantoEmailRelay {
         return true;
     }
 
-    /** Send one SMTP command, return the reply as array(code, text). */
+    /** Envía un comando SMTP, devuelve la respuesta como array(código, texto). */
     private static function smtpCommand($fp, $cmd)
     {
         if (@fwrite($fp, "$cmd\r\n") === FALSE) return array(0, 'write error');
         return self::smtpReply($fp);
     }
 
-    /** Read a (possibly multi-line) SMTP reply: array(code, text). */
+    /** Lee una respuesta SMTP (posiblemente multilínea): array(código, texto). */
     private static function smtpReply($fp)
     {
         $text = '';

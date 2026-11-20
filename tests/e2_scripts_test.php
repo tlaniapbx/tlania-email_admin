@@ -1,13 +1,13 @@
 <?php
 /*
- * Tests for the root-owned email scripts in setup/usr/share/issabel/email/
- * (checkSpamFolder, deleteSpam, disable_vacations, postfix_stats) and for
- * the "no root code from the web tree" rule over every root file.
- * Run: php tests/e2_scripts_test.php   (exit 1 on any failure)
+ * Pruebas de los scripts de email propiedad de root en setup/usr/share/issabel/email/
+ * (checkSpamFolder, deleteSpam, disable_vacations, postfix_stats) y de
+ * la regla "ningún código root desde el árbol web" sobre cada archivo root.
+ * Ejecutar: php tests/e2_scripts_test.php   (salida 1 ante cualquier fallo)
  */
 require __DIR__.'/e2_testlib.inc.php';
 
-// ------------------------------------------------- no web-tree includes
+// ---- sin includes del árbol web
 $rootFiles = array_merge(
     glob("$SCRIPTS/*.php") ?: array(),
     glob("$LIBDIR/*.php") ?: array(),
@@ -104,7 +104,7 @@ check(count($put) == 1 && strpos($put[0], 'Back 2026-11-20') !== FALSE && strpos
 // ------------------------------------------------- postfix_stats
 $log = "$tmp/log";
 mkdir($log);
-// traditional rsyslog format; the target hour is 2026-11-15 10:00 (now 12:xx - 2h)
+// formato tradicional de rsyslog; la hora objetivo es 2026-11-15 10:00 (ahora 12:xx - 2h)
 file_put_contents("$log/maillog-20261108",
     "Nov 15 09:59:59 pbx postfix/smtpd[1]: connect from a[192.0.2.1]\n".
     "Nov 15 10:00:01 pbx postfix/smtpd[1]: connect from b[192.0.2.2]\n");
@@ -116,7 +116,7 @@ file_put_contents("$log/maillog",
     "2026-11-15T10:45:00.123456-05:00 pbx postfix/smtpd[4]: connect from e[192.0.2.5]\n".
     "Nov 15 11:00:00 pbx postfix/smtpd[5]: connect from f[192.0.2.6]\n");
 touch("$log/maillog", $now);
-touch("$log/maillog-20261108", mktime(10, 5, 0, 11, 15, 2026));   // rotated at 10:05
+touch("$log/maillog-20261108", mktime(10, 5, 0, 11, 15, 2026));   // rotado a las 10:05
 $sp = base_paths() + array('maillog' => "$log/maillog", 'now' => $now, 'timezone' => 'America/Bogota');
 list($rc, $out, $err) = run_file("$SCRIPTS/postfix_stats.php", 'ps_main', array(), $sp, '', $extra);
 check($rc === 0, "postfix_stats rc 0 ($err)");
@@ -130,8 +130,8 @@ check($db->query("SELECT COUNT(*) FROM statistics WHERE type=0")->fetchColumn() 
 check($db->query("SELECT COUNT(*) FROM statistics WHERE type=1")->fetchColumn() == 1 &&
     $db->query("SELECT total FROM statistics WHERE type=1")->fetchColumn() == 4, 'at 12:xx (hour multiple of 6) the 6-hour aggregate is stored');
 
-// 6-hour aggregate when the current hour is a multiple of 6 (18:05: hourly
-// row for 16:00, sum of the rows since 11:00)
+// agregado de 6 horas cuando la hora actual es múltiplo de 6 (18:05: fila horaria
+// de las 16:00, suma de las filas desde las 11:00)
 $db->exec('DELETE FROM statistics');
 for ($i = 11; $i <= 15; $i++)
     $db->exec("INSERT INTO statistics (date, unix_time, total, type) VALUES ('x', ".mktime($i, 0, 0, 11, 15, 2026).", 1, 0)");
@@ -141,7 +141,7 @@ list($rc, $out, $err) = run_file("$SCRIPTS/postfix_stats.php", 'ps_main', array(
 $t1 = $db->query("SELECT total FROM statistics WHERE type=1")->fetchAll(PDO::FETCH_COLUMN);
 check($rc === 0 && count($t1) == 1 && (int)$t1[0] === 5, "6-hour aggregate stored at 18:05 (".json_encode($t1)." $err)");
 
-// big log, bounded memory
+// log grande, memoria acotada
 $big = fopen("$log/maillog", 'w');
 $line = "Nov 15 10:20:00 pbx postfix/smtpd[9]: connect from x[192.0.2.9]\n";
 for ($i = 0; $i < 200000; $i++) fwrite($big, $line);

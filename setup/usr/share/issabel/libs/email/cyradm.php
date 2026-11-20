@@ -1,23 +1,23 @@
 <?php
 /*
- * cyradm.php - IMAP administration client for the local Cyrus server.
+ * cyradm.php - cliente de administración IMAP para el servidor Cyrus local.
  *
  * Originally "cyradm-php.lib" 2.0.0 by Gernot Stocker
  * <muecketb@sbox.tu-graz.ac.at> (2000), with changes by Luc de Louw; GPL.
- * Rewritten for Issabel on EL10 / PHP 8.5: commands are built from
- * arguments quoted per RFC 3501 (quoted string, or a synchronizing literal
- * for 8-bit data), a value with a control character (CR, LF, NUL...) is
- * refused before anything is sent, tagged responses are matched exactly,
- * errors are plain text returned through getMessage() (never fatal, no
- * HTML), and there is no built-in admin password.
+ * Reescrito para Issabel en EL10 / PHP 8.5: los comandos se construyen a partir de
+ * argumentos entrecomillados según RFC 3501 (cadena entre comillas, o un literal
+ * de sincronización para datos de 8 bits), un valor con un carácter de control (CR, LF, NUL...) se
+ * rechaza antes de enviar nada, las respuestas etiquetadas se comparan exactamente,
+ * los errores son texto plano devuelto mediante getMessage() (nunca fatales, sin
+ * HTML), y no hay contraseña de admin integrada.
  *
- * Installed root-owned 0644 as /usr/share/issabel/libs/email/cyradm.php;
- * root helpers, root crons and the web modules load it by that path.
+ * Instalado con dueño root 0644 como /usr/share/issabel/libs/email/cyradm.php;
+ * los helpers root, los crons root y los módulos web lo cargan por esa ruta.
  *
- * Configuration: new cyradm($config) with array('HOST', 'PORT', 'ADMIN',
- * 'PASS'), or without arguments from $GLOBALS['CYRUS'] (web modules set it
- * in configs/email.conf.php). Root code reads the admin password with
- * cyradm_load_config() from /etc/issabel.conf.
+ * Configuración: new cyradm($config) con array('HOST', 'PORT', 'ADMIN',
+ * 'PASS'), o sin argumentos desde $GLOBALS['CYRUS'] (los módulos web lo definen
+ * en configs/email.conf.php). El código root lee la contraseña de admin con
+ * cyradm_load_config() desde /etc/issabel.conf.
  */
 
 require_once __DIR__.'/emailTransport.php';
@@ -28,9 +28,9 @@ class cyradm
     public $port = 143;
     public $admin = 'cyrus';
     public $pass = NULL;
-    /* Authorization identity: when set, log in as $admin acting for this
-     * user (SASL PLAIN authzid, allowed to Cyrus admins), so no user password
-     * is needed. */
+    /* Identidad de autorización: cuando se define, inicia sesión como $admin actuando en nombre de este
+     * usuario (authzid de SASL PLAIN, permitido a los admins de Cyrus), de modo que no se necesita
+     * la contraseña del usuario. */
     public $authz = NULL;
     public $error_msg = '';
     public $timeout = 30;
@@ -41,9 +41,9 @@ class cyradm
     private $greeting = '';
 
     /**
-     * @param array|null $config    HOST, PORT, ADMIN, PASS (missing keys keep
-     *                              the defaults; PASS has no default)
-     * @param object|null $transport email_transport-like object (tests)
+     * @param array|null $config    HOST, PORT, ADMIN, PASS (las claves ausentes conservan
+     *                              los valores por defecto; PASS no tiene valor por defecto)
+     * @param object|null $transport objeto tipo email_transport (pruebas)
      */
     public function __construct($config = NULL, $transport = NULL)
     {
@@ -61,7 +61,7 @@ class cyradm
         return $this->error_msg;
     }
 
-    /** Connect and LOGIN as $this->admin. FALSE on any failure. */
+    /** Conecta y hace LOGIN como $this->admin. FALSE ante cualquier fallo. */
     public function imap_login()
     {
         $this->error_msg = '';
@@ -73,7 +73,7 @@ class cyradm
             $this->error_msg = 'IMAP admin user is not configured';
             return FALSE;
         }
-        // Refuse unsafe credentials before opening any connection
+        // Rechazar credenciales inseguras antes de abrir cualquier conexión
         if ($this->astring($this->admin) === FALSE || $this->astring($this->pass) === FALSE
                 || (!is_null($this->authz) && (!is_string($this->authz) || $this->authz === ''
                     || $this->astring($this->authz) === FALSE))) {
@@ -117,15 +117,15 @@ class cyradm
         $this->connected = FALSE;
     }
 
-    /** Version string from the server greeting ("IMAP4 vX.Y.Z"), or ''. */
+    /** Cadena de versión del saludo del servidor ("IMAP4 vX.Y.Z"), o ''. */
     public function getversion()
     {
         return preg_match('/IMAP4 v([0-9][0-9.]*)/', $this->greeting, $m) ? $m[1] : '';
     }
 
     /**
-     * Quote one argument as an IMAP astring: quoted string for 7-bit text,
-     * array('literal' => bytes) for 8-bit text, FALSE when it contains a
+     * Entrecomilla un argumento como astring IMAP: cadena entre comillas para texto de 7 bits,
+     * array('literal' => bytes) para texto de 8 bits, FALSE cuando contiene un
      * control character (CR, LF, NUL, TAB, DEL...).
      */
     private function astring($s)
@@ -137,9 +137,9 @@ class cyradm
     }
 
     /**
-     * Send TAG VERB ARGS and read the answer. Plain strings in $args are
-     * quoted; array('raw' => token) passes a token built by this class.
-     * Returns the untagged response lines on OK, FALSE otherwise.
+     * Envía TAG VERB ARGS y lee la respuesta. Las cadenas simples de $args se
+     * entrecomillan; array('raw' => token) pasa un token construido por esta clase.
+     * Devuelve las líneas de respuesta sin etiqueta si es OK, FALSE en otro caso.
      */
     private function run($verb, array $args)
     {
@@ -147,7 +147,7 @@ class cyradm
             $this->error_msg = 'not connected to the IMAP server';
             return FALSE;
         }
-        $segments = array();    // text pieces; a literal ends the piece before it
+        $segments = array();    // trozos de texto; un literal termina el trozo anterior
         $line = '';
         foreach ($args as $a) {
             if (is_array($a) && isset($a['raw'])) {
@@ -193,7 +193,7 @@ class cyradm
         for (;;) {
             $l = $this->transport->readLine();
             if ($l === FALSE) return $this->io_error();
-            // A line ending in {n} continues with n bytes and more line
+            // Una línea que termina en {n} continúa con n bytes y más líneas
             while (preg_match('/\{(\d+)\}\r?\n$/', $l, $m)) {
                 $data = ($m[1] > 0) ? $this->transport->read((int)$m[1]) : '';
                 if ($data === FALSE) return $this->io_error();
@@ -234,8 +234,8 @@ class cyradm
     }
 
     /**
-     * Legacy raw command ("TAG verb args", the tag is replaced). Prefer the
-     * specific methods; a line with control characters is refused.
+     * Comando crudo heredado ("TAG verb args", la etiqueta se reemplaza). Preferir los
+     * métodos específicos; una línea con caracteres de control se rechaza.
      */
     public function command($line)
     {
@@ -253,7 +253,7 @@ class cyradm
 
     /* ---------------------------------------------------------- quota */
 
-    /** array('used' => KiB, 'qmax' => KiB), both 'NOT-SET' without quota. */
+    /** array('used' => KiB, 'qmax' => KiB), ambos 'NOT-SET' sin cuota. */
     public function getquota($mb_name)
     {
         $ret = array('used' => 'NOT-SET', 'qmax' => 'NOT-SET');
@@ -287,7 +287,7 @@ class cyradm
         return $this->run('CREATE', array($mb_name)) !== FALSE;
     }
 
-    /** Grant the admin full rights on the mailbox, then DELETE it. */
+    /** Otorga al admin todos los derechos sobre el buzón y luego lo elimina con DELETE. */
     public function deletemb($mb_name)
     {
         if (!$this->valid_mailbox($mb_name)) return FALSE;
@@ -316,7 +316,7 @@ class cyradm
         return $this->run('SUBSCRIBE', array($mb_name)) !== FALSE;
     }
 
-    /** Mailbox names matching LIST $reference $pattern, as the server sends them. */
+    /** Nombres de buzón que coinciden con LIST $reference $pattern, tal como los envía el servidor. */
     public function listmb($reference, $pattern)
     {
         $out = $this->run('LIST', array($reference, $pattern));
@@ -332,7 +332,7 @@ class cyradm
         return $names;
     }
 
-    /** Legacy: names matching $pattern with "." shown as "/". */
+    /** Heredado: nombres que coinciden con $pattern con "." mostrado como "/". */
     public function GetFolders($pattern)
     {
         $l = $this->listmb('', $pattern);
@@ -362,7 +362,7 @@ class cyradm
         return $this->run('DELETEACL', array($mb_name, $user)) !== FALSE;
     }
 
-    /** array(identifier => rights) for the mailbox. */
+    /** array(identificador => derechos) del buzón. */
     public function getacl($mb_name)
     {
         $ret = array();
@@ -381,7 +381,7 @@ class cyradm
 
     /* ---------------------------------------------------------- messages */
 
-    /** UIDs of the selected mailbox with internal date before $date (dd-Mon-yyyy). */
+    /** UIDs del buzón seleccionado con fecha interna anterior a $date (dd-Mon-yyyy). */
     public function search_before($date)
     {
         if (!is_string($date) ||
@@ -399,7 +399,7 @@ class cyradm
         return $uids;
     }
 
-    /** Flag exactly these UIDs \Deleted in the selected mailbox. */
+    /** Marca exactamente estos UIDs como \Deleted en el buzón seleccionado. */
     public function store_deleted(array $uids)
     {
         foreach ($uids as $u) {
@@ -422,9 +422,9 @@ class cyradm
 }
 
 /**
- * Admin connection settings for the local Cyrus server, password from
- * cyrususerpwd in /etc/issabel.conf (root-readable). NULL when the file or
- * the key is missing: there is no default password.
+ * Ajustes de conexión de admin para el servidor Cyrus local, contraseña tomada de
+ * cyrususerpwd en /etc/issabel.conf (legible por root). NULL cuando falta el archivo o
+ * la clave: no hay contraseña por defecto.
  */
 function cyradm_load_config($path = '/etc/issabel.conf')
 {

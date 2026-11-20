@@ -13,11 +13,11 @@
 */
 
 /**
- * Networks allowed to relay through Postfix: parsing and validation with
- * the shared validators (the same rules the root helper applies) and the
- * relayconfig helper call through /usr/bin/issabel-helper with an argv
- * array (no shell). Tests replace the runner through $runner and the
- * validator library through $GLOBALS['ISSABEL_EMAIL_VALIDATE_LIB'].
+ * Redes autorizadas a hacer relay mediante Postfix: análisis y validación con
+ * los validadores compartidos (las mismas reglas que aplica el helper root) y la
+ * llamada al helper relayconfig mediante /usr/bin/issabel-helper con un array
+ * argv (sin shell). Las pruebas reemplazan el runner mediante $runner y la
+ * biblioteca de validadores mediante $GLOBALS['ISSABEL_EMAIL_VALIDATE_LIB'].
  */
 class paloSantoEmailRelayNetworks
 {
@@ -25,7 +25,7 @@ class paloSantoEmailRelayNetworks
     const VALIDATE_LIB = '/usr/share/issabel/libs/email/emailValidate.php';
     const NETWORK_TABLE = '/etc/postfix/network_table';
 
-    /** Optional replacement: callable(array $argv) returning array(int $exitcode, array $outputLines). */
+    /** Reemplazo opcional: callable(array $argv) que devuelve array(int $exitcode, array $outputLines). */
     public static $runner = NULL;
 
     static function loadValidators()
@@ -35,8 +35,8 @@ class paloSantoEmailRelayNetworks
     }
 
     /**
-     * Split the textarea content into networks (one per line, blank lines
-     * ignored). Returns array(valid networks, invalid entries).
+     * Divide el contenido del textarea en redes (una por línea, líneas en blanco
+     * ignoradas). Devuelve array(redes válidas, entradas inválidas).
      */
     static function parse($text)
     {
@@ -54,7 +54,7 @@ class paloSantoEmailRelayNetworks
         return array($valid, $invalid);
     }
 
-    /** Current content of the network table, or NULL when it cannot be read. */
+    /** Contenido actual de la tabla de redes, o NULL si no se puede leer. */
     static function read()
     {
         $file = isset($GLOBALS['ISSABEL_EMAIL_NETWORK_TABLE'])
@@ -63,7 +63,7 @@ class paloSantoEmailRelayNetworks
         return ($s === FALSE) ? NULL : $s;
     }
 
-    /** Write the validated networks through the root helper. Returns the exit code. */
+    /** Escribe las redes validadas mediante el helper root. Devuelve el código de salida. */
     static function save(array $networks, &$output = NULL)
     {
         return self::run(array_merge(array('relayconfig'), $networks), $output);

@@ -17,12 +17,12 @@
   $Id: disable_vacations.php,v 1.1 2011-05-01 05:09:57 Eduardo Cueva <ecueva@palosanto.com> Exp $ */
 
 /*
- * Root cron (/etc/cron.d/vacations, written by vacationconfig): for every
- * account with vacation = "yes", upload and activate vacations.sieve when
- * the period started, remove it (restoring the antispam script when the
- * account has one) and end the vacation in email.db when it expired.
- * Same rules as the vacations module; root-owned libraries only.
- * Installed root-owned as /usr/share/issabel/email/disable_vacations.php.
+ * Cron de root (/etc/cron.d/vacations, escrito por vacationconfig): para cada
+ * cuenta con vacation = "yes", sube y activa vacations.sieve cuando
+ * comenzó el período, lo elimina (restaurando el script antispam cuando la
+ * cuenta tiene uno) y finaliza las vacaciones en email.db cuando expiraron.
+ * Mismas reglas que el módulo vacations; solo bibliotecas propiedad de root.
+ * Instalado con dueño root como /usr/share/issabel/email/disable_vacations.php.
  */
 
 $__emailLib = (isset($GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir']))

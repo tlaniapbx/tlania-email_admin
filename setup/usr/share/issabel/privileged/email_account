@@ -24,22 +24,22 @@
   $Id: emailaccount.php,v 1.1 2012/03/21 11:32:00 rocio Exp $*/
 
 /*
- * Privileged helper: email domains and accounts (sqlite email.db, Postfix
- * main.cf through postconf -e, SASL sasldb through saslpasswd2, Cyrus
- * mailboxes through IMAP as the cyrus admin).
+ * Helper privilegiado: dominios y cuentas de email (sqlite email.db, Postfix
+ * main.cf mediante postconf -e, sasldb de SASL mediante saslpasswd2, buzones de Cyrus
+ * mediante IMAP como el admin de cyrus).
  *
  *  --createdomain DOMAIN
- *  --deletedomain DOMAIN                     (also every account in it)
+ *  --deletedomain DOMAIN                     (también cada cuenta dentro de él)
  *  --createaccount --domain DOMAIN --username USER --quota KIB --password-stdin
  *  --setaccountpassword --username ACCOUNT --password-stdin
  *  --deleteaccount --username ACCOUNT
  *  --reconstruct_mailbox --mailbox ACCOUNT
  *
- * "--opt value" and "--opt=value" are accepted. ACCOUNT is user@domain
- * (Cyrus virtdomains: yes) or user.domain (legacy). --password-stdin reads
- * the password from stdin (one line, trailing newline dropped); a password
- * on the command line (--password) is refused. Exit 0 on success, 1 on any
- * error ("ERR: ..." on stderr).
+ * "--opt value" y "--opt=value" se aceptan. ACCOUNT es user@domain
+ * (Cyrus virtdomains: yes) o user.domain (heredado). --password-stdin lee
+ * la contraseña de stdin (una línea, se descarta el salto de línea final); una contraseña
+ * en la línea de comandos (--password) se rechaza. Salida 0 si hay éxito, 1 ante cualquier
+ * error ("ERR: ..." en stderr).
  */
 
 $__emailLib = (isset($GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir']))
@@ -47,7 +47,7 @@ $__emailLib = (isset($GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir']))
 require_once $__emailLib.'/emailHelper.php';
 unset($__emailLib);
 
-// Realm of the legacy (no virtdomains) SASL accounts
+// Realm de las cuentas SASL heredadas (sin virtdomains)
 if (!defined('SASL_DOMAIN')) define('SASL_DOMAIN', 'example.com');
 
 if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
@@ -83,7 +83,7 @@ function ea_err($msg)
     return 1;
 }
 
-/** Password from stdin when --password-stdin was given, else FALSE. */
+/** Contraseña desde stdin cuando se dio --password-stdin, si no FALSE. */
 function ea_password(array $opts)
 {
     if (email_opt($opts, 'password-stdin') !== TRUE) return FALSE;
@@ -148,8 +148,8 @@ function ea_delete_domain($sOldDomain)
 }
 
 /**
- * Add or remove $sDomain in virtual_mailbox_domains (virtdomains) or
- * mydomain2 (legacy) with postconf -e, then reload Postfix.
+ * Agrega o quita $sDomain en virtual_mailbox_domains (virtdomains) o
+ * mydomain2 (heredado) con postconf -e, luego recarga Postfix.
  */
 function ea_postfix_domain($sDomain, $bAdd, $bVirt)
 {
@@ -175,7 +175,7 @@ function ea_postfix_domain($sDomain, $bAdd, $bVirt)
     return TRUE;
 }
 
-/** saslpasswd2 -p -c ACCOUNT [-u realm], password on stdin. */
+/** saslpasswd2 -p -c ACCOUNT [-u realm], contraseña por stdin. */
 function ea_sasl_set_password($sFullUsername, $sPassword, $bVirt)
 {
     $argv = array(email_path('saslpasswd2', '/usr/sbin/saslpasswd2'), '-p', '-c', $sFullUsername);
@@ -195,8 +195,8 @@ function ea_sasl_set_password($sFullUsername, $sPassword, $bVirt)
 
 function ea_sasl_delete($sAlias)
 {
-    // aliases come from email.db, which asterisk can write: never let one
-    // reach saslpasswd2 as an option or with control characters
+    // los alias vienen de email.db, en el que asterisk puede escribir: nunca dejar que uno
+    // llegue a saslpasswd2 como opción o con caracteres de control
     if (!is_string($sAlias) || !(email_valid_account($sAlias, TRUE) || email_valid_user($sAlias))) {
         fwrite(STDERR, "WARN: skipping invalid SASL user name from the database\n");
         return TRUE;
@@ -206,9 +206,9 @@ function ea_sasl_delete($sAlias)
 }
 
 /**
- * sasldb2 holds the account passwords: root:mail 0640 (cyrus, in group
- * mail, reads it through the sasldb auxprop plugin). saslpasswd2 creates
- * it world-readable.
+ * sasldb2 contiene las contraseñas de las cuentas: root:mail 0640 (cyrus, del grupo
+ * mail, la lee mediante el plugin auxprop sasldb). saslpasswd2 la crea
+ * legible por todos.
  */
 function ea_fix_sasldb()
 {
@@ -264,8 +264,8 @@ function ea_create_account(array $opts)
 }
 
 /*
- * Runs inside a transaction for an account verified not to exist: every
- * database update first, then the system-wide changes, undone on failure.
+ * Se ejecuta dentro de una transacción para una cuenta verificada como inexistente: primero cada
+ * actualización de la base de datos, luego los cambios del sistema, deshechos si hay un fallo.
  */
 function ea_internal_create_account($conn, $cyr, $sUsername, $sDomain, $sPassword, $sQuota, $bVirt)
 {
@@ -277,8 +277,8 @@ function ea_internal_create_account($conn, $cyr, $sUsername, $sDomain, $sPasswor
         return FALSE;
     }
     $sFull = $bVirt ? "{$sUsername}@{$sDomain}" : "{$sUsername}.{$sDomain}";
-    // The password lives only in sasldb2 (Cyrus authenticates there); email.db,
-    // readable by the web user, keeps an empty value.
+    // La contraseña vive solo en sasldb2 (Cyrus autentica ahí); email.db,
+    // legible por el usuario web, mantiene un valor vacío.
     $conn->prepare('INSERT INTO accountuser (id_domain, username, password, quota) VALUES (?, ?, ?, ?)')
         ->execute(array($idDomain, $sFull, '', (int)$sQuota));
     $conn->prepare('INSERT INTO virtual (username, alias) VALUES (?, ?)')
@@ -309,7 +309,7 @@ function ea_internal_create_account($conn, $cyr, $sUsername, $sDomain, $sPasswor
     return TRUE;
 }
 
-/** Remove aliases, account row, mailbox and SASL users of one account. */
+/** Elimina alias, fila de cuenta, buzón y usuarios SASL de una cuenta. */
 function ea_internal_delete_account($conn, $cyr, $sUser, $bVirt)
 {
     $sth = $conn->prepare('SELECT alias FROM virtual WHERE username = ? ORDER BY alias');
@@ -375,7 +375,7 @@ function ea_set_account_password(array $opts)
             $conn->rollBack();
             return ea_err('Specified username not found');
         }
-        // only sasldb2 keeps the password; clear any legacy copy in email.db
+        // solo sasldb2 conserva la contraseña; borrar cualquier copia heredada en email.db
         $conn->prepare("UPDATE accountuser SET password = '' WHERE username = ?")
             ->execute(array($sUsername));
         $bSuccess = ea_sasl_set_password($sUsername, $sPassword, $bVirt);
@@ -387,7 +387,7 @@ function ea_set_account_password(array $opts)
     return $bSuccess ? 0 : 1;
 }
 
-/** Repair a mailbox tree: reconstruct -r -f and cyr_quota -f as cyrus. */
+/** Repara un árbol de buzón: reconstruct -r -f y cyr_quota -f como cyrus. */
 function ea_reconstruct_mailbox(array $opts)
 {
     $sMailbox = email_opt($opts, 'mailbox');

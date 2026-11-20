@@ -1,8 +1,8 @@
 <?php
 /*
- * Accept/reject tables for the shared validators (D8) in
+ * Tablas de aceptar/rechazar de los validadores compartidos (D8) en
  * setup/usr/share/issabel/libs/email/emailValidate.php.
- * Run: php tests/e2_validate_test.php   (exit 1 on any failure)
+ * Ejecutar: php tests/e2_validate_test.php   (salida 1 ante cualquier fallo)
  */
 require __DIR__.'/e2_testlib.inc.php';
 
@@ -83,7 +83,7 @@ foreach ($tables as $f => $t) {
         check($f($v) === FALSE, "$f rejects non-string ".gettype($v));
 }
 
-// Pathological input must not hang (catastrophic backtracking) nor match
+// La entrada patológica no debe colgarse (backtracking catastrófico) ni coincidir
 $t0 = microtime(TRUE);
 $evil = str_repeat('a', 60).'!';
 if (function_exists('email_valid_user')) check(email_valid_user($evil) === FALSE, 'email_valid_user rejects long non-matching input');

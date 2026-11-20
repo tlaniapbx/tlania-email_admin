@@ -1,20 +1,20 @@
 <?php
 /*
- * Shared fixture for the e4_* tests (web side of email_admin: paloEmail,
- * email_accounts, email_domains, vacations, antispam, email_stats, webmail
- * plugin). Plain PHP CLI, no Issabel installation, network, root or docker:
- *  - framework classes (paloDB, paloForm, paloSantoGrid, paloACL, Smarty,
- *    cyradm) are small recording fakes defined here;
- *  - every process paloEmail would start goes through paloEmail::$runner,
- *    which records argv and stdin;
- *  - the shared validators come from the repository copy of
- *    setup/usr/share/issabel/libs/email/emailValidate.php when present, or
- *    from a stub with the same function names written to the scratch dir;
- *  - index.php functions are extracted with token_get_all() and eval'd.
+ * Fixture compartido de las pruebas e4_* (lado web de email_admin: paloEmail,
+ * email_accounts, email_domains, vacations, antispam, email_stats, plugin
+ * webmail). PHP CLI simple, sin instalación de Issabel, red, root ni docker:
+ *  - las clases del framework (paloDB, paloForm, paloSantoGrid, paloACL, Smarty,
+ *    cyradm) son pequeños falsos que registran, definidos aquí;
+ *  - todo proceso que paloEmail iniciaría pasa por paloEmail::$runner,
+ *    que registra argv y stdin;
+ *  - los validadores compartidos vienen de la copia del repositorio de
+ *    setup/usr/share/issabel/libs/email/emailValidate.php cuando existe, o
+ *    de un stub con los mismos nombres de función escrito en el directorio temporal;
+ *  - las funciones de index.php se extraen con token_get_all() y se evalúan con eval.
  *
- * E4_REPO=<checkout> tests another tree (used to observe RED on the base).
- * Scratch files live in a mktemp-like directory under the system temp dir
- * and are removed at exit.
+ * E4_REPO=<checkout> prueba otro árbol (usado para observar RED sobre la base).
+ * Los archivos temporales viven en un directorio tipo mktemp bajo el directorio temporal del sistema
+ * y se eliminan al salir.
  */
 
 error_reporting(E_ALL);
@@ -35,7 +35,7 @@ function check($name, $ok, $detail = '')
     if (!$ok) $failures++;
 }
 
-/* Run one group of checks; an uncaught error fails the group, not the run. */
+/* Ejecuta un grupo de comprobaciones; un error no capturado hace fallar el grupo, no la ejecución. */
 function section($name, callable $fn)
 {
     $GLOBALS['php_messages'] = array();
@@ -56,7 +56,7 @@ function finish()
     exit($failures == 0 ? 0 : 1);
 }
 
-/* Source of a top-level function from $file (keyword to closing brace), or NULL. */
+/* Código fuente de una función de nivel superior de $file (desde la palabra clave hasta la llave de cierre), o NULL. */
 function extract_function($file, $name)
 {
     if (!is_file($file)) return NULL;
@@ -82,7 +82,7 @@ function extract_function($file, $name)
     return NULL;
 }
 
-/* Names of all top-level functions in $file. */
+/* Nombres de todas las funciones de nivel superior de $file. */
 function file_functions($file)
 {
     $names = array();
@@ -103,10 +103,10 @@ function file_functions($file)
 }
 
 /*
- * Load every function of a module index.php under a prefix-free name. The
- * modules all define getAction(), createFieldForm()... so each module is
- * loaded in its own process (one module per test section is not enough);
- * callers load only one index.php per process, or rename with $suffix.
+ * Carga cada función de un index.php de módulo bajo un nombre sin prefijo. Los
+ * módulos definen todos getAction(), createFieldForm()... así que cada módulo se
+ * carga en su propio proceso (un módulo por sección de prueba no basta);
+ * los llamadores cargan solo un index.php por proceso, o renombran con $suffix.
  */
 function load_module($file)
 {
@@ -129,7 +129,7 @@ register_shutdown_function(function () use ($scratch) {
     rmdir($scratch);
 });
 
-/* Root-owned libraries: repository copy when W2's files exist, else stubs. */
+/* Bibliotecas propiedad de root: copia del repositorio cuando existen los archivos de W2, si no stubs. */
 $libdir = "$repo/setup/usr/share/issabel/libs/email";
 if (!is_file("$libdir/emailValidate.php")) {
     $libdir = "$scratch/libs-email";
@@ -149,7 +149,7 @@ PHP
 }
 $GLOBALS['EMAIL_ADMIN_PATHS'] = array('libdir' => $libdir);
 
-/* Include path: stub framework files first, then the repository. */
+/* Ruta de include: primero los archivos stub del framework, luego el repositorio. */
 $stubs = "$scratch/stubs";
 foreach (array('libs', 'configs', 'modules/email_accounts/libs', 'modules/userlist/libs') as $d)
     mkdir("$stubs/$d", 0700, TRUE);
@@ -157,8 +157,8 @@ foreach (array('libs/paloSantoDB.class.php', 'libs/misc.lib.php', 'libs/paloSant
     'libs/paloSantoForm.class.php', 'libs/paloSantoConfig.class.php', 'libs/paloSantoACL.class.php',
     'libs/paloSantoGraphImage.lib.php', 'configs/email.conf.php', 'libs/cyradm.php') as $f)
     file_put_contents("$stubs/$f", "<?php\n");
-// The web copy of paloEmail lives in email_accounts/libs (W1 spec); on the
-// base tree it is setup/paloSantoEmail.class.php installed to libs/.
+// La copia web de paloEmail vive en email_accounts/libs (spec W1); en el
+// árbol base es setup/paloSantoEmail.class.php instalado en libs/.
 file_put_contents("$stubs/modules/email_accounts/libs/paloSantoEmail.class.php",
     "<?php\nrequire_once ".var_export("$repo/setup/paloSantoEmail.class.php", TRUE).";\n");
 file_put_contents("$stubs/libs/paloSantoEmail.class.php",
@@ -166,13 +166,13 @@ file_put_contents("$stubs/libs/paloSantoEmail.class.php",
 set_include_path("$stubs".PATH_SEPARATOR.$repo);
 chdir($scratch);
 
-/* ------------------------------------------------- framework stand-ins */
+/* sustitutos del framework */
 
 function _tr($s) { return $s; }
 function load_language_module($m) {}
 function load_language($p = '') {}
 function isPostfixToIssabel2() { return TRUE; }
-// The framework returns NULL when cyrususerpwd is not configured
+// El framework devuelve NULL cuando cyrususerpwd no está configurado
 function obtenerClaveCyrusAdmin($p = '') { return array_key_exists('e4_cyrus_pw', $GLOBALS) ? $GLOBALS['e4_cyrus_pw'] : 'adminpass'; }
 function getParameter($p)
 {
@@ -182,8 +182,8 @@ function getParameter($p)
 }
 function displayGraph() {}
 
-$db_log = array();          // array(method, sql, params)
-$db_handler = NULL;         // callable(method, sql, params) => result
+$db_log = array();          // array(método, sql, parámetros)
+$db_handler = NULL;         // callable(método, sql, parámetros) => resultado
 class paloDB
 {
     public $errMsg = '';
@@ -252,7 +252,7 @@ class paloSantoGrid
 
 class paloACL
 {
-    // By reference, as the framework class: catches "new paloACL(new paloDB())"
+    // Por referencia, como la clase del framework: detecta "new paloACL(new paloDB())"
     function __construct(&$db = NULL) {}
     function getIdUser($u) { return 1; }
     function getUserProfile($id, $r) { return isset($GLOBALS['acl_profile']) ? $GLOBALS['acl_profile'] : FALSE; }
@@ -261,7 +261,7 @@ class paloACL
     function saveUserProfile($id, $r, $props) { $GLOBALS['acl_saved'] = $props; return TRUE; }
 }
 
-/* IMAP is never reached: login always fails. */
+/* Nunca se llega a IMAP: el login siempre falla. */
 class cyradm
 {
     function imap_login() { return FALSE; }
@@ -280,7 +280,7 @@ $_SESSION = array('issabel_user' => 'admin');
 /* ------------------------------------------------------- process runner */
 
 $run_log = array();         // array(argv, stdin)
-$run_handler = NULL;        // callable(argv, stdin) => array(exit, lines)
+$run_handler = NULL;        // callable(argv, stdin) => array(salida, líneas)
 
 require_once "$repo/setup/paloSantoEmail.class.php";
 if (property_exists('paloEmail', 'runner')) {
@@ -305,7 +305,7 @@ function reset_state()
     $_FILES = array();
 }
 
-/* Calls to issabel-helper recorded since the last reset. */
+/* Llamadas a issabel-helper registradas desde el último reinicio. */
 function helper_calls()
 {
     $r = array();

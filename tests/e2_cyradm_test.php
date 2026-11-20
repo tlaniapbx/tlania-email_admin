@@ -1,11 +1,11 @@
 <?php
 /*
- * Tests for the root IMAP admin library
- * setup/usr/share/issabel/libs/email/cyradm.php over a scripted transport
- * (no socket): RFC 3501 quoting/literals, CR/LF and control characters
- * refused before anything is sent, no default admin password, connection
- * errors returned instead of fatal.
- * Run: php tests/e2_cyradm_test.php   (exit 1 on any failure)
+ * Pruebas de la biblioteca root de administración IMAP
+ * setup/usr/share/issabel/libs/email/cyradm.php sobre un transporte guionado
+ * (sin socket): entrecomillado/literales RFC 3501, caracteres CR/LF y de control
+ * rechazados antes de enviar nada, sin contraseña de admin por defecto, errores
+ * de conexión devueltos en lugar de fatales.
+ * Ejecutar: php tests/e2_cyradm_test.php   (salida 1 ante cualquier fallo)
  */
 require __DIR__.'/e2_testlib.inc.php';
 
@@ -16,7 +16,7 @@ if (!is_file($lib)) finish();
 
 $warnings = array();
 set_error_handler(function ($no, $str, $file, $line) use (&$warnings) {
-    if (!(error_reporting() & $no)) return TRUE;    // @-silenced
+    if (!(error_reporting() & $no)) return TRUE;    // silenciado con @
     $warnings[] = "$str at $file:$line";
     return TRUE;
 });
@@ -40,8 +40,8 @@ check(strpos($t->written, "A0001 LOGIN \"cyrus\" \"pa\\\"ss\\\\word\"\r\n") === 
 $c->imap_logout();
 check(strpos($t->written, "A0002 LOGOUT\r\n") !== FALSE, 'LOGOUT sent');
 
-// --- 8-bit password goes as a synchronizing literal
-// Admin acting for a user (SASL PLAIN authzid): no user password needed
+// --- una contraseña de 8 bits va como literal de sincronización
+// Admin actuando por un usuario (authzid de SASL PLAIN): no se necesita contraseña de usuario
 $t = new e2_fake_transport(array($GREET, $OK, "* BYE\r\n{TAG} OK bye\r\n"));
 $c = new cyradm(array_merge($CFG, array('AUTHZ' => 'john@example.com')), $t);
 check($c->imap_login() === TRUE, 'proxy login as the admin for a user');
@@ -57,7 +57,7 @@ $c = new cyradm(array_merge($CFG, array('PASS' => 'pässwörd')), $t);
 check($c->imap_login() === TRUE, 'login with 8-bit password succeeds');
 check($t->written === "A0001 LOGIN \"cyrus\" {10}\r\npässwörd\r\n", '8-bit password sent as literal {10}');
 
-// --- password with CR/LF is refused, nothing sent
+// --- una contraseña con CR/LF se rechaza, no se envía nada
 $t = new e2_fake_transport(array($GREET, $OK));
 $c = new cyradm(array_merge($CFG, array('PASS' => "x\r\nA9 DELETE user/boss")), $t);
 check($c->imap_login() === FALSE, 'login refuses a password with CR/LF');
@@ -87,7 +87,7 @@ check($c->deletemb('user/john@example.com') === TRUE, 'deletemb OK');
 check(strpos($t->written, "SETACL \"user/john@example.com\" \"cyrus\" \"lrswipcda\"\r\nA0006 DELETE \"user/john@example.com\"\r\n") !== FALSE,
     'deletemb grants admin ACL then DELETE');
 
-// --- NO answer
+// --- respuesta NO
 $t = new e2_fake_transport(array($GREET, $OK, "{TAG} NO Mailbox already exists\r\n"));
 $c = new cyradm($CFG, $t);
 $c->imap_login();
@@ -106,7 +106,7 @@ check(is_array($q) && $q['used'] === '10' && $q['qmax'] === '102400', 'getquota 
 $q = $c->getquota('user/none@example.com');
 check(is_array($q) && $q['used'] === 'NOT-SET' && $q['qmax'] === 'NOT-SET', 'getquota NOT-SET on NO');
 
-// --- LIST with a literal mailbox name, legacy GetFolders conversion
+// --- LIST con un nombre de buzón literal, conversión GetFolders heredada
 $t = new e2_fake_transport(array($GREET, $OK,
     "* LIST (\\HasNoChildren) \"/\" \"user/john@example.com\"\r\n".
     "* LIST (\\HasNoChildren) \"/\" {25}\r\nuser/john/Spam@example.com\r\n{TAG} OK done\r\n",
@@ -119,7 +119,7 @@ check(strpos($t->written, "A0002 LIST \"\" \"user/john*\"\r\n") !== FALSE, 'LIST
 $g = $c->GetFolders('user/john');
 check($g === array('user/john@example/com'), 'GetFolders keeps the legacy dot-to-slash output');
 
-// --- spam cleanup primitives
+// --- primitivas de limpieza de spam
 $t = new e2_fake_transport(array($GREET, $OK, "* 3 EXISTS\r\n{TAG} OK [READ-WRITE] done\r\n",
     "* SEARCH 3 5 7\r\n{TAG} OK done\r\n", $OK, $OK));
 $c = new cyradm($CFG, $t);
@@ -133,7 +133,7 @@ check($c->expunge() === TRUE, 'expunge OK');
 check($c->search_before("01-Nov-2026\r\nA9 LOGOUT") === FALSE, 'search_before refuses a bad date');
 check($c->store_deleted(array('3:*')) === FALSE, 'store_deleted refuses non-integer UIDs');
 
-// --- legacy command(): tag replaced, CR/LF refused
+// --- command() heredado: etiqueta reemplazada, CR/LF rechazados
 $t = new e2_fake_transport(array($GREET, $OK, $OK));
 $c = new cyradm($CFG, $t);
 $c->imap_login();
@@ -141,7 +141,7 @@ check($c->command('. subscribe Spam') !== FALSE, 'legacy command() OK');
 check(strpos($t->written, "A0002 subscribe Spam\r\n") !== FALSE, 'legacy command tag replaced');
 check($c->command(". subscribe Spam\r\nA9 DELETE x") === FALSE, 'legacy command refuses CR/LF');
 
-// --- connection error is returned, not fatal
+// --- el error de conexión se devuelve, no es fatal
 $t = new e2_fake_transport(array(), FALSE);
 $c = new cyradm($CFG, $t);
 check($c->imap_login() === FALSE, 'login FALSE when connect fails');
@@ -150,11 +150,11 @@ check($c->createmb('user/x@example.com') === FALSE, 'commands FALSE when not con
 $c->imap_logout();
 check(TRUE, 'logout without connection does not crash');
 
-// --- real socket to a closed port: still no fatal/warning
+// --- socket real a un puerto cerrado: sigue sin haber fatal/advertencia
 $c = new cyradm(array_merge($CFG, array('HOST' => '127.0.0.1', 'PORT' => 1)));
 check($c->imap_login() === FALSE, 'login FALSE against a closed port');
 
-// --- no password configured: no connection attempted, no fallback
+// --- sin contraseña configurada: no se intenta ninguna conexión, sin alternativa
 unset($GLOBALS['CYRUS']);
 $t = new e2_fake_transport(array($GREET, $OK));
 $c = new cyradm(NULL, $t);

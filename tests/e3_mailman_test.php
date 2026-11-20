@@ -1,9 +1,9 @@
 <?php
 /*
- * mailman_config helper (D4): Mailman is not packaged for EL10, so every
- * verb refuses with exit code 2 and a clear message, writes nothing and
- * runs no program. Unknown verbs keep exit code 1.
- * Run: php tests/e3_mailman_test.php   (exit 1 on any failure)
+ * helper mailman_config (D4): Mailman no está empaquetado para EL10, por lo que cada
+ * verbo se rechaza con código de salida 2 y un mensaje claro, no escribe nada y
+ * no ejecuta ningún programa. Los verbos desconocidos mantienen el código de salida 1.
+ * Ejecutar: php tests/e3_mailman_test.php   (salida 1 ante cualquier fallo)
  */
 require __DIR__.'/e3_lib.inc.php';
 

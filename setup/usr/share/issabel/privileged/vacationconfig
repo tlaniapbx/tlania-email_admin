@@ -28,13 +28,13 @@
 */
 
 /*
- * Privileged helper: daily cron that starts and ends the vacation
- * auto-replies (/usr/share/issabel/email/disable_vacations.php).
+ * Helper privilegiado: cron diario que inicia y finaliza las respuestas
+ * automáticas de vacaciones (/usr/share/issabel/email/disable_vacations.php).
  *
- *  create_cron   write /etc/cron.d/vacations (root-owned 0644, fixed content)
- *  exist_cron    exit 0 when the cron file exists, 1 otherwise
+ *  create_cron   escribe /etc/cron.d/vacations (propiedad de root 0644, contenido fijo)
+ *  exist_cron    sale con 0 cuando existe el archivo cron, 1 en otro caso
  *
- * Any other argument: exit 1.
+ * Cualquier otro argumento: sale con 1.
  */
 
 $__emailLib = (isset($GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir']))

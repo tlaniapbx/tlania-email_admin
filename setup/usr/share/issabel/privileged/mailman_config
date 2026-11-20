@@ -26,13 +26,13 @@
 */
 
 /*
- * Mailing list (Mailman) management.
+ * Gestión de listas de correo (Mailman).
  *
- * Mailman is not packaged for EL10 (neither Mailman 2 nor 3), so every
- * verb refuses with exit code 2 and a message on stderr. Nothing is
- * written: no alias file, no Postfix virtual map, no temporary files.
- * The verbs are kept so callers get a clear answer instead of a failure
- * of a missing program.
+ * Mailman no está empaquetado para EL10 (ni Mailman 2 ni 3), por lo que cada
+ * verbo se rechaza con código de salida 2 y un mensaje en stderr. No se
+ * escribe nada: ni archivo de alias, ni mapa virtual de Postfix, ni archivos temporales.
+ * Los verbos se conservan para que los llamadores obtengan una respuesta clara en lugar de un fallo
+ * por un programa ausente.
  */
 
 $GLOBALS['MM_VERBS'] = array(

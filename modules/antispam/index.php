@@ -23,15 +23,15 @@
 
 function _moduleContent(&$smarty, $module_name)
 {
-    // the module configuration below fills these globals
+    // la configuración del módulo de abajo rellena estos globales
     global $arrConf, $arrConfModule;
-    //include issabel framework
+    //incluir el framework de issabel
     include_once "libs/paloSantoGrid.class.php";
     include_once "libs/paloSantoForm.class.php";
     include_once "libs/paloSantoConfig.class.php";
     include_once "configs/email.conf.php";
     include_once "modules/email_accounts/libs/paloSantoEmail.class.php";
-    //include module files
+    //incluir archivos del módulo
     include_once "modules/$module_name/configs/default.conf.php";
     include_once "modules/$module_name/libs/paloSantoAntispam.class.php";
 
@@ -41,7 +41,7 @@ function _moduleContent(&$smarty, $module_name)
     global $arrConfModule;
     $arrConf = array_merge($arrConf,$arrConfModule);
 
-    //folder path for custom templates
+    //ruta de las plantillas personalizadas
     $base_dir=dirname($_SERVER['SCRIPT_FILENAME']);
     $templates_dir=(isset($arrConfModule['templates_dir']))?$arrConfModule['templates_dir']:'themes';
     $local_templates_dir="$base_dir/modules/$module_name/".$templates_dir.'/'.$arrConf['theme'];

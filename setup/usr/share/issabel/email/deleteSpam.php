@@ -1,11 +1,11 @@
 #!/usr/bin/php
 <?php
 /*
- * Root cron (/etc/cron.d/checkSpamFolder.cron, written by spamconfig):
- * delete the messages older than DAYS (1-365) from every account's Spam
- * folder, as the Cyrus admin over IMAP.
- * Usage: deleteSpam.php DAYS
- * Installed root-owned as /usr/share/issabel/email/deleteSpam.php.
+ * Cron de root (/etc/cron.d/checkSpamFolder.cron, escrito por spamconfig):
+ * elimina los mensajes con más de DAYS (1-365) días de la carpeta Spam de cada cuenta,
+ * como el admin de Cyrus por IMAP.
+ * Uso: deleteSpam.php DAYS
+ * Instalado con dueño root como /usr/share/issabel/email/deleteSpam.php.
  */
 
 $__emailLib = (isset($GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir']))

@@ -1,21 +1,21 @@
 <?php
 /*
- * Line transport shared by the root IMAP (cyradm.php) and ManageSieve
- * (sieve-php.lib.php) clients. The TCP implementation is the default; the
- * test suite injects a scripted object with the same methods.
+ * Transporte de líneas compartido por los clientes IMAP root (cyradm.php) y ManageSieve
+ * (sieve-php.lib.php). La implementación TCP es la predeterminada; la
+ * suite de pruebas inyecta un objeto guionado con los mismos métodos.
  *
- * Installed root-owned 0644 as /usr/share/issabel/libs/email/emailTransport.php.
+ * Instalado con dueño root 0644 como /usr/share/issabel/libs/email/emailTransport.php.
  */
 
 interface email_transport
 {
-    /** Connect; FALSE on failure (reason in lastError()). */
+    /** Conecta; FALSE si falla (motivo en lastError()). */
     public function open($host, $port, $timeout);
-    /** Write all of $data; FALSE on failure. */
+    /** Escribe todo $data; FALSE si falla. */
     public function write($data);
-    /** One line including its "\n", or FALSE on EOF/error. */
+    /** Una línea incluyendo su "\n", o FALSE ante EOF/error. */
     public function readLine();
-    /** Up to $n bytes, or FALSE on EOF/error. */
+    /** Hasta $n bytes, o FALSE ante EOF/error. */
     public function read($n);
     public function close();
     public function lastError();
@@ -90,7 +90,7 @@ class email_socket_transport implements email_transport
         return $this->error;
     }
 
-    /** Underlying stream (legacy callers that write to $sieve->fp). */
+    /** Stream subyacente (llamadores heredados que escriben en $sieve->fp). */
     public function stream()
     {
         return $this->fp;

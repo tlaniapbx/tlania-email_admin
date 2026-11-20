@@ -1,10 +1,10 @@
 <?php
 /*
- * remotesmtp helper (S3 S4 S5): values validated with anchored rules, the
- * password only on stdin, main.cf changed with "postconf -e" argv, SASL
- * credentials in sasl/passwd (0600) + "postmap lmdb:", postfix reloaded
- * with systemctl argv, database rolled back on failure.
- * Run: php tests/e3_remotesmtp_test.php   (exit 1 on any failure)
+ * helper remotesmtp (S3 S4 S5): valores validados con reglas ancladas, la
+ * contraseña solo por stdin, main.cf modificado con argv de "postconf -e", credenciales
+ * SASL en sasl/passwd (0600) + "postmap lmdb:", postfix recargado
+ * con argv de systemctl, base de datos revertida ante un fallo.
+ * Ejecutar: php tests/e3_remotesmtp_test.php   (salida 1 ante cualquier fallo)
  */
 require __DIR__.'/e3_lib.inc.php';
 
@@ -45,7 +45,7 @@ function rs($args, $stdin = '', $env = array())
     return run_helper('remotesmtp', 'rs_main', $args, $paths, $stdin, $env);
 }
 
-/** The "postconf -e" settings as key => value. */
+/** Los ajustes de "postconf -e" como clave => valor. */
 function postconf_settings()
 {
     $r = array();
@@ -71,7 +71,7 @@ function argv_contains($needle)
     return FALSE;
 }
 
-// ------------------------------------------------ enable relay with auth + TLS
+// habilitar relay con auth + TLS
 fresh_db($db);
 $secret = 'S3cret pass!';
 list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp.example.com', '--port', '587',
@@ -105,7 +105,7 @@ check($rows['relayhost'] === 'smtp.example.com' && $rows['port'] === '587' && $r
 check(no_newline_in_argv(), 'no argv value contains a newline');
 check($rows['password'] === '', 'email.db keeps no copy of the relay password (only sasl/passwd, root 0600)');
 
-// --keep-password: same user, the password already in sasl/passwd is reused
+// --keep-password: mismo usuario, se reutiliza la contraseña que ya está en sasl/passwd
 e3_reset_calls();
 list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp2.example.com', '--port', '465',
     '--user', 'bob@example.com', '--keep-password', '--tls'));
@@ -118,7 +118,7 @@ check($rc === 1 && strpos($err, 'no stored password') !== FALSE
 list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp2.example.com', '--user', 'bob@example.com', '--keep-password', '--password-stdin'), "x\n");
 check($rc === 1, '--keep-password and --password-stdin together are refused');
 
-// A second run does not recreate an existing certificate
+// Una segunda ejecución no recrea un certificado existente
 list($rc) = rs(array('--enableremote', '--relay', 'smtp.example.com', '--port', '587',
     '--user', 'bob@example.com', '--password-stdin', '--tls'), $secret);
 check($rc === 0 && count(e3_calls_of('make-dummy-cert')) == 0, 'existing TLS certificate is kept');
@@ -156,20 +156,20 @@ foreach ($hostile as $name => $case) {
 check(file_get_contents("$etc/sasl/passwd") === $baseline, 'refused input leaves sasl/passwd untouched');
 check(db_rows($db) === array('relayhost' => 'old.example.com', 'status' => 'on'), 'refused input leaves email.db untouched');
 
-// The password is never accepted on the command line
+// La contraseña nunca se acepta en la línea de comandos
 list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp.example.com', '--user', 'bob', '--pass', 'secret'));
 check($rc !== 0 && strpos($err, 'password-stdin') !== FALSE && count(e3_calls()) == 0, '--pass is refused');
 list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp.example.com', '--user', 'bob', '--pass=secret'));
 check($rc !== 0 && count(e3_calls()) == 0, '--pass=VALUE is refused');
 
-// ------------------------------------------------ failure rolls the database back
+// un fallo revierte la base de datos
 fresh_db($db);
 list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp.example.com', '--port', '25'), '', array('STUB_FAIL' => 'postconf'));
 check($rc === 1 && strpos($err, 'ERR: failed to update main.cf') !== FALSE, 'postconf failure is reported');
 check(db_rows($db) === array('relayhost' => 'old.example.com', 'status' => 'on'), 'postconf failure rolls email.db back');
 check(count(e3_calls_of('systemctl')) == 0, 'no reload after a failure');
 
-// The sasl directory must not be a symlink
+// El directorio sasl no debe ser un enlace simbólico
 fresh_db($db);
 e3_rrmdir("$etc/sasl");
 mkdir("$E3_TMP/elsewhere", 0700);

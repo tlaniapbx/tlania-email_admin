@@ -35,18 +35,18 @@ class paloEmail {
 
     const HELPER = '/usr/bin/issabel-helper';
 
-    /* Root-owned shared libraries (cyradm.php, sieve-php.lib.php,
-     * emailValidate.php). Tests override it with
+    /* Bibliotecas compartidas propiedad de root (cyradm.php, sieve-php.lib.php,
+     * emailValidate.php). Las pruebas la sobrescriben con
      * $GLOBALS['EMAIL_ADMIN_PATHS']['libdir']. */
     const LIBDIR = '/usr/share/issabel/libs/email';
 
-    /* Session key and form field of the CSRF token shared by the modules. */
+    /* Clave de sesión y campo de formulario del token CSRF compartido por los módulos. */
     const CSRF_SESSION = 'email_admin_csrf';
     const CSRF_FIELD = 'email_csrf';
 
     /**
-     * Optional replacement for process execution:
-     * callable(array $argv, string|NULL $stdin) returning
+     * Reemplazo opcional de la ejecución de procesos:
+     * callable(array $argv, string|NULL $stdin) que devuelve
      * array(int $exitcode, array $outputLines).
      */
     public static $runner = NULL;
@@ -72,7 +72,7 @@ class paloEmail {
 
     /* ------------------------------------------------------------ helpers */
 
-    /** Path of one of the root-owned email libraries. */
+    /** Ruta de una de las bibliotecas de correo propiedad de root. */
     static function libPath($file)
     {
         $dir = isset($GLOBALS['EMAIL_ADMIN_PATHS']['libdir'])
@@ -81,8 +81,8 @@ class paloEmail {
     }
 
     /**
-     * Run one of the shared validators of emailValidate.php
-     * (email_valid_<kind>). Fails closed when the library is missing.
+     * Ejecuta uno de los validadores compartidos de emailValidate.php
+     * (email_valid_<kind>). Falla de forma cerrada cuando falta la biblioteca.
      */
     static function valid($kind, $value)
     {
@@ -97,8 +97,8 @@ class paloEmail {
     }
 
     /**
-     * Mail account name as stored in accountuser: user@domain (virtual
-     * domains) or the legacy user.domain form.
+     * Nombre de cuenta de correo como se guarda en accountuser: user@domain (dominios
+     * virtuales) o la forma heredada user.domain.
      */
     static function validAccountName($username)
     {
@@ -109,7 +109,7 @@ class paloEmail {
             && self::valid('domain', substr($username, $p + 1));
     }
 
-    /** Passwords travel on the helper's stdin: one line, no NUL. */
+    /** Las contraseñas viajan por el stdin del helper: una línea, sin NUL. */
     static function validPassword($password)
     {
         return is_string($password) && $password !== ''
@@ -117,7 +117,7 @@ class paloEmail {
             && strpbrk($password, "\r\n\0") === FALSE;
     }
 
-    /** Make sure the cyradm class is loaded (root-owned copy first). */
+    /** Asegura que la clase cyradm esté cargada (primero la copia propiedad de root). */
     static function loadCyradm()
     {
         if (class_exists('cyradm', FALSE)) return TRUE;
@@ -127,10 +127,10 @@ class paloEmail {
     }
 
     /**
-     * Run a command from an argv array (no shell). $stdin, when not NULL, is
-     * written to the process standard input (used for passwords, which never
-     * go on the command line). $output receives stdout+stderr in lines.
-     * Returns the exit code, -1 when the process could not be started.
+     * Ejecuta un comando desde un array argv (sin shell). $stdin, cuando no es NULL, se
+     * escribe en la entrada estándar del proceso (usado para contraseñas, que nunca
+     * van en la línea de comandos). $output recibe stdout+stderr en líneas.
+     * Devuelve el código de salida, -1 si el proceso no pudo iniciarse.
      */
     static function runCommand(array $argv, $stdin = NULL, &$output = NULL)
     {
@@ -162,14 +162,14 @@ class paloEmail {
         return $ret;
     }
 
-    /** Run issabel-helper with the given arguments (helper name first). */
+    /** Ejecuta issabel-helper con los argumentos dados (primero el nombre del helper). */
     static function runHelper(array $args, $stdin = NULL, &$output = NULL)
     {
         array_unshift($args, self::HELPER);
         return self::runCommand($args, $stdin, $output);
     }
 
-    /** Plain-text error from helper output: last "ERR: ..." line or all output. */
+    /** Error en texto plano de la salida del helper: la última línea "ERR: ..." o toda la salida. */
     static function helperError(array $output)
     {
         $msg = '';
@@ -195,7 +195,7 @@ class paloEmail {
 
     /* ---------------------------------------------------------------- CSRF */
 
-    /** Per-session token every email_admin write form sends back. */
+    /** Token por sesión que envía de vuelta cada formulario de escritura de email_admin. */
     static function csrfToken()
     {
         if (!isset($_SESSION[self::CSRF_SESSION]) || !is_string($_SESSION[self::CSRF_SESSION])
@@ -213,7 +213,7 @@ class paloEmail {
             && hash_equals($_SESSION[self::CSRF_SESSION], $token);
     }
 
-    /** Token sent with the current request (POST first, then GET). */
+    /** Token enviado con la solicitud actual (primero POST, luego GET). */
     static function csrfRequestValid()
     {
         $t = NULL;
@@ -366,7 +366,7 @@ class paloEmail {
 
     /**
      * Procedimiento para crear una nueva cuenta en la base de datos y en el
-     * sistema. The password goes to the helper on stdin.
+     * sistema. La contraseña va al helper por stdin.
      *
      * @param   string  $domain     Dominio donde crear la cuenta
      * @param   string  $username   Usuario SIN DOMINIO
@@ -442,7 +442,7 @@ class paloEmail {
             '--username', $username));
     }
 
-    //***** new functions from email_functions.lib.php ***************************************************************/
+    //***** nuevas funciones de email_functions.lib.php ***************************************************************/
 
     function getListByDomain($id_domain)
     {

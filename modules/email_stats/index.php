@@ -20,14 +20,14 @@
   | The Initial Developer of the Original Code is PaloSanto Solutions    |
   +----------------------------------------------------------------------+
   $Id: index.php,v 1.1 2011-06-01 10:06:04 Alberto Santos asantos@palosanto.com Exp $ */
-// The charts are drawn in the browser with the framework copy of Chart.js
+// Los gráficos se dibujan en el navegador con la copia del framework de Chart.js
 // (libs/js/chart.js).
 
 function _moduleContent(&$smarty, $module_name)
 {
-    // the module configuration below fills these globals
+    // la configuración del módulo de abajo rellena estos globales
     global $arrConf, $arrConfModule;
-    //include module files
+    //incluir archivos del módulo
     include_once "modules/$module_name/configs/default.conf.php";
     include_once "modules/$module_name/libs/paloSantoPostfixStats.class.php";
 
@@ -40,7 +40,7 @@ function _moduleContent(&$smarty, $module_name)
     global $arrConfModule;
     $arrConf = array_merge($arrConf,$arrConfModule);
 
-    //folder path for custom templates
+    //ruta de las plantillas personalizadas
     $templates_dir=(isset($arrConf['templates_dir']))?$arrConf['templates_dir']:'themes';
     $local_templates_dir="$base_dir/modules/$module_name/".$templates_dir.'/'.$arrConf['theme'];
 
@@ -55,9 +55,9 @@ function _moduleContent(&$smarty, $module_name)
 }
 
 /**
- * The three incoming email charts (by hour, day and month) as a JSON list
- * that can be embedded in a <script> element: <, >, &, ' and " are escaped
- * and invalid UTF-8 cannot make the encoding fail.
+ * Los tres gráficos de correo entrante (por hora, día y mes) como una lista JSON
+ * que se puede incrustar en un elemento <script>: <, >, &, ' y " se escapan
+ * y un UTF-8 inválido no puede hacer fallar la codificación.
  */
 function email_stats_chart_json($dsn)
 {

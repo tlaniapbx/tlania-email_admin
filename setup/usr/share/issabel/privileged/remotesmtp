@@ -24,23 +24,23 @@
 */
 
 /*
- * Configure Postfix to deliver outgoing mail through a remote SMTP relay.
+ * Configura Postfix para entregar el correo saliente mediante un relay SMTP remoto.
  *
  *  remotesmtp [--enableremote] [--relay HOST] [--port N] [--user NAME]
  *             [--password-stdin | --keep-password] [--tls]
  *
- * The password is read from stdin (first line) when --password-stdin is
- * given; it is never accepted on the command line. --keep-password reuses
- * the password of the same user already in /etc/postfix/sasl/passwd: it is
- * kept only there, never in email.db (readable by the web user). Every value is checked
- * with an anchored allowlist (no newlines) before anything is written.
- * main.cf is changed with "postconf -e" (argv, no shell); the SASL
- * credentials go to /etc/postfix/sasl/passwd (root 0600, written through
- * a temporary file and a rename) and its lmdb map.
+ * La contraseña se lee de stdin (primera línea) cuando se da --password-stdin;
+ * nunca se acepta en la línea de comandos. --keep-password reutiliza
+ * la contraseña del mismo usuario que ya está en /etc/postfix/sasl/passwd: se
+ * guarda solo allí, nunca en email.db (legible por el usuario web). Cada valor se comprueba
+ * con una lista de permitidos anclada (sin saltos de línea) antes de escribir nada.
+ * main.cf se modifica con "postconf -e" (argv, sin shell); las credenciales
+ * SASL van a /etc/postfix/sasl/passwd (root 0600, escrito mediante
+ * un archivo temporal y un rename) y a su mapa lmdb.
  */
 
-// Paths of external programs and files. Overridable only by code that
-// includes this file (the test suite); never from the command line.
+// Rutas de programas y archivos externos. Solo puede sobrescribirlas el código que
+// incluye este archivo (la suite de pruebas); nunca desde la línea de comandos.
 function rs_path($key)
 {
     static $defaults = array(
@@ -87,7 +87,7 @@ function rs_main(array $argv, $stdin)
         if (is_null($password)) return rs_error('invalid password');
     }
     if ($opt['keep_password']) {
-        // the password stays only in sasl/passwd (root 0600): reuse it
+        // la contraseña permanece solo en sasl/passwd (root 0600): reutilizarla
         if ($opt['user'] === '') return rs_error('--keep-password requires --user');
         $password = rs_stored_password($opt['user']);
         if (is_null($password)) return rs_error('no stored password for this user');
@@ -105,8 +105,8 @@ function rs_error($msg)
 }
 
 /**
- * Parse the options. Returns an array of values or an error string.
- * Values may be given as "--opt value" or "--opt=value".
+ * Analiza las opciones. Devuelve un array de valores o una cadena de error.
+ * Los valores pueden darse como "--opt value" o "--opt=value".
  */
 function rs_parse_args(array $args)
 {
@@ -143,17 +143,17 @@ function rs_parse_args(array $args)
     return $opt;
 }
 
-/** SASL username: printable ASCII without spaces or ':' (map value is user:password). */
+/** Usuario SASL: ASCII imprimible sin espacios ni ':' (el valor del mapa es user:password). */
 function rs_valid_user($s)
 {
     return is_string($s) && preg_match('/^[\x21-\x39\x3b-\x7e]{1,255}$/D', $s) === 1;
 }
 
 /**
- * Read the password from stdin, without one trailing line ending.
- * Printable characters only (no newline or other control characters), no
- * leading or trailing space, at most 255 bytes. Returns NULL when it is
- * not valid. An empty stdin is an empty password.
+ * Lee la contraseña de stdin, sin un fin de línea final.
+ * Solo caracteres imprimibles (sin salto de línea ni otros caracteres de control), sin
+ * espacio inicial ni final, máximo 255 bytes. Devuelve NULL cuando no
+ * es válida. Un stdin vacío es una contraseña vacía.
  */
 function rs_read_password($stdin)
 {
@@ -167,8 +167,8 @@ function rs_read_password($stdin)
 }
 
 /**
- * Run a program with an argv array (no shell), stdin from /dev/null.
- * $argv[0] is a key of rs_path(). Returns array(exit code, stdout+stderr).
+ * Ejecuta un programa con un array argv (sin shell), stdin desde /dev/null.
+ * $argv[0] es una clave de rs_path(). Devuelve array(código de salida, stdout+stderr).
  */
 function rs_run(array $argv)
 {
@@ -186,9 +186,9 @@ function rs_run(array $argv)
 }
 
 /**
- * Replace $path with $content: a temporary file is created exclusively
- * (never through a symlink) in the same directory with the final mode,
- * then renamed over the target.
+ * Reemplaza $path con $content: se crea un archivo temporal de forma exclusiva
+ * (nunca a través de un enlace simbólico) en el mismo directorio con el modo final,
+ * y luego se renombra sobre el destino.
  */
 function rs_replace_file($path, $content, $mode)
 {
@@ -211,7 +211,7 @@ function rs_replace_file($path, $content, $mode)
     return $ok;
 }
 
-/** Create a root-only directory, refusing a symlink in its place. */
+/** Crea un directorio solo-root, rechazando un enlace simbólico en su lugar. */
 function rs_private_dir($dir, $mode)
 {
     if (is_link($dir)) return FALSE;
@@ -219,8 +219,8 @@ function rs_private_dir($dir, $mode)
     return @chmod($dir, $mode);
 }
 
-/** Write /etc/postfix/sasl/passwd (root 0600) and its lmdb map. */
-/** Password of $sUser in sasl/passwd ("relay:port user:password"), or NULL. */
+/** Escribe /etc/postfix/sasl/passwd (root 0600) y su mapa lmdb. */
+/** Contraseña de $sUser en sasl/passwd ("relay:port user:password"), o NULL. */
 function rs_stored_password($sUser)
 {
     $file = rs_path('sasl_dir').'/passwd';
@@ -229,7 +229,7 @@ function rs_stored_password($sUser)
         $p = strpos($line, ' ');
         if ($p === FALSE) continue;
         $cred = substr($line, $p + 1);
-        $q = strpos($cred, ':');      // user names never contain ':'
+        $q = strpos($cred, ':');      // los nombres de usuario nunca contienen ':'
         if ($q !== FALSE && substr($cred, 0, $q) === $sUser && $q + 1 < strlen($cred))
             return substr($cred, $q + 1);
     }
@@ -248,7 +248,7 @@ function rs_write_sasl_map($sasldata)
         fwrite(STDERR, "ERR: failed to write $file\n");
         return FALSE;
     }
-    // postmap creates the map from the umask: keep it private
+    // postmap crea el mapa a partir de la umask: mantenerlo privado
     $oldmask = umask(0077);
     list($rc, $out) = rs_run(array('postmap', "lmdb:$file"));
     umask($oldmask);
@@ -260,7 +260,7 @@ function rs_write_sasl_map($sasldata)
     return TRUE;
 }
 
-/** Postfix settings (main.cf) for the requested configuration. */
+/** Ajustes de Postfix (main.cf) para la configuración solicitada. */
 function rs_postfix_settings($bEnableRemote, $sRelay, $iPort, $bAuth, $bTLS)
 {
     $p = array(
@@ -310,12 +310,12 @@ function rs_apply($bEnableRemote, $sRelay, $iPort, $sUser, $sPass, $bTLS)
         $conn = new PDO('sqlite:'.rs_path('email_db'));
         $conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $conn->beginTransaction();
-        // Properties keep their backward-compatible names
+        // Las propiedades conservan sus nombres retrocompatibles
         $properties = array(
             'relayhost'         =>  $sRelay,
             'port'              =>  (string)$iPort,
             'user'              =>  $sUser,
-            // only sasl/passwd (root 0600) keeps the password
+            // solo sasl/passwd (root 0600) conserva la contraseña
             'password'          =>  '',
             'status'            =>  $bEnableRemote ? 'on' : 'off',
             'autentification'   =>  $bTLS ? 'on' : 'off',
@@ -358,7 +358,7 @@ function rs_apply($bEnableRemote, $sRelay, $iPort, $sUser, $sPass, $bTLS)
         }
     }
     if ($ok) {
-        // smtp_use_tls is obsolete; smtp_tls_security_level replaces it
+        // smtp_use_tls está obsoleto; smtp_tls_security_level lo reemplaza
         rs_run(array('postconf', '-X', 'smtp_use_tls'));
     }
 

@@ -25,14 +25,14 @@
 
 function _moduleContent(&$smarty, $module_name)
 {
-    // the module configuration below fills these globals
+    // la configuración del módulo de abajo rellena estos globales
     global $arrConf, $arrConfModule;
     include_once "libs/paloSantoGrid.class.php";
     include_once "modules/email_accounts/libs/paloSantoEmail.class.php";
     include_once "libs/paloSantoConfig.class.php";
     include_once "libs/paloSantoForm.class.php";
     include_once "configs/email.conf.php";
-    //include module files
+    //incluir archivos del módulo
     include_once "modules/$module_name/configs/default.conf.php";
 
     $base_dir=dirname($_SERVER['SCRIPT_FILENAME']);
@@ -44,7 +44,7 @@ function _moduleContent(&$smarty, $module_name)
     global $arrConfModule;
     $arrConf = array_merge($arrConf,$arrConfModule);
 
-    //folder path for custom templates
+    //ruta de las plantillas personalizadas
     $templates_dir=(isset($arrConf['templates_dir']))?$arrConf['templates_dir']:'themes';
     $local_templates_dir="$base_dir/modules/$module_name/".$templates_dir.'/'.$arrConf['theme'];
 
@@ -89,7 +89,7 @@ function _moduleContent(&$smarty, $module_name)
 }
 
 
-/* Write actions need the session CSRF token; FALSE (with a message) when missing. */
+/* Las acciones de escritura necesitan el token CSRF de sesión; FALSE (con un mensaje) cuando falta. */
 function emailDomainsCsrfGuard($smarty, $accion)
 {
     if (!in_array($accion, array('save', 'delete'), TRUE)) return TRUE;
@@ -169,7 +169,7 @@ function newDomain($smarty, $module_name, $local_templates_dir, &$pDB, $arrConf)
 
     $formValues['domain_name']='';
 
-    if($action=="view" || $action=="view_edit"){ // the action is to view or view_edit.
+    if($action=="view" || $action=="view_edit"){ // la acción es view o view_edit.
         $arrDomain = ctype_digit((string)$id) ? $pEmail->getDomains($id) : FALSE;
         if (!is_array($arrDomain) || count($arrDomain) == 0) {
             $smarty->assign('mb_title', _tr('Error'));
@@ -244,7 +244,7 @@ function saveDomain($smarty, $module_name, $local_templates_dir, &$pDB, $arrConf
     $smarty->assign("REQUIRED_FIELD", _tr("Required field"));
 
     if(!$oForm->validateForm($_POST)){
-        // Validation basic, not empty and VALIDATION_TYPE
+        // Validación básica: no vacío y VALIDATION_TYPE
         $smarty->assign("mb_title", _tr("Validation Error"));
         $arrErrores = $oForm->arrErroresValidacion;
         $strErrorMsg = "<b>"._tr("The following fields contain errors").":</b><br/>";

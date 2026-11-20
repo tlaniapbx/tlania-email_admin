@@ -1,10 +1,10 @@
 <?php
 /*
- * Tests for the email_account root helper with stubbed saslpasswd2,
- * postconf, systemctl, runuser and an auto-answering IMAP fake: argv-only
- * commands, password only on stdin, hostile names refused before anything
- * runs, main.cf edited only through postconf -e.
- * Run: php tests/e2_account_test.php   (exit 1 on any failure)
+ * Pruebas del helper root email_account con saslpasswd2, postconf, systemctl,
+ * runuser simulados y un IMAP falso que responde automáticamente: comandos solo con argv,
+ * contraseña solo por stdin, nombres hostiles rechazados antes de que se ejecute
+ * nada, main.cf editado solo mediante postconf -e.
+ * Ejecutar: php tests/e2_account_test.php   (salida 1 ante cualquier fallo)
  */
 require __DIR__.'/e2_testlib.inc.php';
 
@@ -107,14 +107,14 @@ check($db->query("SELECT password FROM accountuser WHERE username='john@example.
     'no password kept in email.db (Cyrus authenticates against sasldb2)');
 check($db->query("SELECT COUNT(*) FROM virtual WHERE username='john@example.com' AND alias='john@example.com'")->fetchColumn() == 1, 'alias row inserted');
 
-// argv password form refused
+// forma de contraseña por argv rechazada
 fixtures(array());
 list($rc, $out, $err) = run_ea(array('--createaccount', '--domain', 'example.com',
     '--username', 'mary', '--quota', '100', '--password', 'argvpw'), paths());
 check($rc === 1 && strpos($err, '--password-stdin') !== FALSE, 'argv --password refused, points to --password-stdin');
 check(count(calls()) == 0, 'nothing run when the password is on argv');
 
-// missing / bad stdin
+// stdin ausente / inválido
 foreach (array('' => 'empty', "a\nb" => 'two lines', "a\0b" => 'NUL') as $in => $what) {
     fixtures(array());
     list($rc, $out, $err) = run_ea(array('--createaccount', '--domain', 'example.com',
@@ -122,7 +122,7 @@ foreach (array('' => 'empty', "a\nb" => 'two lines', "a\0b" => 'NUL') as $in => 
     check($rc === 1 && count(calls()) == 0, "createaccount refuses $what password on stdin");
 }
 
-// hostile usernames / quota / domain
+// nombres de usuario / cuota / dominio hostiles
 foreach (array(array('jo"hn', '100', 'example.com'), array("john\r\nA9 DELETE user/boss", '100', 'example.com'),
     array('john', '100) (STORAGE 1', 'example.com'), array('john', '100', "example.com\n"),
     array('JOHN', '100', 'example.com'), array('../x', '100', 'example.com')) as $bad) {
@@ -133,14 +133,14 @@ foreach (array(array('jo"hn', '100', 'example.com'), array("john\r\nA9 DELETE us
     check($rc === 1 && count(calls()) == 0 && net_log() === '', 'createaccount refuses '.json_encode($bad));
 }
 
-// no cyrus admin password: fails before any change
+// sin contraseña de admin de cyrus: falla antes de cualquier cambio
 fixtures(array());
 list($rc, $out, $err) = run_ea(array('--createaccount', '--domain', 'example.com',
     '--username', 'mary', '--quota', '100', '--password-stdin'), paths(TRUE, FALSE), "pw\n");
 check($rc === 1 && count(calls()) == 0, 'createaccount fails without a cyrus admin password');
 check($db->query("SELECT COUNT(*) FROM accountuser WHERE username='mary@example.com'")->fetchColumn() == 0, 'no row without admin password');
 
-// IMAP CREATE fails: rollback (sasl user removed, no DB row)
+// IMAP CREATE falla: rollback (usuario sasl eliminado, sin fila en la BD)
 fixtures(array());
 net_fixtures(array('/CREATE "user\/mary@example.com"/' => 'NO:Permission denied'));
 list($rc, $out, $err) = run_ea(array('--createaccount', '--domain', 'example.com',
@@ -195,8 +195,8 @@ check($rc === 1 && count(calls()) == 0 && net_log() === '', 'deleteaccount refus
 // ------------------------------------------------------- deletedomain
 fixtures(array());
 run_ea(array('--createaccount', '--domain', 'example.com', '--username', 'ann', '--quota', '10', '--password-stdin'), paths(), "pw\n");
-// a hostile alias planted in email.db (asterisk-writable) must never reach
-// saslpasswd2 as an option
+// un alias hostil plantado en email.db (escribible por asterisk) nunca debe llegar a
+// saslpasswd2 como opción
 $db->exec("INSERT INTO virtual (alias, username) VALUES ('-x', 'ann@example.com')");
 fixtures(array('postconf -n -h virtual_mailbox_domains' => "a.com,b.com,example.com\n"));
 net_fixtures(array());
@@ -209,7 +209,7 @@ check(in_array('postconf -e virtual_mailbox_domains=a.com,b.com', $a), 'domain r
 check(strpos(net_log(), 'DELETE "user/ann@example.com"') !== FALSE, 'domain mailboxes deleted');
 check($db->query("SELECT COUNT(*) FROM domain")->fetchColumn() == 0, 'domain row deleted');
 
-// ------------------------------------------------------- legacy (no virtdomains) mode
+// modo heredado (sin virtdomains)
 make_db("$tmp/email.db");
 $db = new PDO("sqlite:$tmp/email.db");
 $db->exec("INSERT INTO domain (domain_name) VALUES ('example.com')");

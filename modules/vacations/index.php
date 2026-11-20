@@ -20,15 +20,15 @@
   | The Initial Developer of the Original Code is PaloSanto Solutions    |
   +----------------------------------------------------------------------+
   $Id: index.php,v 1.1 2011-06-07 12:06:28 Eduardo Cueva ecueva@palosanto.com Exp $ */
-//include issabel framework
+//incluir el framework de issabel
 require_once "libs/paloSantoForm.class.php";
 require_once "libs/paloSantoACL.class.php";
 
 function _moduleContent(&$smarty, $module_name)
 {
-    // the module configuration below fills these globals
+    // la configuración del módulo de abajo rellena estos globales
     global $arrConf, $arrConfModule;
-    //include module files
+    //incluir archivos del módulo
     include_once "modules/$module_name/configs/default.conf.php";
     include_once "modules/email_accounts/libs/paloSantoEmail.class.php";
     include_once "modules/$module_name/libs/paloSantoVacations.class.php";
@@ -42,7 +42,7 @@ function _moduleContent(&$smarty, $module_name)
     global $arrConfModule;
     $arrConf = array_merge($arrConf,$arrConfModule);
 
-    //folder path for custom templates
+    //ruta de las plantillas personalizadas
     $templates_dir=(isset($arrConf['templates_dir']))?$arrConf['templates_dir']:'themes';
     $local_templates_dir="$base_dir/modules/$module_name/".$templates_dir.'/'.$arrConf['theme'];
 
@@ -106,7 +106,7 @@ function viewFormVacations($smarty, $module_name, $local_templates_dir, &$pDB,
     $arrFormVacations = createFieldForm();
     $oForm = new paloForm($smarty,$arrFormVacations);
 
-    //begin, Form data persistence to errors and other events.
+    //inicio, persistencia de los datos del formulario ante errores y otros eventos.
     $_DATA   = $_POST;
     $action  = getParameter("action");
     $id      = getParameter("id");
@@ -164,7 +164,7 @@ function viewFormVacations($smarty, $module_name, $local_templates_dir, &$pDB,
             if ($scripts['actived'] === paloSantoVacations::SCRIPT_VACATION)
                 $activate = "enabled";
         } elseif ($pVacations->sieveUnavailable) {
-            // Degrade: show the form with a notice instead of failing
+            // Degradar: mostrar el formulario con un aviso en lugar de fallar
             $smarty->assign("mb_title", _tr("Alert"));
             $smarty->assign("mb_message", htmlspecialchars($pVacations->errMsg, ENT_QUOTES, 'UTF-8'));
         }
@@ -201,16 +201,16 @@ function viewFormVacations($smarty, $module_name, $local_templates_dir, &$pDB,
     return $content;
 }
 
-/* Full mailbox address user@domain, checked with the shared validators. */
+/* Dirección completa de buzón user@domain, comprobada con los validadores compartidos. */
 function emailVacationsValidEmail($email)
 {
     return is_string($email) && strpos($email, '@') !== FALSE && paloEmail::validAccountName($email);
 }
 
 /*
- * Subject and body go into a Sieve script: subject is one line of at most
- * 255 characters, body at most 8192 bytes, no control characters except
- * newlines in the body. Returns an error message or NULL.
+ * Asunto y cuerpo van a un script Sieve: el asunto es una línea de a lo sumo
+ * 255 caracteres, el cuerpo a lo sumo 8192 bytes, sin caracteres de control salvo
+ * saltos de línea en el cuerpo. Devuelve un mensaje de error o NULL.
  */
 function emailVacationsCheckMessage($subject, $body)
 {
@@ -346,7 +346,7 @@ function showAllEmails($smarty, $module_name, $local_templates_dir, &$pDB,
           $oGrid->setLimit($limit);
           $oGrid->setTotal($total);
           //$oGrid->enableExport(false);   // enable csv export.
-          $oGrid->pagingShow(true); // show paging section.
+          $oGrid->pagingShow(true); // mostrar la sección de paginación.
 
           $offset = $oGrid->calculateOffset();
           $arrData = array();
@@ -363,7 +363,7 @@ function showAllEmails($smarty, $module_name, $local_templates_dir, &$pDB,
                   $arrTmp[0] = "<a href='javascript:".htmlspecialchars($jsCall, ENT_QUOTES, 'UTF-8')."' class='getAccount' id='$tmpAccountId' >".
                       htmlspecialchars((string)$value['username'], ENT_QUOTES, 'UTF-8')."</a>";
                   $timestamp0 = mktime(0,0,0,date("m"),date("d"),date("Y"));
-                  // Accounts without a vacation row (LEFT JOIN) have NULL dates
+                  // Las cuentas sin fila de vacaciones (LEFT JOIN) tienen fechas NULL
                   $timestamp1 = mktime(0,0,0,date("m",strtotime((string)$value['ini_date'])),date("d",strtotime((string)$value['ini_date'])),date("Y",strtotime((string)$value['ini_date'])));
                   $timestamp2 = mktime(0,0,0,date("m",strtotime((string)$value['end_date'])),date("d",strtotime((string)$value['end_date'])),date("Y",strtotime((string)$value['end_date'])));
 
@@ -389,7 +389,7 @@ function showAllEmails($smarty, $module_name, $local_templates_dir, &$pDB,
                   $value['ini_date'] = isset($value['ini_date'])?$value['ini_date']:date("d M Y");
                   $value['end_date'] = isset($value['end_date'])?$value['end_date']:date("d M Y");
                   $infoHtml .= "<div id='".$tmpIDs."Idinfo'>";
-                  // getAccount() reads these with .text(): escaped HTML round-trips
+                  // getAccount() las lee con .text(): el HTML escapado hace el viaje de ida y vuelta
                   foreach (array('subject', 'body', 'vacation', 'ini_date', 'end_date') as $k) {
                       $infoHtml .= "<div style='display: none;'>".
                           htmlspecialchars((string)$value[$k], ENT_QUOTES, 'UTF-8')."</div>";
@@ -406,7 +406,7 @@ function showAllEmails($smarty, $module_name, $local_templates_dir, &$pDB,
           $oGrid->setData($arrData);
           $size = count($arrData);
 
-          //begin section filter
+          //inicio de la sección de filtro
           $arrFormFilter = createFieldFilter();
           $oFilterForm = new paloForm($smarty, $arrFormFilter);
           $smarty->assign("SHOW", _tr("Show"));
@@ -421,12 +421,12 @@ function showAllEmails($smarty, $module_name, $local_templates_dir, &$pDB,
           $oGrid->addFilterControl(_tr("Filter applied: ").$nameField." = ".
               htmlspecialchars($filter_value, ENT_QUOTES, 'UTF-8'), $_POST, array("filter_field" => "username" ,"filter_value" => ""));
           $htmlFilter = $oFilterForm->fetchForm("$local_templates_dir/filterEmailGrid.tpl","",$_POST);
-          //end section filter
+          //fin de la sección de filtro
 
           $oGrid->showFilter(trim($htmlFilter));
 
           $content = $oGrid->fetchGrid().$infoHtml;
-          //end grid parameters
+          //fin de los parámetros del grid
     }
     return $content;
 }

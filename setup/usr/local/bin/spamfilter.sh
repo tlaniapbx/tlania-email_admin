@@ -1,8 +1,8 @@
 #!/bin/bash
-# Postfix content filter (master.cf "spamfilter" pipe written by the
-# spamconfig helper, runs as user spamfilter): pass the message through
-# spamc and reinject it with sendmail. spamassassin is optional (Recommends):
-# without spamc the message is delivered unchanged instead of being lost.
+# Filtro de contenido de Postfix (servicio pipe "spamfilter" de master.cf escrito por el
+# helper spamconfig, se ejecuta como el usuario spamfilter): pasa el mensaje por
+# spamc y lo reinyecta con sendmail. spamassassin es opcional (Recommends):
+# sin spamc el mensaje se entrega sin cambios en lugar de perderse.
 if [ -x /usr/bin/spamc ]; then
     /usr/bin/spamc | /usr/sbin/sendmail -i "$@"
     exit $?

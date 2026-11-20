@@ -91,9 +91,9 @@ class paloUserPlugin_webmail extends paloSantoUserPluginBase
     }
 
     /**
-     * The webmail password is never sent back to the browser: a stored one
-     * shows as the "********" placeholder (unchanged on submit), a typed one
-     * that comes back after a failed validation is cleared.
+     * La contraseña del webmail nunca se devuelve al navegador: una guardada
+     * se muestra como el marcador "********" (sin cambios al enviar), una escrita
+     * que regresa tras una validación fallida se borra.
      */
     static function maskPassword($pvars)
     {

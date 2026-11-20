@@ -32,7 +32,7 @@ class paloSantoAntispam {
     var $folderSpamassassin;
     var $errMsg;
 
-    /* TRUE after a helper answered "SpamAssassin not installed" (exit 2). */
+    /* TRUE después de que un helper respondió "SpamAssassin not installed" (salida 2). */
     var $unavailable = FALSE;
 
     const SPAMD = '/usr/bin/spamd';
@@ -47,8 +47,8 @@ class paloSantoAntispam {
     }
 
     /**
-     * SpamAssassin is a weak dependency (EPEL): TRUE when spamd is installed.
-     * Tests override the path with $GLOBALS['EMAIL_ADMIN_PATHS']['spamd'].
+     * SpamAssassin es una dependencia débil (EPEL): TRUE cuando spamd está instalado.
+     * Las pruebas sobrescriben la ruta con $GLOBALS['EMAIL_ADMIN_PATHS']['spamd'].
      */
     function isSpamAssassinAvailable()
     {
@@ -86,7 +86,7 @@ class paloSantoAntispam {
         return $data;
     }
 
-    /* Run spamconfig; exit code 2 means SpamAssassin is not installed. */
+    /* Ejecuta spamconfig; el código de salida 2 significa que SpamAssassin no está instalado. */
     private function _spamconfig(array $args)
     {
         $this->errMsg = '';
@@ -161,8 +161,8 @@ class paloSantoAntispam {
     //funcion que crea la carpeta de Spam dado un email en el servidor IMAP mediante telnet, y la fecha desde donde no va a borrar los mensajes
     function deleteSpamMessages($email, $dateSince)
     {
-        // Both values go into the IMAP command stream: refuse anything that
-        // is not a plain account name or an IMAP date (01-Jan-2024).
+        // Ambos valores van al flujo de comandos IMAP: rechazar todo lo que
+        // no sea un nombre de cuenta simple o una fecha IMAP (01-Jan-2024).
         if (!paloEmail::validAccountName((string)$email) || strpos((string)$email, '@') === FALSE)
             return "Invalid email account<br>";
         if (!is_string($dateSince) || !preg_match('/^\d{1,2}-[A-Za-z]{3}-\d{4}$/D', $dateSince))
@@ -195,7 +195,7 @@ class paloSantoAntispam {
                             $limitID = $arrID[0].":".$arrID[$size-1];
                             $bValido = $cyr_conn->command(". store $limitID +flags \\Deleted");
                         } else
-                            $bValido = $cyr_conn->command(". store $uids +flags \\Deleted"); // messages $uids = 1 2 4 5 7 8
+                            $bValido = $cyr_conn->command(". store $uids +flags \\Deleted"); // mensajes $uids = 1 2 4 5 7 8
                         if (!$bValido)
                             $error_msg = "error cannot be deleted the messages of Spam folder for $email:".$cyr_conn->getMessage()."<br>";
                         else {

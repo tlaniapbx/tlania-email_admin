@@ -1,14 +1,14 @@
 <?php
 /*
- * Shared helpers for the e2_* tests (root email libraries, the
- * email_account/spamconfig/vacationconfig helpers and the root crons).
- * Plain PHP CLI: no root, network, docker or real mail stack needed.
+ * Helpers compartidos de las pruebas e2_* (bibliotecas root de email, los
+ * helpers email_account/spamconfig/vacationconfig y los crons root).
+ * PHP CLI simple: no se necesita root, red, docker ni una pila de correo real.
  *
- * Helpers and scripts run in a child PHP process through a runner that sets
- * $GLOBALS['ISSABEL_PRIV_PATHS'] (files under a scratch root, stubbed
- * programs, 'email_lib_dir' = the repository copy of the root libraries),
- * includes the file (its main is guarded) and calls its main function. Stubbed programs log argv and stdin (JSON, one call per line)
- * and answer from a fixture map keyed by "basename arg1 arg2 ...".
+ * Los helpers y scripts se ejecutan en un proceso PHP hijo mediante un runner que define
+ * $GLOBALS['ISSABEL_PRIV_PATHS'] (archivos bajo una raíz temporal, programas
+ * simulados, 'email_lib_dir' = la copia del repositorio de las bibliotecas root),
+ * incluye el archivo (su main está protegido) y llama a su función main. Los programas simulados registran argv y stdin (JSON, una llamada por línea)
+ * y responden desde un mapa de fixtures indexado por "basename arg1 arg2 ...".
  */
 error_reporting(E_ALL);
 ini_set('display_errors', '1');
@@ -46,7 +46,7 @@ function e2_rrmdir($d)
     rmdir($d);
 }
 
-/** Create the scratch directory (outside the repository) with stubs. */
+/** Crea el directorio temporal (fuera del repositorio) con stubs. */
 function e2_setup(array $stubs)
 {
     global $tmp;
@@ -130,7 +130,7 @@ function call_argvs()
 }
 
 /**
- * Run $file (helper or script) calling $main($argv). Returns
+ * Ejecuta $file (helper o script) llamando a $main($argv). Devuelve
  * array(rc, stdout, stderr).
  */
 function run_file($file, $main, array $argv, array $paths, $stdin = '', array $extra = array())
@@ -156,7 +156,7 @@ function run_file($file, $main, array $argv, array $paths, $stdin = '', array $e
     return array($rc, $out, $err);
 }
 
-/** Scripted IMAP/ManageSieve transport for the libraries (no socket). */
+/** Transporte IMAP/ManageSieve guionado para las bibliotecas (sin socket). */
 class e2_fake_transport
 {
     public $written = '';
@@ -166,10 +166,10 @@ class e2_fake_transport
     private $buffer = '';
 
     /**
-     * $responses: list of server chunks; each chunk is released to the
-     * reader after the client wrote one more line (the first is the
-     * greeting). A chunk may contain "{TAG}", replaced by the tag of the
-     * last command written.
+     * $responses: lista de trozos del servidor; cada trozo se libera al
+     * lector después de que el cliente escribe una línea más (el primero es el
+     * saludo). Un trozo puede contener "{TAG}", reemplazado por la etiqueta del
+     * último comando escrito.
      */
     function __construct(array $responses, $openOk = TRUE)
     {
@@ -219,14 +219,14 @@ class e2_fake_transport
 }
 
 /**
- * Auto-answering IMAP/ManageSieve fake for helpers run in a child process
- * (factory named by the 'imap_transport_factory' / 'sieve_transport_factory'
- * path keys). Every line the client writes is appended to $E2_NET_LOG; a
- * tagged IMAP command gets "TAG OK", a synchronizing literal "+ go", and
- * the ManageSieve commands "OK"; literals are kept inline in the logged
- * command. E2_NET_FIXTURES (JSON
- * {"regex": "untagged lines"}) adds untagged lines before the OK, or
- * "NO:" to answer NO.
+ * Falso IMAP/ManageSieve que responde automáticamente para helpers ejecutados en un proceso hijo
+ * (fábrica nombrada por las claves de ruta 'imap_transport_factory' / 'sieve_transport_factory').
+ * Cada línea que escribe el cliente se agrega a $E2_NET_LOG; un comando IMAP
+ * etiquetado recibe "TAG OK", un literal de sincronización "+ go", y
+ * los comandos ManageSieve "OK"; los literales se conservan en línea en el
+ * comando registrado. E2_NET_FIXTURES (JSON
+ * {"regex": "líneas sin etiqueta"}) agrega líneas sin etiqueta antes del OK, o
+ * "NO:" para responder NO.
  */
 class e2_auto_transport
 {
@@ -313,7 +313,7 @@ class e2_auto_transport
 function e2_imap_factory() { return new e2_auto_transport(FALSE); }
 function e2_sieve_factory() { return new e2_auto_transport(TRUE); }
 
-/** Commands the fake server received, one string per command. */
+/** Comandos que recibió el servidor falso, una cadena por comando. */
 function net_cmds()
 {
     global $tmp;

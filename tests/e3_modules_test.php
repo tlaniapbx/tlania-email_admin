@@ -1,15 +1,15 @@
 <?php
 /*
- * email_relay, remote_smtp and email_list web modules (S4 S5, D4):
- *  - saves without the per-session CSRF token are rejected, no helper call
- *  - values validated with the shared rules before the helper call
- *  - issabel-helper argv shape; the SMTP password goes on stdin only
- *  - output escaped; built-in SMTP check (no PHPMailer)
- *  - email_list shows the "not available" notice and existing data
- *    read-only, without calling the mailman helper
- * Each module runs in its own child process (they all define
- * _moduleContent and getAction): php tests/e3_modules_test.php [section]
- * Run: php tests/e3_modules_test.php   (exit 1 on any failure)
+ * Módulos web email_relay, remote_smtp y email_list (S4 S5, D4):
+ *  - los guardados sin el token CSRF por sesión se rechazan, sin llamada al helper
+ *  - valores validados con las reglas compartidas antes de la llamada al helper
+ *  - forma del argv de issabel-helper; la contraseña SMTP va solo por stdin
+ *  - salida escapada; comprobación SMTP integrada (sin PHPMailer)
+ *  - email_list muestra el aviso "no disponible" y los datos existentes
+ *    de solo lectura, sin llamar al helper de mailman
+ * Cada módulo se ejecuta en su propio proceso hijo (todos definen
+ * _moduleContent y getAction): php tests/e3_modules_test.php [sección]
+ * Ejecutar: php tests/e3_modules_test.php   (salida 1 ante cualquier fallo)
  */
 require __DIR__.'/e3_lib.inc.php';
 
@@ -80,7 +80,7 @@ class FakeSmarty {
     function fetch($tpl) { return 'TPL['.basename($tpl).']'; }
 }
 
-/** paloDB look-alike over one shared in-memory SQLite database. */
+/** Equivalente de paloDB sobre una única base de datos SQLite en memoria compartida. */
 class paloDB {
     static $pdo = NULL;
     public $errMsg = '';
@@ -222,7 +222,7 @@ if ($section == 'smtp') {
         check($stdin === "N3w pass\n", 'password written to the helper stdin');
     }
 
-    // Empty password keeps the stored one for the same user
+    // Una contraseña vacía conserva la guardada para el mismo usuario
     $sm = new FakeSmarty();
     $HELPER_CALLS = array();
     $_POST = array_merge($good, array('password' => '', 'remote_smtp_csrf' => $token));
@@ -253,7 +253,7 @@ if ($section == 'smtp') {
     _moduleContent($sm, 'remote_smtp');
     check($sm->vars['mb_message'] === 'ERR: &lt;bad relay&gt;' || $sm->vars['mb_message'] === '&lt;bad relay&gt;', 'helper error shown escaped');
 
-    // Built-in SMTP check against a local fake server (no network)
+    // Comprobación SMTP integrada contra un servidor falso local (sin red)
     $srv = <<<'PHP'
 <?php
 $s = stream_socket_server('tcp://127.0.0.1:0', $e, $es);
@@ -332,7 +332,7 @@ if ($section == 'list') {
 
     $_GET = array('action' => 'export', 'id' => '1');
     $sm = new FakeSmarty();
-    $txt = @_moduleContent($sm, 'email_list');   // CLI: headers already sent
+    $txt = @_moduleContent($sm, 'email_list');   // CLI: los encabezados ya se enviaron
     check($txt === "<b>Ann</b> <a@example.com>\nb@example.com", 'export returns the members as text');
     finish();
 }
