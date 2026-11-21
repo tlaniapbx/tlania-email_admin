@@ -82,6 +82,25 @@ run >/dev/null 2>&1
 check "existing schema: updatedb.sh runs" grep -q -- "--package=roundcube" "$S/updatedb.log"
 check "existing schema: initial SQL not loaded again" sh -c "! grep -q 'CREATE TABLE users' '$S/mariadb.log'"
 
+# 3b. configuración escrita por el paquete de Issabel 5 (sistema actualizado): sigue
+# gestionada, se reescribe con el marcador nuevo y conserva contraseña y des_key
+OLDPW=0123456789abcdef0123456789abcdef
+cat > "$C" <<EOF
+<?php
+/* Issabel webmail: written by issabel-webmail-config (issabel-email_admin).
+ * Rewritten on package updates while this line is present. */
+\$config['db_dsnw'] = 'mysql://roundcube:$OLDPW@localhost/roundcubedb';
+\$config['product_name'] = 'Old Webmail';
+\$config['des_key'] = 'abcdefghijklmnopqrstuvwx';
+EOF
+: > "$S/mariadb.log"
+out=$(run 2>&1)
+check "old package config: rewritten with the Tlania marker ($out)" grep -q 'Tlania webmail: written by tlania-webmail-config' "$C"
+check "old package config: product name Tlania Webmail" grep -qx "\$config\['product_name'\] = 'Tlania Webmail';" "$C"
+check "old package config: database password kept" grep -q "mysql://roundcube:$OLDPW@localhost/roundcubedb" "$C"
+check "old package config: des_key kept (sessions stay valid)" grep -qx "\$config\['des_key'\] = 'abcdefghijklmnopqrstuvwx';" "$C"
+check "old package config: database user keeps its password" grep -q "ALTER USER 'roundcube'@'localhost' IDENTIFIED BY '$OLDPW';" "$S/mariadb.log"
+
 # 4. una configuración hecha a mano se deja intacta
 printf '<?php\n$config["db_dsnw"] = "mysql://me:secret@db/rc";\n' > "$C"
 run >/dev/null 2>&1

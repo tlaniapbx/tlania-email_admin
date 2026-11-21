@@ -38,6 +38,9 @@ SYSTEMCTL=${SYSTEMCTL:-/usr/bin/systemctl}
 WEB_USER=${TLANIA_WEBMAIL_USER:-asterisk}
 CONFIG=$RC_ETC/config.inc.php
 MARKER='Tlania webmail: written by tlania-webmail-config'
+# Marcador del paquete de Issabel 5 al que este reemplaza (sistemas actualizados): ese
+# archivo también es nuestro y se reescribe con MARKER.
+OLD_MARKER='Issabel webmail: written by issabel-webmail-config'
 DB=roundcubedb
 DBUSER=roundcube
 
@@ -49,7 +52,7 @@ fi
 # Contraseña del usuario de base de datos roundcube: se conserva la de nuestro propio archivo de configuración,
 # si no una nueva aleatoria (hex: segura dentro del DSN y de las comillas SQL).
 dbpass=''
-if [ -f "$CONFIG" ] && grep -q "$MARKER" "$CONFIG"; then
+if [ -f "$CONFIG" ] && grep -qF -e "$MARKER" -e "$OLD_MARKER" "$CONFIG"; then
     dbpass=$(sed -n "s|^\$config\['db_dsnw'\] = 'mysql://$DBUSER:\([0-9a-f]\{32\}\)@localhost/$DB';$|\1|p" "$CONFIG")
 fi
 [ -n "$dbpass" ] || dbpass=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
@@ -58,7 +61,7 @@ fi
 # script. Una configuración personalizada conserva sus ajustes de base de datos: ni el archivo
 # ni el usuario de base de datos roundcube (su contraseña) se tocan entonces.
 managed=1
-if [ -f "$CONFIG" ] && ! grep -q "$MARKER" "$CONFIG" \
+if [ -f "$CONFIG" ] && ! grep -qF -e "$MARKER" -e "$OLD_MARKER" "$CONFIG" \
         && ! grep -q "^\$config\['db_dsnw'\] = 'mysql://roundcube:pass@localhost/roundcubemail';" "$CONFIG" \
         && ! grep -q "^\$config\['db_dsnw'\] = 'mysql://roundcube:@localhost/roundcubemail';" "$CONFIG"; then
     managed=0
