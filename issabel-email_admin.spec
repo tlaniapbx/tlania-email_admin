@@ -3,8 +3,8 @@
 Summary: Issabel Email Module
 Name: issabel-email_admin
 Version: 5.0.0
-Release: 15
-License: GPL
+Release: 16
+License: GPL-2.0-only AND GPL-3.0-or-later
 Group:   Applications/System
 Source0: issabel-%{modname}-%{version}.tar.gz
 BuildArch: noarch
@@ -218,6 +218,9 @@ fi
 %attr(0644, root, root) %{_sysconfdir}/cron.d/postfix_stats.cron
 
 %changelog
+* Sat Nov 21 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 5.0.0-16
+- License tag in SPDX form (GPL-2.0-only AND GPL-3.0-or-later), matching the license texts and source headers.
+
 * Thu Nov 19 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 5.0.0-15
 - Erase removes /etc/cron.d/vacations and checkSpamFolder.cron (their scripts
   are removed with the package).
