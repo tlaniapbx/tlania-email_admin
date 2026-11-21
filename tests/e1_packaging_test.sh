@@ -119,9 +119,14 @@ for id in email_admin email_domains email_accounts email_relay antispam remote_s
     check "menu.xml: keeps menuid $id" grep -q "menuid=\"$id\"" "$REPO/menu.xml"
 done
 
-echo
-if [ $fails -gt 0 ]; then echo "$fails check(s) failed"; exit 1; fi
 # erase elimina los crons que escribieron los helpers (sus scripts ya no existen)
 check "%preun removes the run-time crons on erase" sh -c "sed -n '/^%preun/,/^%files/p' '$SPEC' | grep -q 'rm -f /etc/cron.d/vacations /etc/cron.d/checkSpamFolder.cron'"
+# /etc/cron.d/vacations is written at run time (vacationconfig create_cron) but has an owner
+# package: rpm -qf names it and the package never writes it (T2.4)
+check "spec: /etc/cron.d/vacations owned as %ghost %config(noreplace) 0644" \
+    grep -qxF '%ghost %config(noreplace) %attr(0644, root, root) %{_sysconfdir}/cron.d/vacations' <<<"$FILES"
+
+echo
+if [ $fails -gt 0 ]; then echo "$fails check(s) failed"; exit 1; fi
 
 echo "all checks passed"

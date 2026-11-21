@@ -117,6 +117,8 @@ install -d %{buildroot}/usr/local/bin/
 install -m 0755 setup/usr/local/bin/spamfilter.sh %{buildroot}/usr/local/bin/
 install -d %{buildroot}%{_sysconfdir}/cron.d/
 install -m 0644 setup/stats/postfix_stats.cron %{buildroot}%{_sysconfdir}/cron.d/
+# lo escribe vacationconfig create_cron al activar las vacaciones: %ghost para que tenga dueño
+touch %{buildroot}%{_sysconfdir}/cron.d/vacations
 
 # El instalador solo necesita setup/db, setup/installer.php y menu.xml.
 install -d %{buildroot}/usr/share/issabel/module_installer/%{name}-%{version}-%{release}/setup/
@@ -216,10 +218,15 @@ fi
 %attr(0644, root, root) %{_sysusersdir}/issabel-email.conf
 %attr(0755, root, root) /usr/local/bin/spamfilter.sh
 %attr(0644, root, root) %{_sysconfdir}/cron.d/postfix_stats.cron
+%ghost %config(noreplace) %attr(0644, root, root) %{_sysconfdir}/cron.d/vacations
 
 %changelog
 * Sat Nov 21 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 5.0.0-16
 - License tag in SPDX form (GPL-2.0-only AND GPL-3.0-or-later), matching the license texts and source headers.
+- /etc/cron.d/vacations (written by vacationconfig when vacations are enabled)
+  is owned by the package as %%ghost %%config(noreplace): rpm -qf names its
+  owner; the package still never writes it. tests/e1_packaging_test.sh: the
+  last checks ran after the summary exit and could never fail.
 
 * Thu Nov 19 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 5.0.0-15
 - Erase removes /etc/cron.d/vacations and checkSpamFolder.cron (their scripts
