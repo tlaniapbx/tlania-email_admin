@@ -24,8 +24,8 @@
 */
 
 class paloSantoEmailRelay {
-    const HELPER = '/usr/bin/issabel-helper';
-    const VALIDATE_LIB = '/usr/share/issabel/libs/email/emailValidate.php';
+    const HELPER = '/usr/bin/tlania-helper';
+    const VALIDATE_LIB = '/usr/share/tlania/libs/email/emailValidate.php';
 
     /**
      * Reemplazo opcional de la llamada al helper (pruebas):
@@ -69,8 +69,8 @@ class paloSantoEmailRelay {
 
     static function loadValidators()
     {
-        require_once isset($GLOBALS['ISSABEL_EMAIL_VALIDATE_LIB'])
-            ? $GLOBALS['ISSABEL_EMAIL_VALIDATE_LIB'] : self::VALIDATE_LIB;
+        require_once isset($GLOBALS['TLANIA_EMAIL_VALIDATE_LIB'])
+            ? $GLOBALS['TLANIA_EMAIL_VALIDATE_LIB'] : self::VALIDATE_LIB;
     }
 
     /** Usuario SASL: ASCII imprimible sin espacios ni ':' (misma regla que el helper remotesmtp). */
@@ -163,7 +163,7 @@ class paloSantoEmailRelay {
     }
 
     /**
-     * Ejecuta issabel-helper con un array argv (sin shell); $stdin se escribe en
+     * Ejecuta tlania-helper con un array argv (sin shell); $stdin se escribe en
      * su entrada estándar (la contraseña nunca va en la línea de comandos).
      * Devuelve el código de salida (-1 si el helper no pudo iniciarse).
      */

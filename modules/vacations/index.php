@@ -20,7 +20,7 @@
   | The Initial Developer of the Original Code is PaloSanto Solutions    |
   +----------------------------------------------------------------------+
   $Id: index.php,v 1.1 2011-06-07 12:06:28 Eduardo Cueva ecueva@palosanto.com Exp $ */
-//incluir el framework de issabel
+//incluir el framework de tlania
 require_once "libs/paloSantoForm.class.php";
 require_once "libs/paloSantoACL.class.php";
 
@@ -48,7 +48,7 @@ function _moduleContent(&$smarty, $module_name)
 
     //conexion resource
     $pDB    = new paloDB($arrConf['dsn_conn_database']);
-    $pDBACL = new paloDB($arrConf['issabel_dsn']['acl']);
+    $pDBACL = new paloDB($arrConf['tlania_dsn']['acl']);
 
     //actions
     $action = getAction();
@@ -56,7 +56,7 @@ function _moduleContent(&$smarty, $module_name)
 
     $pACL = new paloACL($pDBACL);
     $email_curr = getEmailCurrentUser($pACL);
-    $setany = $pACL->hasModulePrivilege($_SESSION['issabel_user'], $module_name, 'setanyemail');
+    $setany = $pACL->hasModulePrivilege($_SESSION['tlania_user'], $module_name, 'setanyemail');
     $smarty->assign("EMAIL_CSRF", paloEmail::csrfToken());
     if (($action == 'activate' || $action == 'disactivate') && !paloEmail::csrfRequestValid()) {
         $smarty->assign("mb_title", _tr("Error"));
@@ -87,7 +87,7 @@ function _moduleContent(&$smarty, $module_name)
 // Cargar correo del usuario actual logoneado
 function getEmailCurrentUser($pACL)
 {
-    $id_user = $pACL->getIdUser($_SESSION['issabel_user']);
+    $id_user = $pACL->getIdUser($_SESSION['tlania_user']);
     $listaPropiedades = $pACL->getUserProfile($id_user, 'webmail');
     $email = '';
     if (is_array($listaPropiedades)) {
@@ -116,7 +116,7 @@ function viewFormVacations($smarty, $module_name, $local_templates_dir, &$pDB,
     //$_DATA['ini_date'] = isset($_POST['ini_date'])?$_POST['ini_date']:date("d M Y");
     //$_DATA['end_date'] = isset($_POST['end_date'])?$_POST['end_date']:date("d M Y");
 
-    $userAccount = isset($_SESSION['issabel_user'])?$_SESSION['issabel_user']:"";
+    $userAccount = isset($_SESSION['tlania_user'])?$_SESSION['tlania_user']:"";
 
     if($setany){
         $link_emails = "<a href='javascript: popup_get_emails(\"?menu=$module_name&action=showAllEmails&rawmode=yes\");' name='getEmails' id='getEmails' style='cursor: pointer;'>"._tr("Choose other email account")."</a>";
@@ -235,7 +235,7 @@ function updateEmailVacations($smarty, $module_name, $local_templates_dir,
     $end_date   = (string)getParameter("end_date");
     $result     = "";
 
-    $userAccount = isset($_SESSION['issabel_user'])?$_SESSION['issabel_user']:"";
+    $userAccount = isset($_SESSION['tlania_user'])?$_SESSION['tlania_user']:"";
 
     if(!$oForm->validateForm($_POST)) {
         // Falla la validación básica del formulario
@@ -260,7 +260,7 @@ function updateEmailVacations($smarty, $module_name, $local_templates_dir,
     if($email != $emails){
         if(!$setany){
             $smarty->assign("mb_title", _tr("Error"));
-            $smarty->assign("mb_message",_tr('Email is not correct. Please write the email assigned to your issabel account.'));
+            $smarty->assign("mb_message",_tr('Email is not correct. Please write the email assigned to your tlania account.'));
             return;
         }
     }
@@ -324,7 +324,7 @@ function showAllEmails($smarty, $module_name, $local_templates_dir, &$pDB,
     $filter_value  = (string)getParameter("filter_value");
     if (!in_array($filter_field, array('username', 'vacation'), TRUE)) $filter_field = 'username';
 
-    $userAccount = isset($_SESSION['issabel_user'])?$_SESSION['issabel_user']:"";
+    $userAccount = isset($_SESSION['tlania_user'])?$_SESSION['tlania_user']:"";
 
     $url = array(
         "menu"         =>  $module_name,

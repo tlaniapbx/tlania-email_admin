@@ -4,11 +4,11 @@
  * Cron de root (/etc/cron.d/checkSpamFolder.cron, escrito por spamconfig):
  * cuando SpamAssassin está en ejecución, da a las cuentas nuevas su carpeta Spam y
  * su script sieve antispam (spamconfig --refreshspamfilter).
- * Instalado con dueño root como /usr/share/issabel/email/checkSpamFolder.php.
+ * Instalado con dueño root como /usr/share/tlania/email/checkSpamFolder.php.
  */
 
-$__emailLib = (isset($GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir']))
-    ? $GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir'] : '/usr/share/issabel/libs/email';
+$__emailLib = (isset($GLOBALS['TLANIA_PRIV_PATHS']['email_lib_dir']))
+    ? $GLOBALS['TLANIA_PRIV_PATHS']['email_lib_dir'] : '/usr/share/tlania/libs/email';
 require_once $__emailLib.'/emailHelper.php';
 unset($__emailLib);
 
@@ -23,7 +23,7 @@ function csf_main(array $argv)
         return 1;
     }
     $out = $err = NULL;
-    $rc = email_run(array(email_path('spamconfig', '/usr/share/issabel/privileged/spamconfig'),
+    $rc = email_run(array(email_path('spamconfig', '/usr/share/tlania/privileged/spamconfig'),
         '--refreshspamfilter'), '', $out, $err);
     if ($rc != 0) fwrite(STDERR, $out.$err);
     return $rc;

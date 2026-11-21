@@ -32,11 +32,11 @@
  * Lee el /var/log/maillog de rsyslog y sus rotaciones sin comprimir
  * (maillog-YYYYMMDD, maillog.N) línea por línea (memoria acotada), tanto los formatos de marca de tiempo
  * tradicional "Mmm dd HH:MM:SS" como RFC 3339.
- * Instalado con dueño root como /usr/share/issabel/email/postfix_stats.php.
+ * Instalado con dueño root como /usr/share/tlania/email/postfix_stats.php.
  */
 
-$__emailLib = (isset($GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir']))
-    ? $GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir'] : '/usr/share/issabel/libs/email';
+$__emailLib = (isset($GLOBALS['TLANIA_PRIV_PATHS']['email_lib_dir']))
+    ? $GLOBALS['TLANIA_PRIV_PATHS']['email_lib_dir'] : '/usr/share/tlania/libs/email';
 require_once $__emailLib.'/emailHelper.php';
 unset($__emailLib);
 

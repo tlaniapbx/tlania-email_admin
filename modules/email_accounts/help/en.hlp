@@ -7,7 +7,7 @@
 
 <h1>{$node_name}</h1>
 
-<p>The option “Accounts” of the Menu “Email” in Issabel lets us view and configure the email accounts for each of the domains specified in the server. Select a domain to see the existing accounts.</p>
+<p>The option “Accounts” of the Menu “Email” in Tlania lets us view and configure the email accounts for each of the domains specified in the server. Select a domain to see the existing accounts.</p>
 
 <div class="hlp_figures"><img src="../modules/{$node_id}/images/hlp_email_accounts_list.png" border="0" />
 <p>Figure 1</p></div>

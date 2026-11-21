@@ -3,7 +3,7 @@
  * Módulos web email_relay, remote_smtp y email_list (S4 S5, D4):
  *  - los guardados sin el token CSRF por sesión se rechazan, sin llamada al helper
  *  - valores validados con las reglas compartidas antes de la llamada al helper
- *  - forma del argv de issabel-helper; la contraseña SMTP va solo por stdin
+ *  - forma del argv de tlania-helper; la contraseña SMTP va solo por stdin
  *  - salida escapada; comprobación SMTP integrada (sin PHPMailer)
  *  - email_list muestra el aviso "no disponible" y los datos existentes
  *    de solo lectura, sin llamar al helper de mailman
@@ -110,9 +110,9 @@ class paloDB {
     function genQuery($q, $param = array()) { return $this->fetchTable($q, FALSE, $param) !== FALSE; }
 }
 
-$GLOBALS['ISSABEL_EMAIL_VALIDATE_LIB'] = $E3_VALIDATE_LIB;
+$GLOBALS['TLANIA_EMAIL_VALIDATE_LIB'] = $E3_VALIDATE_LIB;
 $_SERVER['SCRIPT_FILENAME'] = "$ROOT/index.php";
-$arrConf = array('theme' => 'default', 'dsn_conn_database' => 'sqlite', 'issabel_dbdir' => $E3_TMP);
+$arrConf = array('theme' => 'default', 'dsn_conn_database' => 'sqlite', 'tlania_dbdir' => $E3_TMP);
 $arrConfModule = array();
 $_SESSION = array();
 $HELPER_CALLS = array();
@@ -126,7 +126,7 @@ if ($section == 'relay') {
         $GLOBALS['HELPER_CALLS'][] = $argv;
         return array(0, array());
     };
-    $GLOBALS['ISSABEL_EMAIL_NETWORK_TABLE'] = "$E3_TMP/network_table";
+    $GLOBALS['TLANIA_EMAIL_NETWORK_TABLE'] = "$E3_TMP/network_table";
     file_put_contents("$E3_TMP/network_table", "127.0.0.1/32\n<script>x</script>\n");
 
     $sm = new FakeSmarty();
@@ -151,7 +151,7 @@ if ($section == 'relay') {
     $HELPER_CALLS = array();
     $_POST = array('update_relay' => 'Apply', 'redes_relay' => "127.0.0.1/32\r\n\r\n 10.0.0.0/8 \n10.0.0.0/8", 'email_relay_csrf' => $token);
     _moduleContent($sm, 'email_relay');
-    check(count($HELPER_CALLS) == 1 && $HELPER_CALLS[0] === array('/usr/bin/issabel-helper', 'relayconfig', '127.0.0.1/32', '10.0.0.0/8'), 'helper argv: relayconfig NETWORK... (trimmed, deduplicated)');
+    check(count($HELPER_CALLS) == 1 && $HELPER_CALLS[0] === array('/usr/bin/tlania-helper', 'relayconfig', '127.0.0.1/32', '10.0.0.0/8'), 'helper argv: relayconfig NETWORK... (trimmed, deduplicated)');
     check($sm->vars['mb_message'] === 'Configuration updated successfully', 'success message');
 
     $sm = new FakeSmarty();
@@ -216,7 +216,7 @@ if ($section == 'smtp') {
     check(count($HELPER_CALLS) == 1, 'valid save calls the helper once ('.(isset($sm->vars['mb_message']) ? $sm->vars['mb_message'] : '').')');
     if (count($HELPER_CALLS) == 1) {
         list($argv, $stdin) = $HELPER_CALLS[0];
-        check($argv === array('/usr/bin/issabel-helper', 'remotesmtp', '--relay', 'smtp.example.com', '--port', '587',
+        check($argv === array('/usr/bin/tlania-helper', 'remotesmtp', '--relay', 'smtp.example.com', '--port', '587',
             '--user', 'bob@example.com', '--password-stdin', '--tls'), 'helper argv shape (no --enableremote when disabled)');
         check(!in_array('N3w pass', $argv, TRUE) && strpos(implode(' ', $argv), 'N3w') === FALSE, 'password not in argv');
         check($stdin === "N3w pass\n", 'password written to the helper stdin');
@@ -288,7 +288,7 @@ PHP;
 // ---------------------------------------------------------------- email_list
 if ($section == 'list') {
     $src = file_get_contents("$ROOT/modules/email_list/index.php").file_get_contents("$ROOT/modules/email_list/libs/paloSantoEmaillist.class.php");
-    check(strpos($src, 'issabel-helper') === FALSE && strpos($src, 'exec(') === FALSE, 'email_list never calls the mailman helper');
+    check(strpos($src, 'tlania-helper') === FALSE && strpos($src, 'exec(') === FALSE, 'email_list never calls the mailman helper');
     require "$ROOT/modules/email_list/index.php";
     $db->exec('CREATE TABLE domain (id INTEGER PRIMARY KEY, domain_name varchar(50))');
     $db->exec('CREATE TABLE email_list (id INTEGER PRIMARY KEY, id_domain int, listname varchar(50), password varchar(50), mailadmin varchar(50))');

@@ -24,7 +24,7 @@
   $Id: emailaccount.php,v 1.1 2012/03/21 11:32:00 rocio Exp $*/
 
 /*
- * Helper privilegiado: filtro SpamAssassin para las cuentas de correo de Issabel.
+ * Helper privilegiado: filtro SpamAssassin para las cuentas de correo de Tlania.
  *
  *  --getdeleteperiod                 imprime el período de eliminación de spam en días (0 = desactivado)
  *  --setlevelheader --requiredhits N --headersubject TEXT
@@ -40,8 +40,8 @@
  * no está instalado (paquete EPEL, opcional: D5).
  */
 
-$__emailLib = (isset($GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir']))
-    ? $GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir'] : '/usr/share/issabel/libs/email';
+$__emailLib = (isset($GLOBALS['TLANIA_PRIV_PATHS']['email_lib_dir']))
+    ? $GLOBALS['TLANIA_PRIV_PATHS']['email_lib_dir'] : '/usr/share/tlania/libs/email';
 require_once $__emailLib.'/emailSieve.php';
 unset($__emailLib);
 
@@ -159,8 +159,8 @@ function spam_enable(array $opts)
     // Cron para la eliminación de mensajes de spam antiguos
     $cron = spam_cron_path();
     if (!is_null($period)) {
-        $content = "55 23 * * * root /usr/bin/php -q /usr/share/issabel/email/checkSpamFolder.php\n".
-                   "59 23 * * * root /usr/bin/php -q /usr/share/issabel/email/deleteSpam.php ".(int)$period."\n";
+        $content = "55 23 * * * root /usr/bin/php -q /usr/share/tlania/email/checkSpamFolder.php\n".
+                   "59 23 * * * root /usr/bin/php -q /usr/share/tlania/email/deleteSpam.php ".(int)$period."\n";
         if (!email_write_root_file($cron, $content)) return spam_err('failed to write cronjob');
     } elseif ((file_exists($cron) || is_link($cron)) && !@unlink($cron)) {
         return spam_err('failed to remove cronjob');

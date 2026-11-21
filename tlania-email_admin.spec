@@ -1,22 +1,22 @@
 %define modname email_admin
 
-Summary: Issabel Email Module
-Name: issabel-email_admin
+Summary: Tlania Email Module
+Name: tlania-email_admin
 Version: 5.0.0
 Release: 16
 License: GPL-2.0-only AND GPL-3.0-or-later
 Group:   Applications/System
-Source0: issabel-%{modname}-%{version}.tar.gz
+Source0: tlania-%{modname}-%{version}.tar.gz
 BuildArch: noarch
 
 %{!?_sysusersdir: %global _sysusersdir /usr/lib/sysusers.d}
 
-# %%pre: rpm -q; %%post: systemd-sysusers, issabel-menumerge,
-# issabel-dbprocess, installer.php como asterisk (setsid, runuser),
-# issabel-email-config (postconf, postmap, postalias, awk, sed, cmp), systemctl
+# %%pre: rpm -q; %%post: systemd-sysusers, tlania-menumerge,
+# tlania-dbprocess, installer.php como asterisk (setsid, runuser),
+# tlania-email-config (postconf, postmap, postalias, awk, sed, cmp), systemctl
 Requires(pre): coreutils
 Requires(pre): rpm
-Requires(post): issabel-framework >= 5.0.0-11
+Requires(post): tlania-framework >= 5.0.0-11
 Requires(post): coreutils
 Requires(post): diffutils
 Requires(post): gawk
@@ -29,8 +29,8 @@ Requires(post): systemd
 Requires(post): postfix
 Requires(post): postfix-lmdb
 Requires(post): cyrus-imapd
-Requires(preun): issabel-framework >= 5.0.0-11
-Requires: issabel-framework >= 5.0.0-11
+Requires(preun): tlania-framework >= 5.0.0-11
+Requires: tlania-framework >= 5.0.0-11
 # email_stats dibuja sus gráficos en el navegador con la copia del framework de
 # Chart.js (libs/js/chart.js); sin php-jpgraph.
 
@@ -58,7 +58,7 @@ Requires: util-linux
 # posix_getgrnam() para el grupo sasldb2; make-dummy-cert para TLS de SMTP remoto
 Requires: php-process
 Requires: openssl
-# Webmail (Email -> Webmail): el Roundcube de EPEL, configurado por issabel-webmail-config
+# Webmail (Email -> Webmail): el Roundcube de EPEL, configurado por tlania-webmail-config
 Recommends: roundcubemail
 
 # Opcional: el antispam se degrada con un aviso sin spamd/spamc (EPEL);
@@ -71,7 +71,7 @@ Recommends: php-pecl-imap
 Obsoletes: elastix-email_admin
 
 %description
-Issabel Email Module
+Tlania Email Module
 
 %prep
 %setup -n %{name}-%{version}
@@ -92,27 +92,27 @@ install -m 0644 setup/paloSantoEmail.class.php %{buildroot}/var/www/html/modules
 
 # Bibliotecas propiedad de root (cyradm, sieve-php, validators) y scripts de root
 # (crons): cargados por los helpers privilegiados, nunca desde /var/www/html.
-install -d %{buildroot}/usr/share/issabel/libs/email/
-install -m 0644 setup/usr/share/issabel/libs/email/* %{buildroot}/usr/share/issabel/libs/email/
-install -d %{buildroot}/usr/share/issabel/email/
-install -m 0755 setup/usr/share/issabel/email/* %{buildroot}/usr/share/issabel/email/
+install -d %{buildroot}/usr/share/tlania/libs/email/
+install -m 0644 setup/usr/share/tlania/libs/email/* %{buildroot}/usr/share/tlania/libs/email/
+install -d %{buildroot}/usr/share/tlania/email/
+install -m 0755 setup/usr/share/tlania/email/* %{buildroot}/usr/share/tlania/email/
 
-# Helpers privilegiados (se ejecutan como root mediante issabel-helper, que requiere
+# Helpers privilegiados (se ejecutan como root mediante tlania-helper, que requiere
 # 0755 root:root)
-install -d %{buildroot}/usr/share/issabel/privileged/
-install -m 0755 setup/usr/share/issabel/privileged/* %{buildroot}/usr/share/issabel/privileged/
+install -d %{buildroot}/usr/share/tlania/privileged/
+install -m 0755 setup/usr/share/tlania/privileged/* %{buildroot}/usr/share/tlania/privileged/
 
 # Ajustes de Postfix/Cyrus/SASL aplicados in situ por %%post
-install -d %{buildroot}/usr/lib/issabel-email/
-install -m 0755 setup/usr/lib/issabel-email/issabel-email-config %{buildroot}/usr/lib/issabel-email/
-install -m 0644 setup/usr/lib/issabel-email/*.settings %{buildroot}/usr/lib/issabel-email/
-install -m 0755 setup/usr/lib/issabel-email/issabel-webmail-config %{buildroot}/usr/lib/issabel-email/
+install -d %{buildroot}/usr/lib/tlania-email/
+install -m 0755 setup/usr/lib/tlania-email/tlania-email-config %{buildroot}/usr/lib/tlania-email/
+install -m 0644 setup/usr/lib/tlania-email/*.settings %{buildroot}/usr/lib/tlania-email/
+install -m 0755 setup/usr/lib/tlania-email/tlania-webmail-config %{buildroot}/usr/lib/tlania-email/
 install -d %{buildroot}%{_sysconfdir}/httpd/conf.d/
-install -m 0644 setup/etc/httpd/conf.d/zz-issabel-webmail.conf %{buildroot}%{_sysconfdir}/httpd/conf.d/
+install -m 0644 setup/etc/httpd/conf.d/zz-tlania-webmail.conf %{buildroot}%{_sysconfdir}/httpd/conf.d/
 
 # usuario de sistema spamfilter, filtro de contenido y cron de estadísticas
 install -d %{buildroot}%{_sysusersdir}/
-install -m 0644 setup/usr/lib/sysusers.d/issabel-email.conf %{buildroot}%{_sysusersdir}/
+install -m 0644 setup/usr/lib/sysusers.d/tlania-email.conf %{buildroot}%{_sysusersdir}/
 install -d %{buildroot}/usr/local/bin/
 install -m 0755 setup/usr/local/bin/spamfilter.sh %{buildroot}/usr/local/bin/
 install -d %{buildroot}%{_sysconfdir}/cron.d/
@@ -121,33 +121,33 @@ install -m 0644 setup/stats/postfix_stats.cron %{buildroot}%{_sysconfdir}/cron.d
 touch %{buildroot}%{_sysconfdir}/cron.d/vacations
 
 # El instalador solo necesita setup/db, setup/installer.php y menu.xml.
-install -d %{buildroot}/usr/share/issabel/module_installer/%{name}-%{version}-%{release}/setup/
-cp -a setup/db %{buildroot}/usr/share/issabel/module_installer/%{name}-%{version}-%{release}/setup/
-install -m 0644 setup/installer.php %{buildroot}/usr/share/issabel/module_installer/%{name}-%{version}-%{release}/setup/
-install -m 0644 menu.xml %{buildroot}/usr/share/issabel/module_installer/%{name}-%{version}-%{release}/
+install -d %{buildroot}/usr/share/tlania/module_installer/%{name}-%{version}-%{release}/setup/
+cp -a setup/db %{buildroot}/usr/share/tlania/module_installer/%{name}-%{version}-%{release}/setup/
+install -m 0644 setup/installer.php %{buildroot}/usr/share/tlania/module_installer/%{name}-%{version}-%{release}/setup/
+install -m 0644 menu.xml %{buildroot}/usr/share/tlania/module_installer/%{name}-%{version}-%{release}/
 
 %pre
-mkdir -p /usr/share/issabel/module_installer/%{name}-%{version}-%{release}/
-touch /usr/share/issabel/module_installer/%{name}-%{version}-%{release}/preversion_%{modname}.info
+mkdir -p /usr/share/tlania/module_installer/%{name}-%{version}-%{release}/
+touch /usr/share/tlania/module_installer/%{name}-%{version}-%{release}/preversion_%{modname}.info
 if [ $1 -eq 2 ]; then
-    rpm -q --queryformat='%%{VERSION}-%%{RELEASE}' %{name} > /usr/share/issabel/module_installer/%{name}-%{version}-%{release}/preversion_%{modname}.info
+    rpm -q --queryformat='%%{VERSION}-%%{RELEASE}' %{name} > /usr/share/tlania/module_installer/%{name}-%{version}-%{release}/preversion_%{modname}.info
 fi
 
 %post
-pathModule="/usr/share/issabel/module_installer/%{name}-%{version}-%{release}"
+pathModule="/usr/share/tlania/module_installer/%{name}-%{version}-%{release}"
 preversion=$(cat "$pathModule/preversion_%{modname}.info" 2>/dev/null)
 rm -f "$pathModule/preversion_%{modname}.info"
 
 # usuario spamfilter; postfix se une al grupo mail para /run/cyrus/socket/lmtp
-systemd-sysusers %{_sysusersdir}/issabel-email.conf || :
+systemd-sysusers %{_sysusersdir}/tlania-email.conf || :
 
-# Agregar el módulo a los menús de Issabel.
-issabel-menumerge "$pathModule/menu.xml"
+# Agregar el módulo a los menús de Tlania.
+tlania-menumerge "$pathModule/menu.xml"
 
 if [ $1 -eq 1 ]; then #install
-    issabel-dbprocess "install" "$pathModule/setup/db"
+    tlania-dbprocess "install" "$pathModule/setup/db"
 elif [ $1 -eq 2 ]; then #update
-    issabel-dbprocess "update" "$pathModule/setup/db" "$preversion"
+    tlania-dbprocess "update" "$pathModule/setup/db" "$preversion"
 fi
 
 # email.db pertenece a asterisk: el instalador se ejecuta como asterisk, sin
@@ -156,13 +156,13 @@ if ! setsid -w runuser -u asterisk -- /usr/bin/php "$pathModule/setup/installer.
     echo "WARNING: $pathModule/setup/installer.php reported errors" >&2
 fi
 
-# Ajustes que Issabel necesita, aplicados in situ al main.cf de la distribución,
-# imapd.conf y cyrus.conf (la primera instalación conserva respaldos *.issabel-orig);
+# Ajustes que Tlania necesita, aplicados in situ al main.cf de la distribución,
+# imapd.conf y cyrus.conf (la primera instalación conserva respaldos *.tlania-orig);
 # mapas network_table, virtual y aliases (lmdb); sasldb2 root:mail 0640.
 if [ $1 -eq 1 ]; then
-    /usr/lib/issabel-email/issabel-email-config install || :
+    /usr/lib/tlania-email/tlania-email-config install || :
 else
-    /usr/lib/issabel-email/issabel-email-config upgrade || :
+    /usr/lib/tlania-email/tlania-email-config upgrade || :
 fi
 
 # Las unidades se habilitan, nunca se inician aquí (las construcciones de imagen no tienen
@@ -172,20 +172,20 @@ systemctl try-restart cyrus-imapd.service postfix.service >/dev/null 2>&1 || :
 
 # Webmail: base de datos, configuración y permisos de Roundcube (sin efecto sin
 # roundcubemail; encolado para firstboot mientras MariaDB está detenida)
-/usr/lib/issabel-email/issabel-webmail-config || :
+/usr/lib/tlania-email/tlania-webmail-config || :
 
 %triggerin -- roundcubemail
 # roundcubemail instalado o actualizado después de este paquete: configurarlo (de nuevo)
-/usr/lib/issabel-email/issabel-webmail-config || :
+/usr/lib/tlania-email/tlania-webmail-config || :
 
 %preun
 if [ $1 -eq 0 ] ; then # Validation for desinstall this rpm
-  pathModule="/usr/share/issabel/module_installer/%{name}-%{version}-%{release}"
+  pathModule="/usr/share/tlania/module_installer/%{name}-%{version}-%{release}"
   echo "Delete Email menus"
-  issabel-menuremove "%{modname}"
+  tlania-menuremove "%{modname}"
 
   echo "Dump and delete %{name} databases"
-  issabel-dbprocess "delete" "$pathModule/setup/db"
+  tlania-dbprocess "delete" "$pathModule/setup/db"
 
   # crons escritos en tiempo de ejecución por los helpers de vacaciones y antispam: sus
   # scripts desaparecen con el paquete
@@ -203,19 +203,19 @@ fi
 /var/www/html/modules/remote_smtp
 /var/www/html/modules/vacations
 /var/www/html/modules/userlist/plugins/webmail
-/usr/share/issabel/module_installer/*
-%dir /usr/share/issabel/libs
-%dir /usr/share/issabel/libs/email
-%attr(0644, root, root) /usr/share/issabel/libs/email/*
-%dir /usr/share/issabel/email
-%attr(0755, root, root) /usr/share/issabel/email/*
-%attr(0755, root, root) /usr/share/issabel/privileged/*
-%dir /usr/lib/issabel-email
-%attr(0755, root, root) /usr/lib/issabel-email/issabel-email-config
-%attr(0644, root, root) /usr/lib/issabel-email/*.settings
-%attr(0755, root, root) /usr/lib/issabel-email/issabel-webmail-config
-%config(noreplace) %attr(0644, root, root) %{_sysconfdir}/httpd/conf.d/zz-issabel-webmail.conf
-%attr(0644, root, root) %{_sysusersdir}/issabel-email.conf
+/usr/share/tlania/module_installer/*
+%dir /usr/share/tlania/libs
+%dir /usr/share/tlania/libs/email
+%attr(0644, root, root) /usr/share/tlania/libs/email/*
+%dir /usr/share/tlania/email
+%attr(0755, root, root) /usr/share/tlania/email/*
+%attr(0755, root, root) /usr/share/tlania/privileged/*
+%dir /usr/lib/tlania-email
+%attr(0755, root, root) /usr/lib/tlania-email/tlania-email-config
+%attr(0644, root, root) /usr/lib/tlania-email/*.settings
+%attr(0755, root, root) /usr/lib/tlania-email/tlania-webmail-config
+%config(noreplace) %attr(0644, root, root) %{_sysconfdir}/httpd/conf.d/zz-tlania-webmail.conf
+%attr(0644, root, root) %{_sysusersdir}/tlania-email.conf
 %attr(0755, root, root) /usr/local/bin/spamfilter.sh
 %attr(0644, root, root) %{_sysconfdir}/cron.d/postfix_stats.cron
 %ghost %config(noreplace) %attr(0644, root, root) %{_sysconfdir}/cron.d/vacations

@@ -1,6 +1,6 @@
 #!/bin/bash
-# issabel-webmail-config: configura el Roundcube de la distribución (paquete EPEL
-# roundcubemail) como el webmail de Issabel (Email -> Webmail, https://<server>/mail/).
+# tlania-webmail-config: configura el Roundcube de la distribución (paquete EPEL
+# roundcubemail) como el webmail de Tlania (Email -> Webmail, https://<server>/mail/).
 #
 # - Base de datos MariaDB roundcubedb (el nombre que usaba Issabel 5, para que los respaldos y
 #   las migraciones sigan funcionando) y usuario roundcube@localhost con una
@@ -15,34 +15,34 @@
 #
 # Sin roundcubemail instalado no hace nada. Cuando MariaDB no está en ejecución
 # (construcción de imágenes, antes de firstboot) la parte de base de datos se encola para firstboot.
-# Idempotente. Lo ejecuta root desde el %post de issabel-email_admin y su
-# trigger de roundcubemail; nunca es accesible mediante issabel-helper.
+# Idempotente. Lo ejecuta root desde el %post de tlania-email_admin y su
+# trigger de roundcubemail; nunca es accesible mediante tlania-helper.
 #
 # - fail2ban: jail roundcube-auth (filtro estándar) sobre el log de login de Roundcube,
-#   bloqueando mediante el firewall de Issabel; solo cuando su acción nftables-issabel
+#   bloqueando mediante el firewall de Tlania; solo cuando su acción nftables-tlania
 #   está instalada. No lo gestiona Seguridad -> Fail2ban.
 #
-# Sobrescrituras para pruebas (entorno): RC_DIR, RC_ETC, RC_LOG, ISSABEL_CONF, MARIADB,
-# SPOOL_DIR, USERMOD, SYSTEMCTL, ISSABEL_WEBMAIL_USER, F2B_ETC.
+# Sobrescrituras para pruebas (entorno): RC_DIR, RC_ETC, RC_LOG, TLANIA_CONF, MARIADB,
+# SPOOL_DIR, USERMOD, SYSTEMCTL, TLANIA_WEBMAIL_USER, F2B_ETC.
 set -u
 
 RC_DIR=${RC_DIR:-/usr/share/roundcubemail}
 RC_ETC=${RC_ETC:-/etc/roundcubemail}
 RC_LOG=${RC_LOG:-/var/log/roundcubemail}
 F2B_ETC=${F2B_ETC:-/etc/fail2ban}
-ISSABEL_CONF=${ISSABEL_CONF:-/etc/issabel.conf}
+TLANIA_CONF=${TLANIA_CONF:-/etc/tlania.conf}
 MARIADB=${MARIADB:-/usr/bin/mariadb}
-SPOOL_DIR=${SPOOL_DIR:-/var/spool/issabel-mysqldbscripts}
+SPOOL_DIR=${SPOOL_DIR:-/var/spool/tlania-mysqldbscripts}
 USERMOD=${USERMOD:-/usr/sbin/usermod}
 SYSTEMCTL=${SYSTEMCTL:-/usr/bin/systemctl}
-WEB_USER=${ISSABEL_WEBMAIL_USER:-asterisk}
+WEB_USER=${TLANIA_WEBMAIL_USER:-asterisk}
 CONFIG=$RC_ETC/config.inc.php
-MARKER='Issabel webmail: written by issabel-webmail-config'
+MARKER='Tlania webmail: written by tlania-webmail-config'
 DB=roundcubedb
 DBUSER=roundcube
 
 if [ ! -f "$RC_DIR/index.php" ]; then
-    echo "issabel-webmail-config: roundcubemail is not installed, nothing to do"
+    echo "tlania-webmail-config: roundcubemail is not installed, nothing to do"
     exit 0
 fi
 
@@ -62,7 +62,7 @@ if [ -f "$CONFIG" ] && ! grep -q "$MARKER" "$CONFIG" \
         && ! grep -q "^\$config\['db_dsnw'\] = 'mysql://roundcube:pass@localhost/roundcubemail';" "$CONFIG" \
         && ! grep -q "^\$config\['db_dsnw'\] = 'mysql://roundcube:@localhost/roundcubemail';" "$CONFIG"; then
     managed=0
-    echo "issabel-webmail-config: $CONFIG was changed by hand: it and the database user are left as they are"
+    echo "tlania-webmail-config: $CONFIG was changed by hand: it and the database user are left as they are"
 fi
 
 write_config() {
@@ -73,7 +73,7 @@ write_config() {
     tmp=$(mktemp "$RC_ETC/.config.XXXXXX") || return 1
     cat > "$tmp" <<EOF
 <?php
-/* $MARKER (issabel-email_admin).
+/* $MARKER (tlania-email_admin).
  * Rewritten on package updates while this line is present: to customize the
  * webmail, remove this line and keep the database settings below. */
 \$config['db_dsnw'] = 'mysql://$DBUSER:$dbpass@localhost/$DB';
@@ -82,7 +82,7 @@ write_config() {
 \$config['smtp_user'] = '';
 \$config['smtp_pass'] = '';
 \$config['support_url'] = '';
-\$config['product_name'] = 'Issabel Webmail';
+\$config['product_name'] = 'Tlania Webmail';
 \$config['des_key'] = '$deskey';
 \$config['plugins'] = array('archive', 'zipdownload');
 \$config['skin'] = 'elastic';
@@ -110,7 +110,7 @@ EOF
 
 mysql_root() {
     local pw
-    pw=$(sed -n 's/^mysqlrootpwd=//p' "$ISSABEL_CONF" 2>/dev/null | head -1)
+    pw=$(sed -n 's/^mysqlrootpwd=//p' "$TLANIA_CONF" 2>/dev/null | head -1)
     MYSQL_PWD="$pw" "$MARIADB" -uroot "$@"
 }
 
@@ -119,16 +119,16 @@ setup_database() {
         # MariaDB aún no está en ejecución: firstboot ejecuta esto de nuevo una vez que lo esté
         if [ -d "$SPOOL_DIR" ]; then
             printf '#!/bin/bash\nexec %q\n' "$(readlink -f "$0")" > "$SPOOL_DIR/roundcubedb_webmail.sh"
-            echo "issabel-webmail-config: MariaDB is not running, database setup queued for firstboot"
+            echo "tlania-webmail-config: MariaDB is not running, database setup queued for firstboot"
             return 0
         fi
-        echo "issabel-webmail-config: MariaDB is not running, database not configured" >&2
+        echo "tlania-webmail-config: MariaDB is not running, database not configured" >&2
         return 1
     fi
     db_sql | mysql_root || return 1
     if [ -z "$(mysql_root -N -e "SHOW TABLES FROM $DB LIKE 'users'")" ]; then
         mysql_root "$DB" < "$RC_DIR/SQL/mysql.initial.sql" || return 1
-        echo "issabel-webmail-config: Roundcube schema created in $DB"
+        echo "tlania-webmail-config: Roundcube schema created in $DB"
     elif [ -x "$RC_DIR/bin/updatedb.sh" ]; then
         "$RC_DIR/bin/updatedb.sh" --package=roundcube --dir="$RC_DIR/SQL" >/dev/null || return 1
     fi
@@ -138,7 +138,7 @@ setup_database() {
 
 # Fuerza bruta contra el webmail: jail roundcube-auth (filtro estándar de fail2ban)
 setup_fail2ban() {
-    [ -f "$F2B_ETC/action.d/nftables-issabel.conf" ] && [ -f "$F2B_ETC/filter.d/roundcube-auth.conf" ] || return 0
+    [ -f "$F2B_ETC/action.d/nftables-tlania.conf" ] && [ -f "$F2B_ETC/filter.d/roundcube-auth.conf" ] || return 0
     local log=$RC_LOG/userlogins.log
     if [ ! -e "$log" ]; then
         # fail2ban rechaza un jail cuyo archivo de log todavía no existe
@@ -146,10 +146,10 @@ setup_fail2ban() {
         chown "$WEB_USER":apache "$log" 2>/dev/null
         chmod 0640 "$log"
     fi
-    cat > "$F2B_ETC/jail.d/issabel-webmail.conf" <<EOF
-# Issabel webmail: written by issabel-webmail-config (issabel-email_admin).
+    cat > "$F2B_ETC/jail.d/tlania-webmail.conf" <<EOF
+# Tlania webmail: written by tlania-webmail-config (tlania-email_admin).
 [roundcube-auth]
-banaction = nftables-issabel
+banaction = nftables-tlania
 action = %(banaction)s
 enabled = 1
 filter = roundcube-auth
@@ -158,7 +158,7 @@ maxretry = 5
 bantime = 43200
 ignoreip = 127.0.0.1 ::1
 EOF
-    chmod 0644 "$F2B_ETC/jail.d/issabel-webmail.conf"
+    chmod 0644 "$F2B_ETC/jail.d/tlania-webmail.conf"
     "$SYSTEMCTL" try-reload-or-restart fail2ban.service >/dev/null 2>&1
     return 0
 }

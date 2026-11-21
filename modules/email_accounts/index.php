@@ -160,9 +160,9 @@ function viewFormAccount($smarty, $module_name, $local_templates_dir, &$pDB, $ar
 
     $arrData = array();
 
-    $ppDB = new paloDB($arrConf['issabel_dsn']['acl']);
+    $ppDB = new paloDB($arrConf['tlania_dsn']['acl']);
     $pACL = new paloACL($ppDB);
-    $userAccount = isset($_SESSION['issabel_user'])?$_SESSION['issabel_user']:"";
+    $userAccount = isset($_SESSION['tlania_user'])?$_SESSION['tlania_user']:"";
 
     $reconstruir = _tr("Reconstruct");
 
@@ -175,7 +175,7 @@ function viewFormAccount($smarty, $module_name, $local_templates_dir, &$pDB, $ar
     if(is_array($arrAccounts)){
         //username, password, id_domain, quota
         $end = count($arrAccounts);
-        //$configPostfix2 = isPostfixToIssabel2();// en misc.lib.php
+        //$configPostfix2 = isPostfixToTlania2();// en misc.lib.php
         $csrf = paloEmail::csrfToken();
         foreach($arrAccounts as $account) {
             $arrTmp    = array();
@@ -231,11 +231,11 @@ function viewFormAccount($smarty, $module_name, $local_templates_dir, &$pDB, $ar
 function reconstruir_mailBox($smarty, $module_name, $local_templates_dir, &$pDB, $arrConf)
 {
     // paloACL recibe su BD por referencia: pasar una variable (aviso de PHP 8)
-    $pDBACL = new paloDB($arrConf['issabel_dsn']['acl']);
+    $pDBACL = new paloDB($arrConf['tlania_dsn']['acl']);
     $pACL = new paloACL($pDBACL);
     $pEmail = new paloEmail($pDB);
 
-    $userAccount = isset($_SESSION['issabel_user'])?$_SESSION['issabel_user']:"";
+    $userAccount = isset($_SESSION['tlania_user'])?$_SESSION['tlania_user']:"";
 
     if($pEmail->resconstruirMailBox(getParameter("username"))){
         $smarty->assign("mb_title", _tr('Message').":");
@@ -378,7 +378,7 @@ function saveAccount($smarty, $module_name, $local_templates_dir, &$pDB, $arrCon
                                 $quotaIsTooGreat = true;
                                 $_POST["quota"] = 5242880;
                             }
-                            $configPostfix2 = isPostfixToIssabel2();// en misc.lib.php
+                            $configPostfix2 = isPostfixToTlania2();// en misc.lib.php
                             if($configPostfix2)
                                 $username=$_POST['address'].'@'.$domain;
                             else
@@ -688,7 +688,7 @@ function create_email_account($pDB,$domain_name,&$errMsg)
     // -- si hay error al insertarlo en la bd lo elimino del sistema
     // -- creo el mailbox para la cuenta (si hay error deshacer lo realizado)
     $username = "";
-    $configPostfix2 = isPostfixToIssabel2();// en misc.lib.php
+    $configPostfix2 = isPostfixToTlania2();// en misc.lib.php
 
     if($configPostfix2)
         $username=$_POST['address'].'@'.$domain_name;

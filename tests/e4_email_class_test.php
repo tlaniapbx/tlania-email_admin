@@ -1,7 +1,7 @@
 <?php
 /*
  * paloEmail (setup/paloSantoEmail.class.php): las llamadas a helpers son arrays argv
- * mediante issabel-helper, las contraseñas van por stdin (--password-stdin) y nunca
+ * mediante tlania-helper, las contraseñas van por stdin (--password-stdin) y nunca
  * en la línea de comandos, los nombres hostiles se rechazan antes de iniciar cualquier proceso,
  * helpers CSRF, limpio en PHP 8.
  *
@@ -9,7 +9,7 @@
  */
 require __DIR__.'/e4_bootstrap.php';
 
-const H = '/usr/bin/issabel-helper';
+const H = '/usr/bin/tlania-helper';
 
 function password_in_argv($pw)
 {

@@ -1,12 +1,12 @@
 #!/bin/bash
-# Comprobaciones de setup/usr/lib/issabel-email/issabel-email-config contra archivos de muestra de la
+# Comprobaciones de setup/usr/lib/tlania-email/tlania-email-config contra archivos de muestra de la
 # distribución EL10 en un directorio temporal, con stubs de postconf, postmap y
 # postalias. Uso: bash tests/e1_config_test.sh   (sale con 1 ante cualquier FAIL)
 set -u
 
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-LIBDIR=$REPO/setup/usr/lib/issabel-email
-SCRIPT=$LIBDIR/issabel-email-config
+LIBDIR=$REPO/setup/usr/lib/tlania-email
+SCRIPT=$LIBDIR/tlania-email-config
 
 fails=0
 pass() { echo "PASS: $*"; }
@@ -15,7 +15,7 @@ check() { local d=$1; shift; if "$@" >/dev/null 2>&1; then pass "$d"; else fail 
 refute() { local d=$1; shift; if "$@" >/dev/null 2>&1; then fail "$d"; else pass "$d"; fi; }
 
 if [ ! -f "$SCRIPT" ]; then
-    fail "issabel-email-config exists"
+    fail "tlania-email-config exists"
     echo; echo "$fails check(s) failed"; exit 1
 fi
 
@@ -123,15 +123,15 @@ EOF
 
 run() {
     local etc=$1 mode=$2
-    ISSABEL_EMAIL_ETC=$etc ISSABEL_EMAIL_SETTINGS=$LIBDIR \
-        ISSABEL_EMAIL_SASLDB_OWNER="$(id -un):$(id -gn)" \
+    TLANIA_EMAIL_ETC=$etc TLANIA_EMAIL_SETTINGS=$LIBDIR \
+        TLANIA_EMAIL_SASLDB_OWNER="$(id -un):$(id -gn)" \
         POSTCONF=$BIN/postconf POSTMAP=$BIN/postmap POSTALIAS=$BIN/postalias \
         bash "$SCRIPT" "$mode"
 }
 pc() { "$BIN/postconf" -c "$1/postfix" -n -h "$2" 2>/dev/null; }
 imapd_value() { awk -v k="$2" 'index($0, k ":") == 1 { sub("^" k ":[ \t]*", ""); print }' "$1/imapd.conf"; }
 
-check "bash -n issabel-email-config" bash -n "$SCRIPT"
+check "bash -n tlania-email-config" bash -n "$SCRIPT"
 refute "usage error without a mode" bash "$SCRIPT"
 [ "$(bash "$SCRIPT" bogus >/dev/null 2>&1; echo $?)" = 2 ] && pass "unknown mode exits 2" || fail "unknown mode exits 2"
 
@@ -142,9 +142,9 @@ ORIG_MAIN=$(cat "$E/postfix/main.cf")
 ORIG_IMAPD=$(cat "$E/imapd.conf")
 if run "$E" install > "$SCRATCH/out1" 2>&1; then pass "install exits 0"; else fail "install exits 0: $(cat "$SCRATCH/out1")"; fi
 
-check "install: main.cf backup keeps the original" test "$(cat "$E/postfix/main.cf.issabel-orig")" = "$ORIG_MAIN"
-check "install: imapd.conf backup keeps the original" test "$(cat "$E/imapd.conf.issabel-orig")" = "$ORIG_IMAPD"
-check "install: cyrus.conf backup made" test -f "$E/cyrus.conf.issabel-orig"
+check "install: main.cf backup keeps the original" test "$(cat "$E/postfix/main.cf.tlania-orig")" = "$ORIG_MAIN"
+check "install: imapd.conf backup keeps the original" test "$(cat "$E/imapd.conf.tlania-orig")" = "$ORIG_IMAPD"
+check "install: cyrus.conf backup made" test -f "$E/cyrus.conf.tlania-orig"
 
 expect_pc() { check "postfix: $2 = $3" test "$(pc "$1" "$2")" = "$3"; }
 expect_pc "$E" virtual_transport "lmtp:unix:/run/cyrus/socket/lmtp"
@@ -178,7 +178,7 @@ check "cyrus.conf: lmtpd on /run/cyrus/socket/lmtp" grep -Eq '^[[:space:]]*lmtpu
 check "cyrus.conf: other services untouched" grep -q 'listen="/run/cyrus/socket/notify"' "$E/cyrus.conf"
 refute "cyrus.conf: Cyrus http service disabled (Apache owns port 80)" grep -Eq '^[[:space:]]*http[[:space:]]' "$E/cyrus.conf"
 refute "cyrus.conf: Cyrus https service disabled (Apache owns port 443)" grep -Eq '^[[:space:]]*https[[:space:]]' "$E/cyrus.conf"
-check "cyrus.conf: disabled http service kept as a comment" grep -Eq '^#issabel-disabled:[[:space:]]+http[[:space:]]' "$E/cyrus.conf"
+check "cyrus.conf: disabled http service kept as a comment" grep -Eq '^#tlania-disabled:[[:space:]]+http[[:space:]]' "$E/cyrus.conf"
 check "imapd: servername example.com (SASL realm of cyrus@example.com)" grep -qx 'servername: example.com' "$E/imapd.conf"
 refute "cyrus.conf: no /var/lib/imap/socket path left" grep -q '/var/lib/imap/socket' "$E/cyrus.conf"
 
@@ -196,7 +196,7 @@ for f in postfix/main.cf imapd.conf cyrus.conf postfix/network_table; do
     check "second install leaves $f unchanged" cmp -s "$E/$f" "$SCRATCH/snap.$(basename "$f")"
 done
 refute "second install runs no postconf -e" grep -q 'postconf -e' "$E/calls.log"
-check "second install keeps the first backup" test "$(cat "$E/postfix/main.cf.issabel-orig")" = "$ORIG_MAIN"
+check "second install keeps the first backup" test "$(cat "$E/postfix/main.cf.tlania-orig")" = "$ORIG_MAIN"
 run "$E" upgrade >/dev/null 2>&1
 for f in postfix/main.cf imapd.conf cyrus.conf; do
     check "upgrade after install leaves $f unchanged" cmp -s "$E/$f" "$SCRATCH/snap.$(basename "$f")"
@@ -213,7 +213,7 @@ expect_pc "$E" virtual_transport "lmtp:unix:/run/cyrus/socket/lmtp"
 expect_im "$E" allowplaintext no
 expect_im "$E" sasl_pwcheck_method auxprop
 check "upgrade keeps network_table content" test "$(cat "$E/postfix/network_table")" = "10.0.0.0/8"
-check "upgrade makes no new backup over the first" test "$(cat "$E/imapd.conf.issabel-orig")" = "$ORIG_IMAPD"
+check "upgrade makes no new backup over the first" test "$(cat "$E/imapd.conf.tlania-orig")" = "$ORIG_IMAPD"
 
 # --- upgrade sobre un árbol de distribución sin tocar define las claves "initial" solo cuando no están definidas ---
 U=$SCRATCH/etc2
@@ -224,7 +224,7 @@ expect_pc "$U" smtpd_relay_restrictions "permit_mynetworks, permit_sasl_authenti
 expect_im "$U" allowplaintext no
 expect_im "$U" virtdomains yes
 expect_im "$U" defaultdomain example.com
-refute "upgrade makes no backup" test -e "$U/postfix/main.cf.issabel-orig"
+refute "upgrade makes no backup" test -e "$U/postfix/main.cf.tlania-orig"
 
 # --- EL8 -> EL10: Berkeley DB (hash:) maps no longer exist: lmdb: ---
 H=$SCRATCH/etc-el8
@@ -278,7 +278,7 @@ expect_pc "$M" virtual_transport "lmtp:unix:/run/cyrus/socket/lmtp"
 # Las carpetas autocreadas usan el nombre de la carpeta antispam ("Spam"), nunca un
 # segundo "spam" en minúsculas
 check "imapd.settings: autocreated folders are \"Spam\"" \
-    sh -c "grep -qx 'initial autocreate_inbox_folders: Spam' '$REPO/setup/usr/lib/issabel-email/imapd.settings' && grep -qx 'initial autocreate_subscribe_folders: Spam' '$REPO/setup/usr/lib/issabel-email/imapd.settings'"
+    sh -c "grep -qx 'initial autocreate_inbox_folders: Spam' '$REPO/setup/usr/lib/tlania-email/imapd.settings' && grep -qx 'initial autocreate_subscribe_folders: Spam' '$REPO/setup/usr/lib/tlania-email/imapd.settings'"
 
 echo
 if [ $fails -gt 0 ]; then echo "$fails check(s) failed"; exit 1; fi

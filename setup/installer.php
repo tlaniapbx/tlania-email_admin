@@ -22,19 +22,19 @@
 */
 
 /*
- * Instalador del módulo issabel-email_admin. El %post del RPM lo ejecuta como el usuario
+ * Instalador del módulo tlania-email_admin. El %post del RPM lo ejecuta como el usuario
  * asterisk (setsid -w runuser -u asterisk -- /usr/bin/php installer.php), después de que
- * issabel-dbprocess creó o actualizó /var/www/db/email.db. No ejecuta
+ * tlania-dbprocess creó o actualizó /var/www/db/email.db. No ejecuta
  * comandos de shell; SQLite se accede mediante PDO. Cada paso es idempotente, de modo que
  * instalar y actualizar ejecutan los mismos pasos:
  *
  *  - email.db: las tablas y columnas de setup/db (esquema de instalación más las
  *    actualizaciones version_sql) existen, también en una base de datos heredada de una
- *    versión anterior cuyo historial de actualizaciones issabel-dbprocess no conoce.
+ *    versión anterior cuyo historial de actualizaciones tlania-dbprocess no conoce.
  *    Las filas existentes nunca se modifican.
  *
  * La configuración propiedad de root (main.cf, imapd.conf, cyrus.conf, maps, sasldb2)
- * la gestiona issabel-email-config en el mismo %post, nunca aquí.
+ * la gestiona tlania-email-config en el mismo %post, nunca aquí.
  *
  * Estado de salida: 0 cuando todos los pasos tuvieron éxito, 1 en caso contrario.
  */
@@ -109,7 +109,7 @@ function emailColumns()
 function setupEmailDB($path)
 {
     if (!is_file($path)) {
-        throw new RuntimeException("$path not found (issabel-dbprocess did not create it)");
+        throw new RuntimeException("$path not found (tlania-dbprocess did not create it)");
     }
     $db = emailOpenSqlite($path);
     foreach (emailSchema() as $table => $sql) {

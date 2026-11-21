@@ -4,7 +4,7 @@
  * (sieve-php.lib.php). La implementación TCP es la predeterminada; la
  * suite de pruebas inyecta un objeto guionado con los mismos métodos.
  *
- * Instalado con dueño root 0644 como /usr/share/issabel/libs/email/emailTransport.php.
+ * Instalado con dueño root 0644 como /usr/share/tlania/libs/email/emailTransport.php.
  */
 
 interface email_transport

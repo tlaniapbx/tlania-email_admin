@@ -4,20 +4,20 @@
  *
  * Originally "cyradm-php.lib" 2.0.0 by Gernot Stocker
  * <muecketb@sbox.tu-graz.ac.at> (2000), with changes by Luc de Louw; GPL.
- * Reescrito para Issabel en EL10 / PHP 8.5: los comandos se construyen a partir de
+ * Reescrito para Tlania en EL10 / PHP 8.5: los comandos se construyen a partir de
  * argumentos entrecomillados según RFC 3501 (cadena entre comillas, o un literal
  * de sincronización para datos de 8 bits), un valor con un carácter de control (CR, LF, NUL...) se
  * rechaza antes de enviar nada, las respuestas etiquetadas se comparan exactamente,
  * los errores son texto plano devuelto mediante getMessage() (nunca fatales, sin
  * HTML), y no hay contraseña de admin integrada.
  *
- * Instalado con dueño root 0644 como /usr/share/issabel/libs/email/cyradm.php;
+ * Instalado con dueño root 0644 como /usr/share/tlania/libs/email/cyradm.php;
  * los helpers root, los crons root y los módulos web lo cargan por esa ruta.
  *
  * Configuración: new cyradm($config) con array('HOST', 'PORT', 'ADMIN',
  * 'PASS'), o sin argumentos desde $GLOBALS['CYRUS'] (los módulos web lo definen
  * en configs/email.conf.php). El código root lee la contraseña de admin con
- * cyradm_load_config() desde /etc/issabel.conf.
+ * cyradm_load_config() desde /etc/tlania.conf.
  */
 
 require_once __DIR__.'/emailTransport.php';
@@ -423,10 +423,10 @@ class cyradm
 
 /**
  * Ajustes de conexión de admin para el servidor Cyrus local, contraseña tomada de
- * cyrususerpwd en /etc/issabel.conf (legible por root). NULL cuando falta el archivo o
+ * cyrususerpwd en /etc/tlania.conf (legible por root). NULL cuando falta el archivo o
  * la clave: no hay contraseña por defecto.
  */
-function cyradm_load_config($path = '/etc/issabel.conf')
+function cyradm_load_config($path = '/etc/tlania.conf')
 {
     $lines = is_file($path) ? @file($path) : FALSE;
     if (!is_array($lines)) return NULL;

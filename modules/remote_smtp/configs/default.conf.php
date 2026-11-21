@@ -25,5 +25,5 @@
 
     $arrConfModule['module_name']       = 'remote_smtp';
     $arrConfModule['templates_dir']     = 'themes';
-    $arrConfModule['dsn_conn_database'] = "sqlite3:///$arrConf[issabel_dbdir]/email.db";
+    $arrConfModule['dsn_conn_database'] = "sqlite3:///$arrConf[tlania_dbdir]/email.db";
 ?>

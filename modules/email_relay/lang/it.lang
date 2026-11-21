@@ -28,7 +28,7 @@ global $arrLangModule;
 $arrLangModule=array(
 "main.cf file was updated successfully but when restarting the mail service failed" => "Il File main.cf è stato aggiornato correttamente ma al riavvio il servizio mail è fallito",
 "Relay" => "Inoltro",
-"message about email relay" => "Queste Reti sono abilitate all\'invio di email a domini esterni tramite Issabel <br>usando il protocollo SMTP. Devi inserire un indirizzo per riga ed ognuno deve <br />avere il formato <b>IP/MASK.</b> <br />Per esempio per abilitare l\'invio da Issabel devi inserire <br> Raccomandiamo di mantenere la rete 127.0.0.1/32 nella <br> configurazione poiché alcuni processi ne hanno bisogno.",
+"message about email relay" => "Queste Reti sono abilitate all\'invio di email a domini esterni tramite Tlania <br>usando il protocollo SMTP. Devi inserire un indirizzo per riga ed ognuno deve <br />avere il formato <b>IP/MASK.</b> <br />Per esempio per abilitare l\'invio da Tlania devi inserire <br> Raccomandiamo di mantenere la rete 127.0.0.1/32 nella <br> configurazione poiché alcuni processi ne hanno bisogno.",
 "Networks which can RELAY" => "Reti che possono inviare",
 "Could not read the relay configuration." => "Non posso leggere la configurazione di inoltro",
 "No network entered, you must keep at least the net 127.0.0.1/32" => "Nessuna Rete inserita, devi tenere almeno la rete 127.0.0.1/32",

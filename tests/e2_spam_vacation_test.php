@@ -35,12 +35,12 @@ function spaths($installed = TRUE)
 {
     global $tmp, $bin;
     file_put_contents("$tmp/imapd.conf", "virtdomains: yes\n");
-    file_put_contents("$tmp/issabel.conf", "cyrususerpwd=adminpw\n");
+    file_put_contents("$tmp/tlania.conf", "cyrususerpwd=adminpw\n");
     if ($installed) file_put_contents("$tmp/spamd", ''); else @unlink("$tmp/spamd");
     return array(
         'sqlite_dsn' => "sqlite:$tmp/email.db",
         'imapd_conf' => "$tmp/imapd.conf",
-        'issabel_conf' => "$tmp/issabel.conf",
+        'tlania_conf' => "$tmp/tlania.conf",
         'spamd' => "$tmp/spamd",
         'local_cf' => "$tmp/local.cf",
         'spam_cron' => "$tmp/cron.d/checkSpamFolder.cron",
@@ -106,8 +106,8 @@ check(strpos($err, 'PHPWARN') === FALSE, 'enablespamfilter without PHP warnings'
 $cron = "$tmp/cron.d/checkSpamFolder.cron";
 check(!is_link($cron) && file_get_contents("$tmp/victim") === "keep\n", 'cron symlink replaced, target untouched');
 check(file_get_contents($cron) ===
-    "55 23 * * * root /usr/bin/php -q /usr/share/issabel/email/checkSpamFolder.php\n".
-    "59 23 * * * root /usr/bin/php -q /usr/share/issabel/email/deleteSpam.php 14\n", 'spam cron fixed content');
+    "55 23 * * * root /usr/bin/php -q /usr/share/tlania/email/checkSpamFolder.php\n".
+    "59 23 * * * root /usr/bin/php -q /usr/share/tlania/email/deleteSpam.php 14\n", 'spam cron fixed content');
 check((fileperms($cron) & 0777) === 0644 && fileowner($cron) === getmyuid(), 'spam cron mode 0644, owned by the helper user');
 $a = call_argvs();
 check(in_array('postconf -M spamfilter/unix=spamfilter unix - n n - - pipe flags=Rq user=spamfilter argv=/usr/local/bin/spamfilter.sh -f ${sender} -- ${recipient}', $a),
@@ -171,7 +171,7 @@ list($rc, $out, $err) = run_vac(array('vacationconfig', 'exist_cron'), spaths())
 check($rc === 1, 'exist_cron rc 1 without the cron');
 list($rc, $out, $err) = run_vac(array('create_cron'), spaths());
 check($rc === 0, "create_cron rc 0 ($err)");
-check(file_get_contents($vc) === "59 00 * * * root /usr/bin/php -q /usr/share/issabel/email/disable_vacations.php\n", 'vacations cron fixed content');
+check(file_get_contents($vc) === "59 00 * * * root /usr/bin/php -q /usr/share/tlania/email/disable_vacations.php\n", 'vacations cron fixed content');
 check((fileperms($vc) & 0777) === 0644, 'vacations cron mode 0644');
 list($rc, $out, $err) = run_vac(array('exist_cron'), spaths());
 check($rc === 0, 'exist_cron rc 0 with the cron');

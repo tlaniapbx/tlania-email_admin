@@ -40,13 +40,13 @@
 function rc_path($key)
 {
     static $defaults = array(
-        'validate_lib'  => '/usr/share/issabel/libs/email/emailValidate.php',
+        'validate_lib'  => '/usr/share/tlania/libs/email/emailValidate.php',
         'postconf'      => '/usr/sbin/postconf',
         'systemctl'     => '/usr/bin/systemctl',
         'network_table' => '/etc/postfix/network_table',
     );
-    if (isset($GLOBALS['ISSABEL_PRIV_PATHS']) && array_key_exists($key, $GLOBALS['ISSABEL_PRIV_PATHS']))
-        return $GLOBALS['ISSABEL_PRIV_PATHS'][$key];
+    if (isset($GLOBALS['TLANIA_PRIV_PATHS']) && array_key_exists($key, $GLOBALS['TLANIA_PRIV_PATHS']))
+        return $GLOBALS['TLANIA_PRIV_PATHS'][$key];
     return $defaults[$key];
 }
 

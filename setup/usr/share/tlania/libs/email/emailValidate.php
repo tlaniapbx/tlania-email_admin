@@ -1,7 +1,7 @@
 <?php
 /*
- * Validadores de entrada compartidos para los helpers y módulos de email de Issabel (D8).
- * Instalado con dueño root 0644 como /usr/share/issabel/libs/email/emailValidate.php
+ * Validadores de entrada compartidos para los helpers y módulos de email de Tlania (D8).
+ * Instalado con dueño root 0644 como /usr/share/tlania/libs/email/emailValidate.php
  * y cargado por esa ruta absoluta desde los helpers root, los crons root y
  * los módulos web.
  *

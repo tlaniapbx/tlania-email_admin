@@ -44,7 +44,7 @@
 function rs_path($key)
 {
     static $defaults = array(
-        'validate_lib'    => '/usr/share/issabel/libs/email/emailValidate.php',
+        'validate_lib'    => '/usr/share/tlania/libs/email/emailValidate.php',
         'email_db'        => '/var/www/db/email.db',
         'postconf'        => '/usr/sbin/postconf',
         'postmap'         => '/usr/sbin/postmap',
@@ -53,8 +53,8 @@ function rs_path($key)
         'sasl_dir'        => '/etc/postfix/sasl',
         'tls_dir'         => '/etc/postfix/tls',
     );
-    if (isset($GLOBALS['ISSABEL_PRIV_PATHS']) && array_key_exists($key, $GLOBALS['ISSABEL_PRIV_PATHS']))
-        return $GLOBALS['ISSABEL_PRIV_PATHS'][$key];
+    if (isset($GLOBALS['TLANIA_PRIV_PATHS']) && array_key_exists($key, $GLOBALS['TLANIA_PRIV_PATHS']))
+        return $GLOBALS['TLANIA_PRIV_PATHS'][$key];
     return $defaults[$key];
 }
 

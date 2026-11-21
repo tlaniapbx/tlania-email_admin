@@ -1,7 +1,7 @@
 <?php
 /*
  * Pruebas de la biblioteca root de administración IMAP
- * setup/usr/share/issabel/libs/email/cyradm.php sobre un transporte guionado
+ * setup/usr/share/tlania/libs/email/cyradm.php sobre un transporte guionado
  * (sin socket): entrecomillado/literales RFC 3501, caracteres CR/LF y de control
  * rechazados antes de enviar nada, sin contraseña de admin por defecto, errores
  * de conexión devueltos en lugar de fatales.
@@ -167,11 +167,11 @@ check($c->imap_login() === TRUE, 'config taken from $GLOBALS[CYRUS] (web compati
 // --- cyradm_load_config
 $tmpd = rtrim(sys_get_temp_dir(), '/').'/e2-cyradm-'.getmypid();
 @mkdir($tmpd, 0700);
-file_put_contents("$tmpd/issabel.conf", "mysqlrootpwd=x\ncyrususerpwd=s3cr3t\n");
-$cfg = cyradm_load_config("$tmpd/issabel.conf");
+file_put_contents("$tmpd/tlania.conf", "mysqlrootpwd=x\ncyrususerpwd=s3cr3t\n");
+$cfg = cyradm_load_config("$tmpd/tlania.conf");
 check(is_array($cfg) && $cfg['PASS'] === 's3cr3t' && $cfg['ADMIN'] === 'cyrus', 'cyradm_load_config reads cyrususerpwd');
-file_put_contents("$tmpd/issabel.conf", "mysqlrootpwd=x\n");
-check(cyradm_load_config("$tmpd/issabel.conf") === NULL, 'cyradm_load_config NULL without cyrususerpwd');
+file_put_contents("$tmpd/tlania.conf", "mysqlrootpwd=x\n");
+check(cyradm_load_config("$tmpd/tlania.conf") === NULL, 'cyradm_load_config NULL without cyrususerpwd');
 check(cyradm_load_config("$tmpd/missing.conf") === NULL, 'cyradm_load_config NULL without the file');
 e2_rrmdir($tmpd);
 

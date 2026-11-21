@@ -5,7 +5,7 @@
  * PHP CLI simple: no se necesita root, red, docker ni una pila de correo real.
  *
  * Los helpers y scripts se ejecutan en un proceso PHP hijo mediante un runner que define
- * $GLOBALS['ISSABEL_PRIV_PATHS'] (archivos bajo una raíz temporal, programas
+ * $GLOBALS['TLANIA_PRIV_PATHS'] (archivos bajo una raíz temporal, programas
  * simulados, 'email_lib_dir' = la copia del repositorio de las bibliotecas root),
  * incluye el archivo (su main está protegido) y llama a su función main. Los programas simulados registran argv y stdin (JSON, una llamada por línea)
  * y responden desde un mapa de fixtures indexado por "basename arg1 arg2 ...".
@@ -14,9 +14,9 @@ error_reporting(E_ALL);
 ini_set('display_errors', '1');
 
 $ROOT = getenv('E2_TEST_ROOT') ? rtrim(getenv('E2_TEST_ROOT'), '/') : dirname(__DIR__);
-$PRIV = "$ROOT/setup/usr/share/issabel/privileged";
-$LIBDIR = "$ROOT/setup/usr/share/issabel/libs/email";
-$SCRIPTS = "$ROOT/setup/usr/share/issabel/email";
+$PRIV = "$ROOT/setup/usr/share/tlania/privileged";
+$LIBDIR = "$ROOT/setup/usr/share/tlania/libs/email";
+$SCRIPTS = "$ROOT/setup/usr/share/tlania/email";
 $failures = 0;
 $passes = 0;
 
@@ -50,7 +50,7 @@ function e2_rrmdir($d)
 function e2_setup(array $stubs)
 {
     global $tmp;
-    $tmp = rtrim(sys_get_temp_dir(), '/').'/issabel-email-e2-'.getmypid().'-'.bin2hex(random_bytes(3));
+    $tmp = rtrim(sys_get_temp_dir(), '/').'/tlania-email-e2-'.getmypid().'-'.bin2hex(random_bytes(3));
     mkdir("$tmp/bin", 0700, TRUE);
     $stub = <<<'STUB'
 <?php
@@ -89,7 +89,7 @@ set_error_handler(function ($no, $str, $file, $line) {
     return FALSE;
 });
 $spec = json_decode(getenv('RUN_SPEC'), TRUE);
-$GLOBALS['ISSABEL_PRIV_PATHS'] = array_merge(array('email_lib_dir' => $spec['libdir']), $spec['paths']);
+$GLOBALS['TLANIA_PRIV_PATHS'] = array_merge(array('email_lib_dir' => $spec['libdir']), $spec['paths']);
 $argv = $spec['argv'];
 $_SERVER['argv'] = $argv;
 $argc = count($argv);

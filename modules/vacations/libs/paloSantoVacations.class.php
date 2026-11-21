@@ -50,7 +50,7 @@ class paloVacationsManageSieve
         if (!class_exists('sieve', FALSE))
             return _tr('Vacation messages are not available: the ManageSieve library is not installed');
 
-        // NULL cuando falta cyrususerpwd en /etc/issabel.conf (sin valor por defecto)
+        // NULL cuando falta cyrususerpwd en /etc/tlania.conf (sin valor por defecto)
         $pass = obtenerClaveCyrusAdmin('/var/www/html/');
         if (!is_string($pass) || $pass === '')
             return _tr('Vacation messages are not available: the Cyrus admin password is not configured');
@@ -374,7 +374,7 @@ SCRIPT;
 
     /*********************************************************************************
     /* Funcion retorna el mensaje de vacaciones que se ha guardado dado un email:
-    /* - $email:      email del usuario issabel en session
+    /* - $email:      email del usuario tlania en session
     /*********************************************************************************/
     function getMessageVacationByUser($email)
     {

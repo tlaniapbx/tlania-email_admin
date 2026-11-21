@@ -1,10 +1,10 @@
 <?php
 /*
- * Scripts Sieve gestionados por Issabel (antispam "scriptTest.sieve" y
+ * Scripts Sieve gestionados por Tlania (antispam "scriptTest.sieve" y
  * vacaciones "vacations.sieve") y las operaciones por cuenta sobre ellos,
  * compartidos por spamconfig y el cron disable_vacations.
  *
- * Instalado con dueño root 0644 como /usr/share/issabel/libs/email/emailSieve.php.
+ * Instalado con dueño root 0644 como /usr/share/tlania/libs/email/emailSieve.php.
  * El texto del usuario (asunto y cuerpo de vacaciones) se escapa como cadenas entre comillas de sieve,
  * de modo que nunca puede cerrar la cadena y agregar comandos sieve.
  */

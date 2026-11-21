@@ -28,9 +28,9 @@ global $arrLangModule;
 $arrLangModule=array(
 "main.cf file was updated successfully but when restarting the mail service failed" => "main.cf datoteka je uspješno izmjenjena, ali usluga e-pošte se nije ponovno pokrenula",
 "Relay" => "Relej",
-"message about email relay" => "Ovim mrežama je dozvoljeno slanje e-pošte prema vanjskim domenama kroz Issabel <br> korištenjem SMTP protokola.
+"message about email relay" => "Ovim mrežama je dozvoljeno slanje e-pošte prema vanjskim domenama kroz Tlania <br> korištenjem SMTP protokola.
 Morate upisati po jednu mrežu po retku i svaka mreža mora biti u formi <br>
-<b>IP/MASKA</b>.<br>Na primjer, za dozvolu releja s Issabel-a mora se upisati <br>
+<b>IP/MASKA</b>.<br>Na primjer, za dozvolu releja s Tlania-a mora se upisati <br>
 127.0.0.1/32. Predlažemo da 127.0.0.1/32 bude upisano u konfiguraciju <br>zbog nekih procesa kojima je to neophodno.",
 "Networks which can RELAY" => "RELEJ za mreže",
 "Could not read the relay configuration." => "Nije moguće pročitati konfiguraciju za relej.",

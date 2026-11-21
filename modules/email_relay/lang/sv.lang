@@ -24,9 +24,9 @@ global $arrLangModule;
 $arrLangModule=array(
 "main.cf file was updated successfully but when restarting the mail service failed" => "main.cf uppdaterades, Det uppstod ett fel vid omstart av mail servern",
 "Relay" => "Relay",
-"message about email relay" => "Dessa nätverk är tillåtna att skicka e-post till externa domäner genom Issabel <br>SMTP protocol.
+"message about email relay" => "Dessa nätverk är tillåtna att skicka e-post till externa domäner genom Tlania <br>SMTP protocol.
 Du måste skriva in ett nätverk per rad och varje nätverk måste ha formatet
-<b>IP/MASK.</B> Till exempel, för att tillåta RELAY från Issabel måste du skriva in <br>
+<b>IP/MASK.</B> Till exempel, för att tillåta RELAY från Tlania måste du skriva in <br>
 127.0.0.1/32 Vi rekommenderar att ha kvar 127.0.0.1/32 näteverket i konfigurationen för att vissa system resurser kräver det!",
 "Networks which can RELAY" => "Nätverk som kan använda RELAY",
 "Could not read the relay configuration." => "Kunde läsa relay konfigurationen",

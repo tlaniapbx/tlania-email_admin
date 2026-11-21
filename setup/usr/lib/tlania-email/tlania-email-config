@@ -1,20 +1,20 @@
 #!/bin/bash
-# issabel-email-config: aplica los ajustes que Issabel necesita a la configuración de
+# tlania-email-config: aplica los ajustes que Tlania necesita a la configuración de
 # Postfix, Cyrus IMAP y SASL de la distribución, in situ (EL10: postfix 3.8 con
 # mapas lmdb, cyrus-imapd 3.8 con sockets en /run/cyrus, /etc/sasl2/sasldb2).
 #
-# Uso: issabel-email-config install|upgrade
-#   install  primera instalación: respalda una vez los archivos originales (*.issabel-orig),
+# Uso: tlania-email-config install|upgrade
+#   install  primera instalación: respalda una vez los archivos originales (*.tlania-orig),
 #            luego aplica cada ajuste "always" e "initial"
 #   upgrade  aplica los ajustes "always"; los "initial" solo cuando no están definidos
 #
 # Ambos modos son idempotentes: un archivo se reescribe solo cuando su contenido
-# cambia. Lo ejecuta el %post de issabel-email_admin como root; nunca es accesible
-# mediante issabel-helper. Ajustes: postfix-main.settings, imapd.settings
+# cambia. Lo ejecuta el %post de tlania-email_admin como root; nunca es accesible
+# mediante tlania-helper. Ajustes: postfix-main.settings, imapd.settings
 # junto a este script.
 #
-# Sobrescrituras para pruebas (entorno): ISSABEL_EMAIL_ETC (por defecto /etc),
-# ISSABEL_EMAIL_SETTINGS (directorio de ajustes), ISSABEL_EMAIL_SASLDB_OWNER
+# Sobrescrituras para pruebas (entorno): TLANIA_EMAIL_ETC (por defecto /etc),
+# TLANIA_EMAIL_SETTINGS (directorio de ajustes), TLANIA_EMAIL_SASLDB_OWNER
 # (por defecto root:mail), POSTCONF, POSTMAP, POSTALIAS.
 set -u
 
@@ -24,8 +24,8 @@ case "$MODE" in
     *) echo "Usage: $0 install|upgrade" >&2; exit 2 ;;
 esac
 
-ETC=${ISSABEL_EMAIL_ETC:-/etc}
-SETTINGS=${ISSABEL_EMAIL_SETTINGS:-$(dirname "$(readlink -f "$0")")}
+ETC=${TLANIA_EMAIL_ETC:-/etc}
+SETTINGS=${TLANIA_EMAIL_SETTINGS:-$(dirname "$(readlink -f "$0")")}
 POSTCONF=${POSTCONF:-/usr/sbin/postconf}
 POSTMAP=${POSTMAP:-/usr/sbin/postmap}
 POSTALIAS=${POSTALIAS:-/usr/sbin/postalias}
@@ -41,10 +41,10 @@ ALIASES=$ETC/aliases
 SASLDB=$ETC/sasl2/sasldb2
 SMTPD_SASL=$ETC/sasl2/smtpd.conf
 LMTP_SOCKET=/run/cyrus/socket/lmtp
-SASLDB_OWNER=${ISSABEL_EMAIL_SASLDB_OWNER:-root:mail}
+SASLDB_OWNER=${TLANIA_EMAIL_SASLDB_OWNER:-root:mail}
 
 errors=0
-err() { echo "issabel-email-config: $*" >&2; errors=$((errors + 1)); }
+err() { echo "tlania-email-config: $*" >&2; errors=$((errors + 1)); }
 
 # Reemplaza $1 con el contenido de $2 (un archivo temporal en el mismo directorio) solo
 # cuando difiere, conservando dueño y modo del original.
@@ -66,8 +66,8 @@ commit_file() {
 backup_once() {
     local file=$1
     [ -f "$file" ] || return 0
-    [ -e "$file.issabel-orig" ] && return 0
-    cp -p "$file" "$file.issabel-orig" || err "failed to back up $file"
+    [ -e "$file.tlania-orig" ] && return 0
+    cp -p "$file" "$file.tlania-orig" || err "failed to back up $file"
 }
 
 # Líneas de ajustes "<mode> <rest>" para los modos dados, se omiten los comentarios.
@@ -160,7 +160,7 @@ cyrus_apply() {
     # [::]:80 y [::]:443, lo que quita https://localhost (::1) a
     # Apache: esos servicios se comentan.
     sed -E -e "/^[[:space:]]*lmtpunix[[:space:]]/s#listen=\"[^\"]*\"#listen=\"$LMTP_SOCKET\"#" \
-        -e '/^[[:space:]]*https?[[:space:]]+cmd=/s/^/#issabel-disabled: /' \
+        -e '/^[[:space:]]*https?[[:space:]]+cmd=/s/^/#tlania-disabled: /' \
         "$CYRUS_CONF" > "$tmp" || { rm -f "$tmp"; err "failed to edit $CYRUS_CONF"; return 1; }
     commit_file "$CYRUS_CONF" "$tmp"
 }
@@ -184,7 +184,7 @@ submission_apply() {
     grep -Eq '^submission[[:space:]]+inet[[:space:]]' "$MASTER_CF" && return 0
     tmp=$(mktemp "$MASTER_CF.XXXXXX") || { err "mktemp for $MASTER_CF failed"; return 1; }
     { cat "$MASTER_CF"; cat <<'EOF'
-# Issabel: authenticated mail submission (STARTTLS, mailbox user@domain and password)
+# Tlania: authenticated mail submission (STARTTLS, mailbox user@domain and password)
 submission inet n       -       n       -       -       smtpd
   -o syslog_name=postfix/submission
   -o smtpd_tls_security_level=encrypt

@@ -7,12 +7,12 @@
  *  - check()/finish(): líneas PASS/FAIL, salida 1 ante cualquier fallo
  *  - directorio temporal bajo sys_get_temp_dir(), eliminado al salir
  *  - la biblioteca de validadores compartida: la copia del repositorio
- *    setup/usr/share/issabel/libs/email/emailValidate.php cuando existe,
+ *    setup/usr/share/tlania/libs/email/emailValidate.php cuando existe,
  *    si no un stub local con los mismos nombres de función
  *  - programas simulados (postconf, postmap, systemctl, make-dummy-cert) que
  *    registran su argv y stdin como líneas JSON
  *  - run_helper(): ejecuta la función main de un helper privilegiado en un proceso PHP
- *    hijo con $GLOBALS['ISSABEL_PRIV_PATHS'] apuntando al directorio temporal
+ *    hijo con $GLOBALS['TLANIA_PRIV_PATHS'] apuntando al directorio temporal
  *
  * E3_TEST_ROOT=/path/to/tree ejecuta las mismas comprobaciones contra otro árbol.
  */
@@ -20,7 +20,7 @@ error_reporting(E_ALL);
 ini_set('display_errors', '1');
 
 $ROOT = getenv('E3_TEST_ROOT') ? rtrim(getenv('E3_TEST_ROOT'), '/') : dirname(__DIR__);
-$PRIV = "$ROOT/setup/usr/share/issabel/privileged";
+$PRIV = "$ROOT/setup/usr/share/tlania/privileged";
 $failures = 0;
 $passes = 0;
 
@@ -49,13 +49,13 @@ function e3_rrmdir($d)
     rmdir($d);
 }
 
-$E3_TMP = rtrim(sys_get_temp_dir(), '/').'/issabel-email-e3-'.basename($_SERVER['SCRIPT_FILENAME'], '.php').'-'.getmypid();
+$E3_TMP = rtrim(sys_get_temp_dir(), '/').'/tlania-email-e3-'.basename($_SERVER['SCRIPT_FILENAME'], '.php').'-'.getmypid();
 e3_rrmdir($E3_TMP);
 mkdir($E3_TMP, 0700, TRUE);
 register_shutdown_function(function () use ($E3_TMP) { e3_rrmdir($E3_TMP); });
 
 // ---------------------------------------------------------------- validator
-$E3_VALIDATE_LIB = "$ROOT/setup/usr/share/issabel/libs/email/emailValidate.php";
+$E3_VALIDATE_LIB = "$ROOT/setup/usr/share/tlania/libs/email/emailValidate.php";
 if (!is_file($E3_VALIDATE_LIB)) {
     $E3_VALIDATE_LIB = "$E3_TMP/emailValidate_stub.php";
     file_put_contents($E3_VALIDATE_LIB, <<<'PHP'
@@ -138,7 +138,7 @@ set_error_handler(function ($no, $str, $file, $line) {
     return FALSE;
 });
 $spec = json_decode(getenv('RUN_SPEC'), TRUE);
-$GLOBALS['ISSABEL_PRIV_PATHS'] = $spec['paths'];
+$GLOBALS['TLANIA_PRIV_PATHS'] = $spec['paths'];
 $argv = $spec['argv'];
 $_SERVER['argv'] = $argv;
 $argc = count($argv);

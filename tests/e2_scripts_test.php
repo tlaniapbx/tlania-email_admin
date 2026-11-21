@@ -1,6 +1,6 @@
 <?php
 /*
- * Pruebas de los scripts de email propiedad de root en setup/usr/share/issabel/email/
+ * Pruebas de los scripts de email propiedad de root en setup/usr/share/tlania/email/
  * (checkSpamFolder, deleteSpam, disable_vacations, postfix_stats) y de
  * la regla "ningún código root desde el árbol web" sobre cada archivo root.
  * Ejecutar: php tests/e2_scripts_test.php   (salida 1 ante cualquier fallo)
@@ -17,7 +17,7 @@ foreach ($rootFiles as $f) {
     $s = file_get_contents($f);
     $b = basename($f);
     check(strpos($s, '/var/www/html') === FALSE, "$b: no /var/www/html reference");
-    check(!preg_match('/\b(include|require)(_once)?\b[^;]*(ISSABEL_ROOT|documentRoot|basePath)/', $s), "$b: no include through a web root variable");
+    check(!preg_match('/\b(include|require)(_once)?\b[^;]*(TLANIA_ROOT|documentRoot|basePath)/', $s), "$b: no include through a web root variable");
     check(!preg_match('/\b(system|exec|shell_exec|passthru|popen)\s*\(/', $s), "$b: no shell command execution");
     check(!preg_match('#/tmp/#', $s), "$b: no fixed /tmp paths");
     check(strpos($s, '/sbin/service') === FALSE && strpos($s, '/etc/init.d') === FALSE, "$b: no SysV service calls");
@@ -34,11 +34,11 @@ function base_paths()
 {
     global $tmp, $bin;
     file_put_contents("$tmp/imapd.conf", "virtdomains: yes\n");
-    file_put_contents("$tmp/issabel.conf", "cyrususerpwd=adminpw\n");
+    file_put_contents("$tmp/tlania.conf", "cyrususerpwd=adminpw\n");
     return array(
         'sqlite_dsn' => "sqlite:$tmp/email.db",
         'imapd_conf' => "$tmp/imapd.conf",
-        'issabel_conf' => "$tmp/issabel.conf",
+        'tlania_conf' => "$tmp/tlania.conf",
         'systemctl' => "$bin/systemctl",
         'spamconfig' => "$bin/spamconfig",
         'imap_transport_factory' => 'e2_imap_factory',

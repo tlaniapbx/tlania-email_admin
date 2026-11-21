@@ -1,11 +1,11 @@
 <?php
 /*
  * Código común para los helpers y crons root de email (email_account,
- * spamconfig, vacationconfig, /usr/share/issabel/email/*): sobrescrituras de rutas,
+ * spamconfig, vacationconfig, /usr/share/tlania/email/*): sobrescrituras de rutas,
  * análisis de opciones sin PEAR, ejecución de comandos solo con argv, reemplazo
  * atómico de archivos, contraseña desde stdin, conexiones a Cyrus.
  *
- * Instalado con dueño root 0644 como /usr/share/issabel/libs/email/emailHelper.php.
+ * Instalado con dueño root 0644 como /usr/share/tlania/libs/email/emailHelper.php.
  * Nunca carga nada del árbol web.
  */
 
@@ -15,13 +15,13 @@ require_once __DIR__.'/sieve-php.lib.php';
 
 /**
  * Ruta o ajuste $key, $default salvo que el código que incluye (la suite de pruebas)
- * defina $GLOBALS['ISSABEL_PRIV_PATHS'][$key]. Nunca desde la línea de comandos.
+ * defina $GLOBALS['TLANIA_PRIV_PATHS'][$key]. Nunca desde la línea de comandos.
  */
 function email_path($key, $default)
 {
-    if (isset($GLOBALS['ISSABEL_PRIV_PATHS']) && is_array($GLOBALS['ISSABEL_PRIV_PATHS']) &&
-        array_key_exists($key, $GLOBALS['ISSABEL_PRIV_PATHS']))
-        return $GLOBALS['ISSABEL_PRIV_PATHS'][$key];
+    if (isset($GLOBALS['TLANIA_PRIV_PATHS']) && is_array($GLOBALS['TLANIA_PRIV_PATHS']) &&
+        array_key_exists($key, $GLOBALS['TLANIA_PRIV_PATHS']))
+        return $GLOBALS['TLANIA_PRIV_PATHS'][$key];
     return $default;
 }
 
@@ -173,7 +173,7 @@ function email_virtdomains()
 /** Ajustes de admin de Cyrus, NULL cuando no hay contraseña de admin configurada. */
 function email_cyrus_config()
 {
-    return cyradm_load_config(email_path('issabel_conf', '/etc/issabel.conf'));
+    return cyradm_load_config(email_path('tlania_conf', '/etc/tlania.conf'));
 }
 
 /** Transporte para una clave de ruta de fábrica (pruebas), NULL para el TCP por defecto. */
@@ -188,7 +188,7 @@ function email_imap_admin_login()
 {
     $cfg = email_cyrus_config();
     if (is_null($cfg)) {
-        fwrite(STDERR, "ERR: Cyrus admin password (cyrususerpwd) is not configured in /etc/issabel.conf\n");
+        fwrite(STDERR, "ERR: Cyrus admin password (cyrususerpwd) is not configured in /etc/tlania.conf\n");
         return FALSE;
     }
     $c = new cyradm($cfg, email_transport_for('imap_transport_factory'));

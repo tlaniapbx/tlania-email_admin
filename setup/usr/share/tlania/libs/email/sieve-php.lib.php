@@ -7,7 +7,7 @@
  * Copyright (c) 1999-2003 The SquirrelMail Project Team. Released under the
  * GNU General Public License.
  *
- * Portado para Issabel en EL10 / PHP 8.5: __construct en lugar del constructor
+ * Portado para Tlania en EL10 / PHP 8.5: __construct en lugar del constructor
  * PHP4, propiedades declaradas, mb_convert_encoding en lugar de
  * utf8_encode y hash_hmac/md5 en lugar de mhash (resultados idénticos byte a byte),
  * nombres de script entre comillas (un nombre con un carácter de control se rechaza), cuerpos
@@ -15,7 +15,7 @@
  * las cadenas sieve por sí mismos), literales de respuesta leídos por número de bytes, errores
  * de conexión devueltos en lugar de impresos.
  *
- * Instalado con dueño root 0644 como /usr/share/issabel/libs/email/sieve-php.lib.php.
+ * Instalado con dueño root 0644 como /usr/share/tlania/libs/email/sieve-php.lib.php.
  *
  * Uso: $s = new sieve($host, $port, $adminUser, $adminPass, $forUser);
  *        $s->sieve_login(); $s->sieve_sendscript(...); $s->sieve_logout();

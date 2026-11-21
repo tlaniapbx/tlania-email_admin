@@ -5,11 +5,11 @@
  * elimina los mensajes con más de DAYS (1-365) días de la carpeta Spam de cada cuenta,
  * como el admin de Cyrus por IMAP.
  * Uso: deleteSpam.php DAYS
- * Instalado con dueño root como /usr/share/issabel/email/deleteSpam.php.
+ * Instalado con dueño root como /usr/share/tlania/email/deleteSpam.php.
  */
 
-$__emailLib = (isset($GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir']))
-    ? $GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir'] : '/usr/share/issabel/libs/email';
+$__emailLib = (isset($GLOBALS['TLANIA_PRIV_PATHS']['email_lib_dir']))
+    ? $GLOBALS['TLANIA_PRIV_PATHS']['email_lib_dir'] : '/usr/share/tlania/libs/email';
 require_once $__emailLib.'/emailHelper.php';
 unset($__emailLib);
 

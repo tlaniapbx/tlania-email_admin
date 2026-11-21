@@ -1,13 +1,13 @@
-# Issabel settings for the distribution /etc/postfix/main.cf, applied in place
-# with "postconf -e" by issabel-email-config (the rest of main.cf stays as
+# Tlania settings for the distribution /etc/postfix/main.cf, applied in place
+# with "postconf -e" by tlania-email-config (the rest of main.cf stays as
 # the postfix package ships it).
 #
 # Format: <mode> <parameter> = <value>
-#   always   set on every install and upgrade (the Issabel modules depend on it)
+#   always   set on every install and upgrade (the Tlania modules depend on it)
 #   initial  set on first install; on upgrade only when the parameter is unset
 #            (the administrator may change it afterwards)
 #
-# Maps are lmdb: (EL10 postfix has no hash:/btree:). Mail for the Issabel
+# Maps are lmdb: (EL10 postfix has no hash:/btree:). Mail for the Tlania
 # virtual domains (virtual_mailbox_domains, kept by the email_account helper)
 # goes to Cyrus lmtpd over its EL10 socket.
 always  virtual_transport = lmtp:unix:/run/cyrus/socket/lmtp

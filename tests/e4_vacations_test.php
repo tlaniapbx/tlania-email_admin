@@ -110,7 +110,7 @@ section('upload over ManageSieve, no fixed temp file', function () {
     check('uploaded script keeps spam rules and escapes', strpos($script, 'fileinto "Spam"') !== FALSE
         && in_array('Away "now"', sieve_strings($script), TRUE));
     foreach ($GLOBALS['run_log'] as $c)
-        check('only argv helper calls: '.implode(' ', $c[0]), $c[0][0] === '/usr/bin/issabel-helper' && is_null($c[1]));
+        check('only argv helper calls: '.implode(' ', $c[0]), $c[0][0] === '/usr/bin/tlania-helper' && is_null($c[1]));
     check('no /tmp/vacations.sieve left', !file_exists('/tmp/vacations.sieve') || filemtime('/tmp/vacations.sieve') < time() - 60);
 
     // fin de las vacaciones: script eliminado, script de spam reactivado

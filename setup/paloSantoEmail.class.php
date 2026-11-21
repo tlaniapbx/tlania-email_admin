@@ -33,12 +33,12 @@ if (isset($arrConf['basePath'])) {
 
 class paloEmail {
 
-    const HELPER = '/usr/bin/issabel-helper';
+    const HELPER = '/usr/bin/tlania-helper';
 
     /* Bibliotecas compartidas propiedad de root (cyradm.php, sieve-php.lib.php,
      * emailValidate.php). Las pruebas la sobrescriben con
      * $GLOBALS['EMAIL_ADMIN_PATHS']['libdir']. */
-    const LIBDIR = '/usr/share/issabel/libs/email';
+    const LIBDIR = '/usr/share/tlania/libs/email';
 
     /* Clave de sesión y campo de formulario del token CSRF compartido por los módulos. */
     const CSRF_SESSION = 'email_admin_csrf';
@@ -162,7 +162,7 @@ class paloEmail {
         return $ret;
     }
 
-    /** Ejecuta issabel-helper con los argumentos dados (primero el nombre del helper). */
+    /** Ejecuta tlania-helper con los argumentos dados (primero el nombre del helper). */
     static function runHelper(array $args, $stdin = NULL, &$output = NULL)
     {
         array_unshift($args, self::HELPER);

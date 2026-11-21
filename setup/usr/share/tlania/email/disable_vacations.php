@@ -22,11 +22,11 @@
  * comenzó el período, lo elimina (restaurando el script antispam cuando la
  * cuenta tiene uno) y finaliza las vacaciones en email.db cuando expiraron.
  * Mismas reglas que el módulo vacations; solo bibliotecas propiedad de root.
- * Instalado con dueño root como /usr/share/issabel/email/disable_vacations.php.
+ * Instalado con dueño root como /usr/share/tlania/email/disable_vacations.php.
  */
 
-$__emailLib = (isset($GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir']))
-    ? $GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir'] : '/usr/share/issabel/libs/email';
+$__emailLib = (isset($GLOBALS['TLANIA_PRIV_PATHS']['email_lib_dir']))
+    ? $GLOBALS['TLANIA_PRIV_PATHS']['email_lib_dir'] : '/usr/share/tlania/libs/email';
 require_once $__emailLib.'/emailSieve.php';
 unset($__emailLib);
 

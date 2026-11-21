@@ -28,9 +28,9 @@ global $arrLangModule;
 $arrLangModule=array(
 "main.cf file was updated successfully but when restarting the mail service failed" => "S'ha modificat l'arxiu main.cf per incloure el nou domini, pero al reiniciar el servidor de correu s'ha produit un error",
 "Relay" => "Relay",
-"message about email relay" => "Aquestes xarxes son les que tenen permès enviar correu a dominis externs, mitjançant SMTP, <br>a traves de l'Issabel.
+"message about email relay" => "Aquestes xarxes son les que tenen permès enviar correu a dominis externs, mitjançant SMTP, <br>a traves de l'Tlania.
 S'ha de posar una xarxa per línea i cada xarxa ha de tenir el format<br> <b>IP/MASCARA.</b><br>
-Per exemple, per permetre RELAY des del propi Issabel s'ha de posar 127.0.0.1/32.<br>
+Per exemple, per permetre RELAY des del propi Tlania s'ha de posar 127.0.0.1/32.<br>
 Es recomenable mantenir la xarxa 127.0.0.1/32 a la configuració <br>
 ja que poden haber-hi processos que la necessitin pel correcte funcionament.",
 "Networks which can RELAY" => "Xarxes que poden fer RELAY",

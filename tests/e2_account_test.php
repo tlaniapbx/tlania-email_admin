@@ -31,11 +31,11 @@ function paths($virtdomains = TRUE, $cyruspw = TRUE)
 {
     global $tmp, $bin;
     file_put_contents("$tmp/imapd.conf", $virtdomains ? "configdirectory: /var/lib/imap\nvirtdomains: yes\n" : "configdirectory: /var/lib/imap\n");
-    file_put_contents("$tmp/issabel.conf", $cyruspw ? "cyrususerpwd=adminpw\n" : "mysqlrootpwd=x\n");
+    file_put_contents("$tmp/tlania.conf", $cyruspw ? "cyrususerpwd=adminpw\n" : "mysqlrootpwd=x\n");
     return array(
         'sqlite_dsn'   => "sqlite:$tmp/email.db",
         'imapd_conf'   => "$tmp/imapd.conf",
-        'issabel_conf' => "$tmp/issabel.conf",
+        'tlania_conf' => "$tmp/tlania.conf",
         'saslpasswd2'  => "$bin/saslpasswd2",
         'postconf'     => "$bin/postconf",
         'systemctl'    => "$bin/systemctl",

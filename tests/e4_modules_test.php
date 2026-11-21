@@ -174,7 +174,7 @@ if ($part == 'domains') {
         run_module('email_domains');
         $c = helper_calls();
         check('save with token: domain created lowercase', count($c) == 1
-            && $c[0][0] === array('/usr/bin/issabel-helper', 'email_account', '--createdomain', 'example.org'),
+            && $c[0][0] === array('/usr/bin/tlania-helper', 'email_account', '--createdomain', 'example.org'),
             var_export($GLOBALS['run_log'], TRUE));
 
         reset_state();
@@ -220,9 +220,9 @@ if ($part == 'antispam') {
         $_POST = $post + array('email_csrf' => csrf_token());
         list($smarty, $html) = run_module('antispam');
         $argvs = array_map(function ($c) { return $c[0]; }, helper_calls());
-        check('update with token: level/header argv', in_array(array('/usr/bin/issabel-helper', 'spamconfig',
+        check('update with token: level/header argv', in_array(array('/usr/bin/tlania-helper', 'spamconfig',
             '--setlevelheader', '--requiredhits', '5', '--headersubject', '[SPAM]'), $argvs, TRUE), var_export($argvs, TRUE));
-        check('update with token: enable with delete period', in_array(array('/usr/bin/issabel-helper', 'spamconfig',
+        check('update with token: enable with delete period', in_array(array('/usr/bin/tlania-helper', 'spamconfig',
             '--enablespamfilter', '--deleteperiod', '7'), $argvs, TRUE));
         check('form carries the token', strpos($html, csrf_token()) !== FALSE);
 
@@ -253,7 +253,7 @@ if ($part == 'antispam') {
         list($smarty) = run_module('antispam');
         check('spamconfig exit 2: notice', strpos($smarty->vars['mb_message'], 'not installed') !== FALSE,
             (string)$smarty->vars['mb_message']);
-        foreach ($GLOBALS['run_log'] as $c) if ($c[0][0] !== '/usr/bin/issabel-helper')
+        foreach ($GLOBALS['run_log'] as $c) if ($c[0][0] !== '/usr/bin/tlania-helper')
             check('service status via systemctl argv', $c[0] === array('/usr/bin/systemctl', 'is-active', '--quiet', 'spamassassin.service'));
     });
 

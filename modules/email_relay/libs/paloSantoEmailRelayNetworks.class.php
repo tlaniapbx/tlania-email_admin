@@ -15,14 +15,14 @@
 /**
  * Redes autorizadas a hacer relay mediante Postfix: análisis y validación con
  * los validadores compartidos (las mismas reglas que aplica el helper root) y la
- * llamada al helper relayconfig mediante /usr/bin/issabel-helper con un array
+ * llamada al helper relayconfig mediante /usr/bin/tlania-helper con un array
  * argv (sin shell). Las pruebas reemplazan el runner mediante $runner y la
- * biblioteca de validadores mediante $GLOBALS['ISSABEL_EMAIL_VALIDATE_LIB'].
+ * biblioteca de validadores mediante $GLOBALS['TLANIA_EMAIL_VALIDATE_LIB'].
  */
 class paloSantoEmailRelayNetworks
 {
-    const HELPER = '/usr/bin/issabel-helper';
-    const VALIDATE_LIB = '/usr/share/issabel/libs/email/emailValidate.php';
+    const HELPER = '/usr/bin/tlania-helper';
+    const VALIDATE_LIB = '/usr/share/tlania/libs/email/emailValidate.php';
     const NETWORK_TABLE = '/etc/postfix/network_table';
 
     /** Reemplazo opcional: callable(array $argv) que devuelve array(int $exitcode, array $outputLines). */
@@ -30,8 +30,8 @@ class paloSantoEmailRelayNetworks
 
     static function loadValidators()
     {
-        require_once isset($GLOBALS['ISSABEL_EMAIL_VALIDATE_LIB'])
-            ? $GLOBALS['ISSABEL_EMAIL_VALIDATE_LIB'] : self::VALIDATE_LIB;
+        require_once isset($GLOBALS['TLANIA_EMAIL_VALIDATE_LIB'])
+            ? $GLOBALS['TLANIA_EMAIL_VALIDATE_LIB'] : self::VALIDATE_LIB;
     }
 
     /**
@@ -57,8 +57,8 @@ class paloSantoEmailRelayNetworks
     /** Contenido actual de la tabla de redes, o NULL si no se puede leer. */
     static function read()
     {
-        $file = isset($GLOBALS['ISSABEL_EMAIL_NETWORK_TABLE'])
-            ? $GLOBALS['ISSABEL_EMAIL_NETWORK_TABLE'] : self::NETWORK_TABLE;
+        $file = isset($GLOBALS['TLANIA_EMAIL_NETWORK_TABLE'])
+            ? $GLOBALS['TLANIA_EMAIL_NETWORK_TABLE'] : self::NETWORK_TABLE;
         $s = is_readable($file) ? @file_get_contents($file) : FALSE;
         return ($s === FALSE) ? NULL : $s;
     }

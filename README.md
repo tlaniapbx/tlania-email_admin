@@ -13,7 +13,7 @@ Usa como núcleo el software de PBX de código abierto [Asterisk©](http://www.a
 Email Admin
 ----
 
-Módulo de administración de correo de Issabel sobre Cyrus IMAP, Postfix y Cyrus SASL:
+Módulo de administración de correo de Tlania sobre Cyrus IMAP, Postfix y Cyrus SASL:
 dominios, cuentas y cuotas, antispam, respuestas de vacaciones, relay, SMTP remoto, listas de
 correo y estadísticas.
 
@@ -21,7 +21,7 @@ Modernización (rama `modernization`)
 ----
 
 Este fork porta el módulo a **AlmaLinux 10 + PHP 8.5 (Remi) + MariaDB 11.8**, junto con los
-forks `framework`, `firstboot`, `config_helpers`, `issabelPBX`, `pbx`, `system` (restauración
+forks `framework`, `firstboot`, `config_helpers`, `tlaniaPBX`, `pbx`, `system` (restauración
 de correo en los respaldos) y `my_extension`.
 
 - **Empaquetado:** sin dependencias de archivos ni copias en `/tmp` como root; el RPM solo es
@@ -44,7 +44,7 @@ de correo en los respaldos) y `my_extension`.
 - **Seguridad:** los ayudantes root reciben solo argumentos validados (sin inyección de líneas
   en `main.cf`, `local.cf`, aliases, virtual, `sasl/passwd`, scripts sieve ni el flujo IMAP);
   las contraseñas nunca van en la línea de comandos; el código root (`cyradm.php`,
-  `sieve-php`, validadores) vive en `/usr/share/issabel/libs/email/` y nunca se carga desde
+  `sieve-php`, validadores) vive en `/usr/share/tlania/libs/email/` y nunca se carga desde
   `/var/www/html`; `sasldb2` queda `root:mail 0640`; las redes IPv6 del relay van entre
   corchetes; los formularios llevan token CSRF.
 
@@ -74,12 +74,12 @@ GPLv2 or Later
 
 ### jQuery 3 (noviembre 2026)
 
-Requiere `issabel-framework >= 5.0.0-11` (jQuery 3.7.1, jQuery UI 1.14.2). Se reemplazó jquery.ibutton por un interruptor on/off propio compatible con jQuery 3 y se modernizó el código jQuery de los módulos.
-- Webmail (Correo → Webmail, `https://<servidor>/mail/`): Roundcube de EPEL (`roundcubemail`, dependencia recomendada) configurado por `issabel-webmail-config`: base `roundcubedb` (el nombre de Issabel 5), IMAP y SMTP locales, solo se publica `public_html`. Se configura al instalar este paquete y cada vez que se instala o actualiza `roundcubemail`.
-- Webmail: los logins fallidos se registran y la jail de fail2ban `roundcube-auth` banea por el firewall de Issabel (5 intentos, 12 h).
+Requiere `tlania-framework >= 5.0.0-11` (jQuery 3.7.1, jQuery UI 1.14.2). Se reemplazó jquery.ibutton por un interruptor on/off propio compatible con jQuery 3 y se modernizó el código jQuery de los módulos.
+- Webmail (Correo → Webmail, `https://<servidor>/mail/`): Roundcube de EPEL (`roundcubemail`, dependencia recomendada) configurado por `tlania-webmail-config`: base `roundcubedb` (el nombre de Issabel 5), IMAP y SMTP locales, solo se publica `public_html`. Se configura al instalar este paquete y cada vez que se instala o actualiza `roundcubemail`.
+- Webmail: los logins fallidos se registran y la jail de fail2ban `roundcube-auth` banea por el firewall de Tlania (5 intentos, 12 h).
 - Contraseñas: las de los buzones ya no se copian en claro en `email.db` (solo las guarda `sasldb2`) y las existentes se borran al actualizar; la carpeta Spam se suscribe con el administrador de Cyrus actuando por el usuario; la exportación CSV de cuentas ya no incluye contraseñas. La del relay SMTP remoto queda solo en `/etc/postfix/sasl/passwd` (root); dejar el campo vacío la conserva.
 - Migración desde EL8: los mapas `hash:`/`btree:` de `main.cf` pasan a `lmdb:` (Postfix de EL10 no tiene Berkeley DB) y se regeneran. El `/etc/sasldb2` de EL8 (Berkeley DB) no se puede leer en EL10: las contraseñas de los buzones vuelven restaurando un respaldo de EL8 (las trae en `email.db`) o asignándolas de nuevo.
-- Envío autenticado (puerto 587): Postfix ofrece el servicio *submission* con STARTTLS obligatorio y autenticación (usuario `buzón@dominio` y la contraseña del buzón), para clientes de correo fuera de las redes locales. El puerto 25 sigue igual. El firewall de Issabel abre el 587 (issabel-security 5.0.0-16) y la cárcel `postfix-sasl` de fail2ban vigila los intentos fallidos.
+- Envío autenticado (puerto 587): Postfix ofrece el servicio *submission* con STARTTLS obligatorio y autenticación (usuario `buzón@dominio` y la contraseña del buzón), para clientes de correo fuera de las redes locales. El puerto 25 sigue igual. El firewall de Tlania abre el 587 (tlania-security 5.0.0-16) y la cárcel `postfix-sasl` de fail2ban vigila los intentos fallidos.
 
 Créditos y licencia
 ----

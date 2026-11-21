@@ -24,9 +24,9 @@ global $arrLangModule;
 $arrLangModule=array(
 "main.cf file was updated successfully but when restarting the mail service failed"=>"main.cf文件成功上传但重启邮件服务时出错",
 "Relay"=>"延迟",
-"message about email relay"=>"这些网络可以通过Issabel使用SMTP协议 <br> 向外部域发送邮件.
+"message about email relay"=>"这些网络可以通过Tlania使用SMTP协议 <br> 向外部域发送邮件.
 你必须在每一行中输入网络信息，并且每一条网络信息<br>必须按照这样的格式：
-<b>IP/MASK</b>.<br>比如说，为了使Issabel支持RELAY，你必须输入
+<b>IP/MASK</b>.<br>比如说，为了使Tlania支持RELAY，你必须输入
 127.0.0.1/32. <br> 我们建议在配置中保留 127.0.0.1/32 这条地址 <br>因为一些操作需要用到它。",
 "Networks which can RELAY"=>"可以中继的网络",
 "Could not read the relay configuration."=>"不能读取中继信息",

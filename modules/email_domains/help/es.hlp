@@ -7,7 +7,7 @@
 
 <h1>{$node_name}</h1>
 
-<p>La opción "Dominios" del menú "Correo Electrónico" en Issabel permite crear dominios para el servidor de correo.</p>
+<p>La opción "Dominios" del menú "Correo Electrónico" en Tlania permite crear dominios para el servidor de correo.</p>
 
 <div class="hlp_figures"><img src="../modules/{$node_id}/images/es_hlp_email_domains.png" border="0" />
 <p>Figura 1</p></div>

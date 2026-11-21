@@ -1,11 +1,11 @@
-# Issabel settings for the distribution /etc/imapd.conf (cyrus-imapd 3.8),
-# applied in place by issabel-email-config as keyed edits: the first
+# Tlania settings for the distribution /etc/imapd.conf (cyrus-imapd 3.8),
+# applied in place by tlania-email-config as keyed edits: the first
 # "<key>:" line is replaced, later duplicates are removed, a missing key is
 # appended. Everything else stays as cyrus-imapd ships it (paths, TLS files,
 # /run/cyrus sockets).
 #
 # Format: <mode> <key>: <value>
-#   always   set on every install and upgrade (the Issabel helpers depend on it)
+#   always   set on every install and upgrade (the Tlania helpers depend on it)
 #   initial  set on first install; on upgrade only when the key is unset
 #   delete   remove the key (deprecated spelling of a key set above)
 #

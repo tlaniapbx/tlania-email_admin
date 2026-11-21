@@ -29,7 +29,7 @@
 
 /*
  * Helper privilegiado: cron diario que inicia y finaliza las respuestas
- * automáticas de vacaciones (/usr/share/issabel/email/disable_vacations.php).
+ * automáticas de vacaciones (/usr/share/tlania/email/disable_vacations.php).
  *
  *  create_cron   escribe /etc/cron.d/vacations (propiedad de root 0644, contenido fijo)
  *  exist_cron    sale con 0 cuando existe el archivo cron, 1 en otro caso
@@ -37,8 +37,8 @@
  * Cualquier otro argumento: sale con 1.
  */
 
-$__emailLib = (isset($GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir']))
-    ? $GLOBALS['ISSABEL_PRIV_PATHS']['email_lib_dir'] : '/usr/share/issabel/libs/email';
+$__emailLib = (isset($GLOBALS['TLANIA_PRIV_PATHS']['email_lib_dir']))
+    ? $GLOBALS['TLANIA_PRIV_PATHS']['email_lib_dir'] : '/usr/share/tlania/libs/email';
 require_once $__emailLib.'/emailHelper.php';
 unset($__emailLib);
 
@@ -53,7 +53,7 @@ function vac_main(array $argv)
     switch ($argv[1]) {
     case 'create_cron':
         return email_write_root_file($file,
-            "59 00 * * * root /usr/bin/php -q /usr/share/issabel/email/disable_vacations.php\n") ? 0 : 1;
+            "59 00 * * * root /usr/bin/php -q /usr/share/tlania/email/disable_vacations.php\n") ? 0 : 1;
     case 'exist_cron':
         return is_file($file) ? 0 : 1;
     default:

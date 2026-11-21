@@ -2,13 +2,13 @@
 /*
  * Fixture compartido de las pruebas e4_* (lado web de email_admin: paloEmail,
  * email_accounts, email_domains, vacations, antispam, email_stats, plugin
- * webmail). PHP CLI simple, sin instalación de Issabel, red, root ni docker:
+ * webmail). PHP CLI simple, sin instalación de Tlania, red, root ni docker:
  *  - las clases del framework (paloDB, paloForm, paloSantoGrid, paloACL, Smarty,
  *    cyradm) son pequeños falsos que registran, definidos aquí;
  *  - todo proceso que paloEmail iniciaría pasa por paloEmail::$runner,
  *    que registra argv y stdin;
  *  - los validadores compartidos vienen de la copia del repositorio de
- *    setup/usr/share/issabel/libs/email/emailValidate.php cuando existe, o
+ *    setup/usr/share/tlania/libs/email/emailValidate.php cuando existe, o
  *    de un stub con los mismos nombres de función escrito en el directorio temporal;
  *  - las funciones de index.php se extraen con token_get_all() y se evalúan con eval.
  *
@@ -130,7 +130,7 @@ register_shutdown_function(function () use ($scratch) {
 });
 
 /* Bibliotecas propiedad de root: copia del repositorio cuando existen los archivos de W2, si no stubs. */
-$libdir = "$repo/setup/usr/share/issabel/libs/email";
+$libdir = "$repo/setup/usr/share/tlania/libs/email";
 if (!is_file("$libdir/emailValidate.php")) {
     $libdir = "$scratch/libs-email";
     mkdir($libdir);
@@ -171,7 +171,7 @@ chdir($scratch);
 function _tr($s) { return $s; }
 function load_language_module($m) {}
 function load_language($p = '') {}
-function isPostfixToIssabel2() { return TRUE; }
+function isPostfixToTlania2() { return TRUE; }
 // El framework devuelve NULL cuando cyrususerpwd no está configurado
 function obtenerClaveCyrusAdmin($p = '') { return array_key_exists('e4_cyrus_pw', $GLOBALS) ? $GLOBALS['e4_cyrus_pw'] : 'adminpass'; }
 function getParameter($p)
@@ -271,11 +271,11 @@ class cyradm
 }
 
 $arrConf = array(
-    'basePath' => $stubs, 'theme' => 'default', 'issabel_dbdir' => $scratch,
-    'issabel_dsn' => array('acl' => 'sqlite3:///acl.db'),
+    'basePath' => $stubs, 'theme' => 'default', 'tlania_dbdir' => $scratch,
+    'tlania_dsn' => array('acl' => 'sqlite3:///acl.db'),
 );
 $_SERVER['SCRIPT_FILENAME'] = "$repo/index.php";
-$_SESSION = array('issabel_user' => 'admin');
+$_SESSION = array('tlania_user' => 'admin');
 
 /* ------------------------------------------------------- process runner */
 
@@ -305,12 +305,12 @@ function reset_state()
     $_FILES = array();
 }
 
-/* Llamadas a issabel-helper registradas desde el último reinicio. */
+/* Llamadas a tlania-helper registradas desde el último reinicio. */
 function helper_calls()
 {
     $r = array();
     foreach ($GLOBALS['run_log'] as $c)
-        if ($c[0][0] === '/usr/bin/issabel-helper') $r[] = $c;
+        if ($c[0][0] === '/usr/bin/tlania-helper') $r[] = $c;
     return $r;
 }
 

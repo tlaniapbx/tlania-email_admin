@@ -1,1 +1,1 @@
-01 * * * * root /usr/bin/php -q /usr/share/issabel/email/postfix_stats.php
+01 * * * * root /usr/bin/php -q /usr/share/tlania/email/postfix_stats.php
