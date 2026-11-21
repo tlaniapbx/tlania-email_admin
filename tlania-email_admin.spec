@@ -3,7 +3,7 @@
 Summary: Tlania Email Module
 Name: tlania-email_admin
 Version: 5.0.0
-Release: 16
+Release: 17
 License: GPL-2.0-only AND GPL-3.0-or-later
 Group:   Applications/System
 Source0: tlania-%{modname}-%{version}.tar.gz
@@ -69,6 +69,9 @@ Recommends: spamassassin
 Recommends: php-pecl-imap
 
 Obsoletes: elastix-email_admin
+# D5: upgrade path from the package of the old name (same version line)
+Obsoletes: issabel-email_admin < 5.0.0-17
+Provides: issabel-email_admin = %{version}-%{release}
 
 %description
 Tlania Email Module
@@ -221,6 +224,9 @@ fi
 %ghost %config(noreplace) %attr(0644, root, root) %{_sysconfdir}/cron.d/vacations
 
 %changelog
+* Sat Nov 21 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 5.0.0-17
+- Renamed from issabel-email_admin; part of Tlania 1.0.
+
 * Sat Nov 21 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 5.0.0-16
 - License tag in SPDX form (GPL-2.0-only AND GPL-3.0-or-later), matching the license texts and source headers.
 - /etc/cron.d/vacations (written by vacationconfig when vacations are enabled)

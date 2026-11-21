@@ -58,7 +58,14 @@ refute "spec: no *.tlania config copies" grep -Eq '\.conf\.tlania|main\.cf\.tlan
 check "spec: enables cyrus-imapd and postfix" grep -Eq 'systemctl enable cyrus-imapd\.service postfix\.service' <<<"$POST"
 refute "spec: never starts units in %post" grep -Eq 'systemctl (start|restart|enable --now)' <<<"$POST"
 refute "spec: no chown user.group syntax or chown -R" grep -Eq 'chown[[:space:]].*(asterisk\.asterisk|-R)' "$BODY"
-check "spec: Release 16" grep -Eq '^Release:[[:space:]]*16$' "$SPEC"
+check "spec: Release 17" grep -Eq '^Release:[[:space:]]*17$' "$SPEC"
+# D5: the package continues the version line of its old name, which it obsoletes below
+# this Version-Release and provides (a dnf upgrade replaces the old package).
+VR="$(sed -n 's/^Version:[[:space:]]*//p' "$SPEC")-$(sed -n 's/^Release:[[:space:]]*//p' "$SPEC")"
+SUFFIX=$(sed -n 's/^Name:[[:space:]]*tlania-//p' "$SPEC")
+OLDNAME=$(sed -n "s/^Obsoletes:[[:space:]]*\([a-z]*-$SUFFIX\)[[:space:]]*<[[:space:]]*$VR\$/\1/p" "$SPEC")
+check "spec: Obsoletes <old>-$SUFFIX < $VR" test -n "$OLDNAME" -a "$OLDNAME" != "tlania-$SUFFIX"
+check "spec: Provides $OLDNAME = %{version}-%{release}" grep -qx "Provides: $OLDNAME = %{version}-%{release}" "$SPEC"
 # Webmail (Roundcube): entrada de menú, dependencia débil, configuración al instalar y al
 # instalar/actualizar roundcubemail, solo public_html publicado en /mail
 check "menu: Email -> Webmail framed at /mail/" grep -Eq 'menuid="webmail".*parent="email_admin".*link="/mail/"' "$REPO/menu.xml"
