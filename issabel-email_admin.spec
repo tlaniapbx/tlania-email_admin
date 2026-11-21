@@ -227,6 +227,8 @@ fi
   is owned by the package as %%ghost %%config(noreplace): rpm -qf names its
   owner; the package still never writes it. tests/e1_packaging_test.sh: the
   last checks ran after the summary exit and could never fail.
+- tests/e1_packaging_test.sh also pins the %%install touch of the %%ghost
+  /etc/cron.d/vacations and the SPDX License tag.
 
 * Thu Nov 19 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 5.0.0-15
 - Erase removes /etc/cron.d/vacations and checkSpamFolder.cron (their scripts

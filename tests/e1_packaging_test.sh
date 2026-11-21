@@ -125,6 +125,11 @@ check "%preun removes the run-time crons on erase" sh -c "sed -n '/^%preun/,/^%f
 # package: rpm -qf names it and the package never writes it (T2.4)
 check "spec: /etc/cron.d/vacations owned as %ghost %config(noreplace) 0644" \
     grep -qxF '%ghost %config(noreplace) %attr(0644, root, root) %{_sysconfdir}/cron.d/vacations' <<<"$FILES"
+# a %ghost must exist in the buildroot for rpmbuild to record it
+check "spec: %install creates the %ghost /etc/cron.d/vacations in the buildroot" \
+    grep -qxF 'touch %{buildroot}%{_sysconfdir}/cron.d/vacations' <<<"$INSTALL"
+# SPDX License tag matching the license texts and the source headers
+check "spec: License tag in SPDX form" grep -qx 'License: GPL-2.0-only AND GPL-3.0-or-later' "$BODY"
 
 echo
 if [ $fails -gt 0 ]; then echo "$fails check(s) failed"; exit 1; fi
