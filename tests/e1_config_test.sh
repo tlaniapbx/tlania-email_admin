@@ -226,6 +226,24 @@ expect_im "$U" virtdomains yes
 expect_im "$U" defaultdomain example.com
 refute "upgrade makes no backup" test -e "$U/postfix/main.cf.tlania-orig"
 
+# --- sistema configurado por el paquete de Issabel 5: este paquete lo reemplaza mediante
+# Obsoletes, así que su %post ejecuta "install"; los respaldos *-orig de aquel paquete
+# indican un sistema ya configurado: se aplica como "upgrade" ---
+O=$SCRATCH/etc-oldpkg
+make_etc "$O"
+ORIG_O=$(cat "$O/postfix/main.cf")
+for f in postfix/main.cf imapd.conf cyrus.conf postfix/master.cf; do cp -p "$O/$f" "$O/$f.issabel-orig"; done
+"$BIN/postconf" -c "$O/postfix" -e "inet_interfaces = 192.0.2.10"
+sed -i -E 's/^([[:space:]]*https?[[:space:]]+cmd=)/#issabel-disabled: \1/' "$O/cyrus.conf"
+if run "$O" install > "$SCRATCH/out-o" 2>&1; then pass "install over a system configured by the old package exits 0"; else fail "install over a system configured by the old package exits 0: $(cat "$SCRATCH/out-o")"; fi
+expect_pc "$O" inet_interfaces "192.0.2.10"
+expect_im "$O" allowplaintext no
+expect_pc "$O" virtual_transport "lmtp:unix:/run/cyrus/socket/lmtp"
+refute "old package backup present: no new *.tlania-orig backup" test -e "$O/postfix/main.cf.tlania-orig"
+check "old package backup left as it was" test "$(cat "$O/postfix/main.cf.issabel-orig")" = "$ORIG_O"
+refute "Cyrus http service disabled by the old package stays disabled" grep -Eq '^[[:space:]]*https?[[:space:]]' "$O/cyrus.conf"
+check "Cyrus services disabled by the old package are not commented twice" test "$(grep -c '#tlania-disabled: #' "$O/cyrus.conf")" = 0
+
 # --- EL8 -> EL10: Berkeley DB (hash:) maps no longer exist: lmdb: ---
 H=$SCRATCH/etc-el8
 make_etc "$H"

@@ -235,6 +235,16 @@ hashmaps_apply() {
     done < <(grep -E '^[A-Za-z_0-9]+[[:space:]]*=.*(hash|btree):' "$MAIN_CF")
 }
 
+# Sistema configurado por el paquete de Issabel 5: este paquete lo reemplaza mediante
+# Obsoletes, así que %post llega con "install". Sus respaldos *-orig son los
+# originales de la distribución: no se respalda de nuevo y se conservan los
+# ajustes del administrador (modo upgrade).
+if [ "$MODE" = install ]; then
+    for f in "$MAIN_CF" "$IMAPD_CONF" "$CYRUS_CONF" "$MASTER_CF"; do
+        if [ -e "$f.issabel-orig" ]; then MODE=upgrade; break; fi
+    done
+fi
+
 if [ "$MODE" = install ]; then
     backup_once "$MAIN_CF"
     backup_once "$IMAPD_CONF"
