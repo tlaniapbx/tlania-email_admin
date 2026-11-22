@@ -72,19 +72,31 @@ fi
 
 # Contraseña del usuario de base de datos roundcube: se conserva la de nuestro propio archivo de configuración,
 # si no una nueva aleatoria (hex: segura dentro del DSN y de las comillas SQL).
+# Before the RCUBE_CONFIG_PATH drop-in, the settings lived in the distribution file
+# <dir.roundcube_etc>/config.inc.php. When the Tlania file does not exist yet, that file is
+# the previous source (read only, never written: R6).
+LEGACY_CONFIG=$RC_ETC/config.inc.php
+SOURCE=$CONFIG
+[ ! -f "$CONFIG" ] && [ -f "$LEGACY_CONFIG" ] && SOURCE=$LEGACY_CONFIG
+
 dbpass=''
-if [ -f "$CONFIG" ] && grep -qF -e "$MARKER" -e "$OLD_MARKER" "$CONFIG"; then
-    dbpass=$(sed -n "s|^\$config\['db_dsnw'\] = 'mysql://$DBUSER:\([0-9a-f]\{32\}\)@localhost/$DB';$|\1|p" "$CONFIG")
+if [ -f "$SOURCE" ] && grep -qF -e "$MARKER" -e "$OLD_MARKER" "$SOURCE"; then
+    dbpass=$(sed -n "s|^\$config\['db_dsnw'\] = 'mysql://$DBUSER:\([0-9a-f]\{32\}\)@localhost/$DB';$|\1|p" "$SOURCE")
 fi
 [ -n "$dbpass" ] || dbpass=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
 
 # Managed: no file yet, or a file written by this script. A customized file keeps its
 # database settings: neither the file nor the roundcube database user (its password) is
-# touched then.
+# touched then. A distribution file customized by hand for our database (no marker, but it
+# names $DB) counts as customized too: a Tlania file would override it.
 managed=1
 if [ -f "$CONFIG" ] && ! grep -qF -e "$MARKER" -e "$OLD_MARKER" "$CONFIG"; then
     managed=0
     echo "tlania-webmail-config: $CONFIG was changed by hand: it and the database user are left as they are"
+elif [ "$SOURCE" = "$LEGACY_CONFIG" ] && ! grep -qF -e "$MARKER" -e "$OLD_MARKER" "$LEGACY_CONFIG" \
+        && grep -qE "mysql://[^'\"]*/${DB}['\"]" "$LEGACY_CONFIG"; then
+    managed=0
+    echo "tlania-webmail-config: $LEGACY_CONFIG was customized for $DB by hand: no Tlania settings are added and the database user is left as it is"
 fi
 
 write_config() {

@@ -157,6 +157,33 @@ check "old package config: product name Tlania Webmail" grep -qx "\$config\['pro
 check "old package config: database password kept" grep -q "mysql://roundcube:$OLDPW@localhost/roundcubedb" "$C"
 check "old package config: database user keeps its password" grep -q "ALTER USER 'roundcube'@'localhost' IDENTIFIED BY '$OLDPW';" "$S/mariadb.log"
 
+# 3c. upgrade from a build that wrote its settings into the distribution config.inc.php
+# (before the RCUBE_CONFIG_PATH drop-in): the Tlania file is missing, the old marked file is
+# read once so the database password is kept (gentle-ai finding R4-upgrade-config-migration)
+LEGPW=fedcba9876543210fedcba9876543210
+rm -f "$C"; cp "$S/etc/config.inc.php" "$S/dist.keep"
+cat > "$S/etc/config.inc.php" <<EOF
+<?php
+/* Tlania webmail: written by tlania-webmail-config (tlania-email_admin). */
+\$config['db_dsnw'] = 'mysql://roundcube:$LEGPW@localhost/roundcubedb';
+EOF
+cp "$S/etc/config.inc.php" "$S/leg.orig"; : > "$S/mariadb.log"
+out=$(run 2>&1)
+check "legacy marked distribution config: Tlania file written ($out)" grep -q 'Tlania webmail: written by tlania-webmail-config' "$C"
+check "legacy marked distribution config: database password kept" grep -q "mysql://roundcube:$LEGPW@localhost/roundcubedb" "$C"
+check "legacy marked distribution config: database user keeps its password" grep -q "ALTER USER 'roundcube'@'localhost' IDENTIFIED BY '$LEGPW';" "$S/mariadb.log"
+check "legacy marked distribution config: distribution file still not written (R6)" cmp -s "$S/etc/config.inc.php" "$S/leg.orig"
+# 3d. the distribution config.inc.php was customized by hand for roundcubedb (no marker) and
+# no Tlania file exists: nothing is overridden, the database user is not touched
+rm -f "$C"
+printf '<?php\n$config["db_dsnw"] = "mysql://roundcube:%s@localhost/roundcubedb";\n$config["skin"] = "mine";\n' "$LEGPW" > "$S/etc/config.inc.php"
+cp "$S/etc/config.inc.php" "$S/leg2.orig"; : > "$S/mariadb.log"
+out=$(run 2>&1)
+check "customized distribution config: no Tlania file overrides it ($out)" test ! -e "$C"
+check "customized distribution config: database user password not changed" sh -c "! grep -q 'ALTER USER' '$S/mariadb.log'"
+check "customized distribution config: file untouched" cmp -s "$S/etc/config.inc.php" "$S/leg2.orig"
+cp "$S/dist.keep" "$S/etc/config.inc.php"
+
 # 4. una configuración hecha a mano se deja intacta
 printf '<?php\n$config["db_dsnw"] = "mysql://me:secret@db/rc";\n' > "$C"
 run >/dev/null 2>&1
