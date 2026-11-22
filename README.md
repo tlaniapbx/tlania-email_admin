@@ -29,11 +29,14 @@ de correo en los respaldos) y `my_extension`.
   `php-imap`, `mailman`, `php-jpgraph` ni `php-PHPMailer`. Las estadísticas de correo se
   dibujan en el navegador con el Chart.js del framework. `spamassassin` (EPEL) y
   `php-pecl-imap` (Remi, sustituye a `php-imap`, que no existe en EL10) son opcionales.
-- **Pila de correo EL10:** se mantiene cyrus-imapd 3.8 (herramientas en `/usr/sbin`,
-  `cyr_quota`, sockets en `/run/cyrus`), Postfix 3.8 con mapas `lmdb` (sin `hash`/`btree`),
-  la base SASL en `/etc/sasl2/sasldb2` y rsyslog para `/var/log/maillog`. La configuración de
-  la distribución se edita en su lugar (`postconf -e` y cambios por clave, con copia de
-  respaldo) en vez de reemplazarse.
+- **Pila de correo en Debian 13:** Cyrus IMAP 3.10 (herramientas en `/usr/lib/cyrus/bin`,
+  sockets en `/run/cyrus`), Postfix con mapas `lmdb` y el servicio `lmtp` sin chroot, la base
+  SASL en la ruta `file.sasldb` de la capa de plataforma (Debian 13: `/etc/sasldb2`, root:sasl
+  0640; postfix es miembro del grupo `sasl`) y el journal de systemd para las estadísticas de
+  correo (`log.mail_source`). Las rutas, unidades y grupos salen de la capa de plataforma de
+  `tlania-config-helpers`. `main.cf` y `master.cf` se editan con `postconf` (en Debian no son
+  conffiles); `imapd.conf` y `cyrus.conf` se editan por clave, con copia de respaldo. El
+  webmail se publica en `/mail` con `/etc/apache2/conf-available/zz-tlania-webmail.conf`.
 - **No disponible en EL10:** Mailman (ni 2 ni 3). El módulo de listas muestra que las listas
   de correo no están disponibles y conserva los datos. Antispam y vacaciones avisan si faltan
   `spamd` o `sieveshell`.

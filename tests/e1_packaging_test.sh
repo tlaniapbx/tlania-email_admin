@@ -72,8 +72,10 @@ check "menu: Email -> Webmail framed at /mail/" grep -Eq 'menuid="webmail".*pare
 check "spec: Recommends roundcubemail" grep -Eq '^Recommends:[[:space:]]*roundcubemail$' "$SPEC"
 check "spec: %triggerin -- roundcubemail runs tlania-webmail-config" \
     sh -c "grep -A3 '^%triggerin -- roundcubemail' '$SPEC' | grep -q '/usr/lib/tlania-email/tlania-webmail-config'"
-check "httpd: /mail serves only Roundcube public_html" \
-    grep -Eq '^[[:space:]]*Alias /mail /usr/share/roundcubemail/public_html$' "$REPO/setup/etc/httpd/conf.d/zz-tlania-webmail.conf"
+# Debian roundcube serves /var/lib/roundcube/public_html (its own conf uses /roundcube)
+check "apache2: /mail serves only Roundcube public_html (conf-available)" \
+    grep -Eq '^[[:space:]]*Alias /mail /var/lib/roundcube/public_html$' "$REPO/setup/etc/apache2/conf-available/zz-tlania-webmail.conf"
+refute "no EL httpd conf.d left" test -e "$REPO/setup/etc/httpd/conf.d/zz-tlania-webmail.conf"
 check "spec: changelog entry 5.0.0-3" grep -Eq '^\* .* - 5\.0\.0-3$' "$SPEC"
 
 # --- %install / %files ---
@@ -119,6 +121,8 @@ check "tlania-email-config: bash -n" bash -n "$REPO/setup/usr/lib/tlania-email/t
 check "tlania-email-config: uses postconf -e" grep -q -- '-e "$name = $value"' "$REPO/setup/usr/lib/tlania-email/tlania-email-config"
 check "tlania-email-config: postmap lmdb" grep -q 'POSTMAP" "lmdb:' "$REPO/setup/usr/lib/tlania-email/tlania-email-config"
 check "sysusers: spamfilter user" grep -Eq '^u spamfilter ' "$REPO/setup/usr/lib/sysusers.d/tlania-email.conf"
+# submission smtpd (user postfix) reads /etc/sasldb2, root:sasl 0640 on Debian
+check "sysusers: postfix in group sasl" grep -Eq '^m postfix sasl$' "$REPO/setup/usr/lib/sysusers.d/tlania-email.conf"
 check "cron: stats from /usr/share/tlania/email/postfix_stats.php" grep -q ' root /usr/bin/php -q /usr/share/tlania/email/postfix_stats.php$' "$REPO/setup/stats/postfix_stats.cron"
 check "spamfilter.sh: bash -n" bash -n "$REPO/setup/usr/local/bin/spamfilter.sh"
 check "spamfilter.sh: delivers without spamc" grep -q 'exec /usr/sbin/sendmail -i "$@"' "$REPO/setup/usr/local/bin/spamfilter.sh"
