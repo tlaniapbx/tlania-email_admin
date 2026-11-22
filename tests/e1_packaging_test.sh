@@ -111,7 +111,10 @@ check "settings: postfix-main.settings" test -f "$REPO/setup/usr/lib/tlania-emai
 check "settings: imapd.settings" test -f "$REPO/setup/usr/lib/tlania-email/imapd.settings"
 check "postfix settings: lmtp over /run/cyrus/socket/lmtp" grep -Eq '^always[[:space:]]+virtual_transport = lmtp:unix:/run/cyrus/socket/lmtp$' "$REPO/setup/usr/lib/tlania-email/postfix-main.settings"
 refute "postfix settings: no hash:/btree: maps" grep -Eq '^[^#]*(hash:|btree:)' "$REPO/setup/usr/lib/tlania-email/postfix-main.settings"
-check "imapd settings: sasldb auxprop on /etc/sasl2/sasldb2" bash -c 'grep -q "^always  *sasl_auxprop_plugin: sasldb$" "$1" && grep -q "^always  *sasl_sasldb_path: /etc/sasl2/sasldb2$" "$1"' _ "$REPO/setup/usr/lib/tlania-email/imapd.settings"
+check "imapd settings: sasldb auxprop" grep -q "^always  *sasl_auxprop_plugin: sasldb$" "$REPO/setup/usr/lib/tlania-email/imapd.settings"
+# the sasldb path is the platform's (file.sasldb), set by tlania-email-config, never a literal here
+refute "imapd settings: no literal sasl_sasldb_path" grep -Eq "^[a-z]+[[:space:]]+sasl_sasldb_path" "$REPO/setup/usr/lib/tlania-email/imapd.settings"
+check "tlania-email-config sets sasl_sasldb_path from file.sasldb" bash -c 'grep -q "P_SASLDB=\$(platform_get file.sasldb)" "$1" && grep -q "imapd_edit \"\$IMAPD_CONF\" sasl_sasldb_path \"\$P_SASLDB\" set" "$1"' _ "$REPO/setup/usr/lib/tlania-email/tlania-email-config"
 check "tlania-email-config: bash -n" bash -n "$REPO/setup/usr/lib/tlania-email/tlania-email-config"
 check "tlania-email-config: uses postconf -e" grep -q -- '-e "$name = $value"' "$REPO/setup/usr/lib/tlania-email/tlania-email-config"
 check "tlania-email-config: postmap lmdb" grep -q 'POSTMAP" "lmdb:' "$REPO/setup/usr/lib/tlania-email/tlania-email-config"

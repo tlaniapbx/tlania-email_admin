@@ -46,11 +46,17 @@ function paths($virtdomains = TRUE, $cyruspw = TRUE)
     );
 }
 
-function run_ea(array $argv, array $paths, $stdin = '')
+function run_ea(array $argv, array $paths, $stdin = '', array $extra = array())
 {
     global $helper;
     return run_file($helper, 'ea_main', $argv, $paths, $stdin,
-        array('preload' => __DIR__.'/e2_testlib.inc.php'));
+        $extra + array('preload' => __DIR__.'/e2_testlib.inc.php'));
+}
+/* the EL10 platform data (el10-final values): pins the previous behaviour */
+function el10()
+{
+    global $PLATFORM_EL10;
+    return array('platform_file' => $PLATFORM_EL10);
 }
 
 function no_password_in_argv($pw)
@@ -70,6 +76,16 @@ $a = call_argvs();
 check(in_array('postconf -e virtual_mailbox_domains=a.com,b.com,example.com', $a), 'postconf -e appends the domain');
 check(in_array('systemctl try-reload-or-restart postfix.service', $a), 'postfix reloaded via systemctl argv');
 check($db->query("SELECT COUNT(*) FROM domain WHERE domain_name='example.com'")->fetchColumn() == 1, 'domain row inserted');
+fixtures(array('postconf -n -h virtual_mailbox_domains' => "example.com\n"));
+list($rc, $out, $err) = run_ea(array('--createdomain', 'b.example.com'), paths(), '', array('platform' => array('unit.postfix' => 'postfix-x')));
+check($rc === 0 && in_array('systemctl try-reload-or-restart postfix-x.service', call_argvs()), "postfix unit from the platform layer ($err)");
+$db->exec("DELETE FROM domain WHERE domain_name='b.example.com'");
+fixtures(array('postconf -n -h virtual_mailbox_domains' => "example.com\n"));
+list($rc, $out, $err) = run_ea(array('--createdomain', 'b.example.com'), paths(), '', el10());
+check($rc === 0 && call_argvs() === array('postconf -n -h virtual_mailbox_domains',
+    'postconf -e virtual_mailbox_domains=example.com,b.example.com', 'systemctl try-reload-or-restart postfix.service'),
+    'createdomain, EL10 platform data: the el10-final commands');
+$db->exec("DELETE FROM domain WHERE domain_name='b.example.com'");
 
 fixtures(array('postconf -n -h virtual_mailbox_domains' => "a.com, example.com\n"));
 list($rc, $out, $err) = run_ea(array('--createdomain=example.com'), paths());
@@ -97,6 +113,16 @@ check(count($c) == 1 && $c[0]['argv'] === array('saslpasswd2', '-p', '-c', 'john
 check(count($c) == 1 && $c[0]['stdin'] === 'S3cr3t pw!', 'password only on saslpasswd2 stdin');
 check(no_password_in_argv('S3cr3t'), 'password never in argv');
 check((fileperms("$tmp/sasldb2") & 0777) === 0640, 'sasldb2 not world-readable after saslpasswd2 (0640)');
+// sasldb path and group from the platform layer (file.sasldb, group.sasldb) without overrides
+$p = paths();
+unset($p['sasldb'], $p['sasldb_group']);
+file_put_contents("$tmp/sasldb-layer", '');
+chmod("$tmp/sasldb-layer", 0644);
+fixtures(array());
+list($rc, $out, $err) = run_ea(array('--setaccountpassword', '--username', 'john@example.com', '--password-stdin'), $p, "x\n",
+    array('platform' => array('file.sasldb' => "$tmp/sasldb-layer", 'group.sasldb' => posix_getgrgid(posix_getegid())['name'])));
+clearstatcache();
+check($rc === 0 && (fileperms("$tmp/sasldb-layer") & 0777) === 0640, "file.sasldb of the platform layer restricted to 0640 ($err)");
 $n = net_log();
 check(strpos($n, 'LOGIN "cyrus" "adminpw"') !== FALSE, 'IMAP login as cyrus admin');
 check(strpos($n, 'CREATE "user/john@example.com"') !== FALSE, 'mailbox created');
@@ -169,8 +195,12 @@ fixtures(array());
 list($rc, $out, $err) = run_ea(array('--reconstruct_mailbox', '--mailbox', 'john@example.com'), paths());
 check($rc === 0, "reconstruct rc 0 ($err)");
 $a = call_argvs();
-check(in_array('runuser -u cyrus -- /usr/sbin/reconstruct -r -f user/john@example.com', $a), 'reconstruct as cyrus via runuser argv');
-check(in_array('runuser -u cyrus -- /usr/sbin/cyr_quota -f user/john@example.com', $a), 'cyr_quota -f as cyrus');
+check(in_array('runuser -u cyrus -- /usr/lib/cyrus/bin/reconstruct -r -f user/john@example.com', $a), 'reconstruct (bin.reconstruct) as cyrus via runuser argv');
+check(in_array('runuser -u cyrus -- /usr/lib/cyrus/bin/quota -f user/john@example.com', $a), 'quota -f (bin.cyr_quota) as cyrus');
+fixtures(array());
+list($rc, $out, $err) = run_ea(array('--reconstruct_mailbox', '--mailbox', 'john@example.com'), paths(), '', el10());
+check($rc === 0 && call_argvs() === array('runuser -u cyrus -- /usr/sbin/reconstruct -r -f user/john@example.com',
+    'runuser -u cyrus -- /usr/sbin/cyr_quota -f user/john@example.com'), 'reconstruct, EL10 platform data: the el10-final commands');
 fixtures(array());
 list($rc, $out, $err) = run_ea(array('--reconstruct_mailbox', '--mailbox', "john@example.com; rm -rf /"), paths());
 check($rc === 1 && count(calls()) == 0, 'reconstruct refuses hostile mailbox');

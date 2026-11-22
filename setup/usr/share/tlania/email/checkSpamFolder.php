@@ -18,7 +18,7 @@ if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) 
 
 function csf_main(array $argv)
 {
-    if (email_systemctl('is-active --quiet', 'spamassassin.service') != 0) {
+    if (email_systemctl('is-active --quiet', email_unit('spamd')) != 0) {
         fwrite(STDERR, "ERROR: spamassassin is not running\n");
         return 1;
     }

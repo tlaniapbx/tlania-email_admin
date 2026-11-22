@@ -24,7 +24,7 @@ function ds_main(array $argv)
         return 1;
     }
     $days = (int)$argv[1];
-    if (email_systemctl('is-active --quiet', 'spamassassin.service') != 0) {
+    if (email_systemctl('is-active --quiet', email_unit('spamd')) != 0) {
         fwrite(STDERR, "ERROR: spamassassin is not running\n");
         return 1;
     }

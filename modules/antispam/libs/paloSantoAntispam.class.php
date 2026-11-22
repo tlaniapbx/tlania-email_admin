@@ -24,6 +24,7 @@
 */
 
 if (!class_exists('paloEmail', FALSE)) include_once "modules/email_accounts/libs/paloSantoEmail.class.php";
+if (!class_exists('TlaniaPlatform', FALSE)) require_once 'libs/TlaniaPlatform.class.php';
 
 class paloSantoAntispam {
     var $fileMaster;
@@ -35,7 +36,6 @@ class paloSantoAntispam {
     /* TRUE después de que un helper respondió "SpamAssassin not installed" (salida 2). */
     var $unavailable = FALSE;
 
-    const SPAMD = '/usr/bin/spamd';
     const SYSTEMCTL = '/usr/bin/systemctl';
 
     function __construct($pathPostfix,$pathSpamassassin,$fileMaster,$fileLocal)
@@ -47,22 +47,35 @@ class paloSantoAntispam {
     }
 
     /**
-     * SpamAssassin es una dependencia débil (EPEL): TRUE cuando spamd está instalado.
-     * Las pruebas sobrescriben la ruta con $GLOBALS['EMAIL_ADMIN_PATHS']['spamd'].
+     * SpamAssassin es una dependencia débil: TRUE cuando spamd (bin.spamd of the platform
+     * layer) está instalado. Las pruebas sobrescriben la ruta con
+     * $GLOBALS['EMAIL_ADMIN_PATHS']['spamd']. Platform data that cannot be read: FALSE.
      */
     function isSpamAssassinAvailable()
     {
-        $spamd = isset($GLOBALS['EMAIL_ADMIN_PATHS']['spamd'])
-            ? $GLOBALS['EMAIL_ADMIN_PATHS']['spamd'] : self::SPAMD;
+        if (isset($GLOBALS['EMAIL_ADMIN_PATHS']['spamd'])) {
+            $spamd = $GLOBALS['EMAIL_ADMIN_PATHS']['spamd'];
+        } else {
+            try {
+                $spamd = TlaniaPlatform::get('bin.spamd');
+            } catch (RuntimeException $e) {
+                return FALSE;
+            }
+        }
         return is_file($spamd) && is_executable($spamd);
     }
 
     function isActiveSpamFilter()
     {
         if (!$this->isSpamAssassinAvailable()) return FALSE;
+        try {
+            $unit = TlaniaPlatform::unit('spamd');
+        } catch (RuntimeException $e) {
+            return FALSE;
+        }
         $output = NULL;
         $ret = paloEmail::runCommand(
-            array(self::SYSTEMCTL, 'is-active', '--quiet', 'spamassassin.service'),
+            array(self::SYSTEMCTL, 'is-active', '--quiet', $unit),
             NULL, $output);
         return ($ret == 0);
     }

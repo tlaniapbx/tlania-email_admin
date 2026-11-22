@@ -25,6 +25,43 @@ function email_path($key, $default)
     return $default;
 }
 
+/**
+ * Platform value $pkey (service names, paths, users that differ between platforms),
+ * read through the root-owned platform layer /usr/share/tlania/libs/TlaniaPlatform.class.php
+ * (tlania-config-helpers); never loaded from the web tree. Tests preload the class and inject
+ * $GLOBALS['TLANIA_PLATFORM']. A missing or unreadable key ends the program with exit 1 and
+ * the reason on stderr.
+ */
+function email_platform($pkey)
+{
+    if (!class_exists('TlaniaPlatform', FALSE))
+        require_once '/usr/share/tlania/libs/TlaniaPlatform.class.php';
+    try {
+        return TlaniaPlatform::get($pkey);
+    } catch (RuntimeException $e) {
+        fwrite(STDERR, 'ERR: '.$e->getMessage()."\n");
+        exit(1);
+    }
+}
+
+/**
+ * Like email_path(): $GLOBALS['TLANIA_PRIV_PATHS'][$key] first; the default is the platform
+ * value $pkey (only read when there is no override).
+ */
+function email_platform_path($key, $pkey)
+{
+    if (isset($GLOBALS['TLANIA_PRIV_PATHS']) && is_array($GLOBALS['TLANIA_PRIV_PATHS']) &&
+        array_key_exists($key, $GLOBALS['TLANIA_PRIV_PATHS']))
+        return $GLOBALS['TLANIA_PRIV_PATHS'][$key];
+    return email_platform($pkey);
+}
+
+/** systemd unit of a logical service of the platform layer ("imap" -> cyrus-imapd.service). */
+function email_unit($name)
+{
+    return email_platform("unit.$name").'.service';
+}
+
 /** Hora actual (sobrescribible por las pruebas). */
 function email_now()
 {

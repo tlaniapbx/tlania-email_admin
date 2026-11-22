@@ -20,6 +20,21 @@ $SCRIPTS = "$ROOT/setup/usr/share/tlania/email";
 $failures = 0;
 $passes = 0;
 
+// Platform layer (read-only, tlania-config_helpers): the sibling checkout, or TLANIA_CONFIG_HELPERS.
+// Helpers run with the Debian data file unless a case passes another one (EL10 fixture: the
+// behaviour of el10-final, kept as the "previous behaviour" pin).
+$CFGH = getenv('TLANIA_CONFIG_HELPERS') ? rtrim(getenv('TLANIA_CONFIG_HELPERS'), '/') : dirname(dirname(__DIR__)).'/tlania-config_helpers';
+$PLATFORM_CLASS = "$CFGH/platform/TlaniaPlatform.class.php";
+$PLATFORM_DEBIAN = "$CFGH/platform/platform.d/debian13.conf";
+$PLATFORM_EL10 = "$CFGH/tests/fixtures/platform.d/test-el10.conf";
+foreach (array($PLATFORM_CLASS, $PLATFORM_DEBIAN, $PLATFORM_EL10) as $__f) {
+    if (!is_file($__f)) {
+        echo "FAIL: the platform layer is not at $CFGH (clone tlania-config_helpers next to this repository or set TLANIA_CONFIG_HELPERS): $__f missing\n";
+        exit(1);
+    }
+}
+unset($__f);
+
 function check($cond, $name)
 {
     global $failures, $passes;
@@ -90,6 +105,10 @@ set_error_handler(function ($no, $str, $file, $line) {
 });
 $spec = json_decode(getenv('RUN_SPEC'), TRUE);
 $GLOBALS['TLANIA_PRIV_PATHS'] = array_merge(array('email_lib_dir' => $spec['libdir']), $spec['paths']);
+// platform layer of the sibling checkout (the installed one is /usr/share/tlania/libs/)
+require $spec['platform_class'];
+$GLOBALS['TLANIA_PLATFORM_FILE'] = $spec['platform_file'];
+if (!empty($spec['platform'])) $GLOBALS['TLANIA_PLATFORM'] = $spec['platform'];
 $argv = $spec['argv'];
 $_SERVER['argv'] = $argv;
 $argc = count($argv);
@@ -135,10 +154,11 @@ function call_argvs()
  */
 function run_file($file, $main, array $argv, array $paths, $stdin = '', array $extra = array())
 {
-    global $tmp, $LIBDIR;
+    global $tmp, $LIBDIR, $PLATFORM_CLASS, $PLATFORM_DEBIAN;
     $spec = array_merge(array(
         'helper' => $file, 'main' => $main, 'libdir' => $LIBDIR,
         'argv' => array_merge(array(basename($file)), $argv), 'paths' => $paths,
+        'platform_class' => $PLATFORM_CLASS, 'platform_file' => $PLATFORM_DEBIAN, 'platform' => array(),
     ), $extra);
     $env = getenv();
     $env['RUN_SPEC'] = json_encode($spec);

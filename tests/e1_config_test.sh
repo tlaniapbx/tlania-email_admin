@@ -19,24 +19,55 @@ if [ ! -f "$SCRIPT" ]; then
     echo; echo "$fails check(s) failed"; exit 1
 fi
 
+# Platform layer (read-only): sibling checkout of tlania-config_helpers (Sandbox pattern: the
+# script runs from a copy whose /usr/share/tlania/platform.sh points at it). EL10 trees run with
+# the EL10 fixture data (el10-final behaviour), Debian trees with debian13.conf.
+CFGH=${TLANIA_CONFIG_HELPERS:-$REPO/../tlania-config_helpers}
+LAYER_SH=$CFGH/platform/platform.sh
+PF_DEB=$CFGH/platform/platform.d/debian13.conf
+PF_EL10=$CFGH/tests/fixtures/platform.d/test-el10.conf
+for f in "$LAYER_SH" "$PF_DEB" "$PF_EL10"; do
+    if [ ! -f "$f" ]; then
+        fail "the platform layer is not at $CFGH (clone tlania-config_helpers next to this repository or set TLANIA_CONFIG_HELPERS): $f missing"
+        echo; echo "$fails check(s) failed"; exit 1
+    fi
+done
+
 SCRATCH=$(mktemp -d)
 trap 'rm -rf "$SCRATCH"' EXIT
 BIN=$SCRATCH/bin
 mkdir -p "$BIN"
+sed "s|/usr/share/tlania/platform.sh|$LAYER_SH|g" "$SCRIPT" > "$SCRATCH/tlania-email-config"
+ORIG_SCRIPT=$SCRIPT
+SCRIPT=$SCRATCH/tlania-email-config
 
-# stub de postconf: -c DIR [-n] [-h] NAME | -c DIR -e "NAME = VALUE"
+# stub de postconf: -c DIR [-n] [-h] NAME | -c DIR -e "NAME = VALUE" |
+# -c DIR -h -F SERVICE/TYPE/chroot[=VALUE] (master.cf, 5th column)
 cat > "$BIN/postconf" <<'EOF'
 #!/bin/bash
-dir=/etc/postfix; edit=""; names=()
+dir=/etc/postfix; edit=""; names=(); fm=""
 while [ $# -gt 0 ]; do
     case "$1" in
         -c) dir=$2; shift ;;
         -n|-h) ;;
         -e) edit=1 ;;
+        -F) fm=1 ;;
         *) names+=("$1") ;;
     esac
     shift
 done
+if [ -n "$fm" ]; then
+    echo "postconf -F ${names[*]}" >> "$dir/../calls.log"
+    spec=${names[0]}; svc=${spec%%/*}; rest=${spec#*/}; typ=${rest%%/*}; field=${rest#*/}
+    case "$field" in
+        chroot) awk -v s="$svc" -v t="$typ" '$1 == s && $2 == t { print $5 }' "$dir/master.cf" ;;
+        chroot=*) v=${field#chroot=}
+            awk -v s="$svc" -v t="$typ" -v v="$v" '$1 == s && $2 == t { $5 = v } { print }' "$dir/master.cf" > "$dir/master.cf.new" \
+                && mv "$dir/master.cf.new" "$dir/master.cf" ;;
+        *) exit 1 ;;
+    esac
+    exit 0
+fi
 echo "postconf ${edit:+-e }${names[*]}" >> "$dir/../calls.log"
 f=$dir/main.cf
 if [ -n "$edit" ]; then
@@ -123,7 +154,7 @@ EOF
 
 run() {
     local etc=$1 mode=$2
-    TLANIA_EMAIL_ETC=$etc TLANIA_EMAIL_SETTINGS=$LIBDIR \
+    TLANIA_EMAIL_ETC=$etc TLANIA_EMAIL_SETTINGS=$LIBDIR TLANIA_PLATFORM_FILE=${PF:-$PF_EL10} \
         TLANIA_EMAIL_SASLDB_OWNER="$(id -un):$(id -gn)" \
         POSTCONF=$BIN/postconf POSTMAP=$BIN/postmap POSTALIAS=$BIN/postalias \
         bash "$SCRIPT" "$mode"
@@ -131,7 +162,7 @@ run() {
 pc() { "$BIN/postconf" -c "$1/postfix" -n -h "$2" 2>/dev/null; }
 imapd_value() { awk -v k="$2" 'index($0, k ":") == 1 { sub("^" k ":[ \t]*", ""); print }' "$1/imapd.conf"; }
 
-check "bash -n tlania-email-config" bash -n "$SCRIPT"
+check "bash -n tlania-email-config" bash -n "$ORIG_SCRIPT"
 refute "usage error without a mode" bash "$SCRIPT"
 [ "$(bash "$SCRIPT" bogus >/dev/null 2>&1; echo $?)" = 2 ] && pass "unknown mode exits 2" || fail "unknown mode exits 2"
 
@@ -292,6 +323,88 @@ make_etc "$M"
 rm -f "$M/imapd.conf"
 if run "$M" install >/dev/null 2>&1; then fail "missing imapd.conf exits 1"; else pass "missing imapd.conf exits 1"; fi
 expect_pc "$M" virtual_transport "lmtp:unix:/run/cyrus/socket/lmtp"
+
+
+# --- Debian 13 (platform data debian13.conf): cyrus-common/postfix trixie file shapes ---
+make_etc_deb() {
+    local etc=$1
+    mkdir -p "$etc/postfix/sasl"
+    cat > "$etc/postfix/main.cf" <<'EOF'
+smtpd_banner = $myhostname ESMTP $mail_name (Debian/GNU)
+compatibility_level = 3.6
+alias_maps = hash:/etc/aliases
+alias_database = hash:/etc/aliases
+inet_interfaces = all
+EOF
+    cat > "$etc/imapd.conf" <<'EOF'
+configdirectory: /var/lib/cyrus
+partition-default: /var/spool/cyrus/mail
+admins: cyrus
+sievedir: /var/spool/sieve
+sasl_pwcheck_method: auxprop
+hashimapspool: true
+EOF
+    cat > "$etc/cyrus.conf" <<'EOF'
+SERVICES {
+	imap		cmd="imapd -U 30" listen="imap" prefork=0 maxchild=100
+	pop3		cmd="pop3d -U 30" listen="pop3" prefork=0 maxchild=50
+	nntp		cmd="nntpd -U 30" listen="nntp" prefork=0 maxchild=100
+	#nntps		cmd="nntpd -s -U 30" listen="nntps" prefork=0 maxchild=100
+	lmtpunix	cmd="lmtpd" listen="/run/cyrus/socket/lmtp" prefork=0 maxchild=20
+	sieve		cmd="timsieved" listen="localhost:sieve" prefork=0 maxchild=100
+	notify		cmd="notifyd" listen="/run/cyrus/socket/notify" proto="udp" prefork=1
+	http		cmd="httpd -U 30" listen="8008" prefork=0 maxchild=100
+}
+EOF
+    cat > "$etc/postfix/master.cf" <<'EOF'
+smtp      inet  n       -       y       -       -       smtpd
+pickup    unix  n       -       y       60      1       pickup
+lmtp      unix  -       -       y       -       -       lmtp
+EOF
+    printf 'postmaster:\troot\n' > "$etc/aliases"
+    printf 'sasldb' > "$etc/sasldb2"
+    chmod 0660 "$etc/sasldb2"
+}
+D=$SCRATCH/etc-deb
+make_etc_deb "$D"
+if PF=$PF_DEB run "$D" install > "$SCRATCH/out-deb" 2>&1; then pass "debian: install exits 0"; else fail "debian: install exits 0: $(cat "$SCRATCH/out-deb")"; fi
+expect_im "$D" sasl_sasldb_path /etc/sasldb2
+expect_im "$D" sasl_auxprop_plugin sasldb
+expect_im "$D" configdirectory /var/lib/cyrus
+check "debian: imapd.conf (file.imapd_conf) backed up" test -f "$D/imapd.conf.tlania-orig"
+check "debian: cyrus.conf (file.cyrus_conf) lmtpd on /run/cyrus/socket/lmtp" grep -Eq '^[[:space:]]*lmtpunix[[:space:]].*listen="/run/cyrus/socket/lmtp"' "$D/cyrus.conf"
+refute "debian: Cyrus nntp service disabled (cyrus-nntpd not installed: cyrmaster would exit 78)" grep -Eq '^[[:space:]]*nntps?[[:space:]]' "$D/cyrus.conf"
+check "debian: commented nntps line left as it was" grep -q '^	#nntps' "$D/cyrus.conf"
+refute "debian: Cyrus http (CalDAV) service disabled" grep -Eq '^[[:space:]]*https?[[:space:]]' "$D/cyrus.conf"
+check "debian: pop3 service kept" grep -Eq '^[[:space:]]*pop3[[:space:]]' "$D/cyrus.conf"
+dsv() { awk -v k="$2" 'index($0, k ":") == 1 { sub("^" k ":[ \t]*", ""); print }' "$1/postfix/sasl/smtpd.conf"; }
+check "debian: smtpd SASL config is file.sasl_smtpd_conf (postfix/sasl/smtpd.conf)" test -f "$D/postfix/sasl/smtpd.conf"
+check "debian: smtpd SASL reads the sasldb of file.sasldb" test "$(dsv "$D" sasldb_path)" = "$D/sasldb2"
+check "debian: smtpd SASL auxprop sasldb" test "$(dsv "$D" auxprop_plugin)" = sasldb
+check "debian: sasldb (file.sasldb) restricted to 0640" test "$(stat -c %a "$D/sasldb2")" = 640
+check "debian: lmtp runs unchrooted (postfix reaches /run/cyrus/socket/lmtp)" grep -Eq '^lmtp[[:space:]]+unix[[:space:]]+-[[:space:]]+-[[:space:]]+n[[:space:]]' "$D/postfix/master.cf"
+check "debian: smtp service keeps its chroot" grep -Eq '^smtp[[:space:]]+inet[[:space:]]+n[[:space:]]+-[[:space:]]+y[[:space:]]' "$D/postfix/master.cf"
+check "debian: submission service added" test "$(grep -Ec '^submission[[:space:]]+inet' "$D/postfix/master.cf")" = 1
+expect_pc "$D" virtual_transport "lmtp:unix:/run/cyrus/socket/lmtp"
+expect_pc "$D" alias_maps "lmdb:/etc/aliases"
+for f in postfix/main.cf postfix/master.cf imapd.conf cyrus.conf postfix/sasl/smtpd.conf; do cp -p "$D/$f" "$SCRATCH/dsnap.$(basename "$f")"; done
+: > "$D/calls.log"
+PF=$PF_DEB run "$D" upgrade >/dev/null 2>&1
+for f in postfix/main.cf postfix/master.cf imapd.conf cyrus.conf postfix/sasl/smtpd.conf; do
+    check "debian: upgrade after install leaves $f unchanged" cmp -s "$D/$f" "$SCRATCH/dsnap.$(basename "$f")"
+done
+refute "debian: upgrade runs no postconf -e and no master.cf edit" grep -Eq 'postconf -e|chroot=' "$D/calls.log"
+# EL10 data: lmtp is not chrooted on EL10; nothing in master.cf is rewritten for it
+refute "EL10 data: no master.cf chroot edit" grep -q 'chroot=' "$E/calls.log"
+# a platform key that cannot be read: exit 2 before any file is touched
+X=$SCRATCH/etc-nokey
+make_etc_deb "$X"
+grep -v '^file.imapd_conf=' "$PF_DEB" > "$SCRATCH/pf-nokey.conf"
+cp -p "$X/imapd.conf" "$SCRATCH/x.imapd"
+out=$(PF=$SCRATCH/pf-nokey.conf run "$X" install 2>&1); rc=$?
+check "missing platform key: exit 2 ($rc)" test "$rc" = 2
+check "missing platform key: the key is named" grep -q "file.imapd_conf" <<<"$out"
+check "missing platform key: nothing changed" sh -c "cmp -s '$X/imapd.conf' '$SCRATCH/x.imapd' && [ ! -e '$X/calls.log' ] && [ ! -e '$X/imapd.conf.tlania-orig' ]"
 
 # Las carpetas autocreadas usan el nombre de la carpeta antispam ("Spam"), nunca un
 # segundo "spam" en minúsculas

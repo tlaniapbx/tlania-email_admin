@@ -24,6 +24,7 @@
 */
 
 if (!class_exists('paloEmail', FALSE)) include_once "modules/email_accounts/libs/paloSantoEmail.class.php";
+if (!class_exists('TlaniaPlatform', FALSE)) require_once 'libs/TlaniaPlatform.class.php';
 
 /**
  * Sesión ManageSieve (RFC 5804, puerto 4190) a través de la biblioteca
@@ -414,8 +415,13 @@ SCRIPT;
     function verifySieveStatus()
     {
         $output = NULL;
-        $ret = paloEmail::runCommand(
-            array(self::SYSTEMCTL, 'is-active', '--quiet', 'cyrus-imapd.service'), NULL, $output);
+        try {
+            // unit.imap of the platform layer (cyrus-imapd.service)
+            $ret = paloEmail::runCommand(
+                array(self::SYSTEMCTL, 'is-active', '--quiet', TlaniaPlatform::unit('imap')), NULL, $output);
+        } catch (RuntimeException $e) {
+            $ret = 1;
+        }
         if ($ret != 0) {
             return array('response' => false, 'message' => _tr("Cyrus Imap is down"));
         }

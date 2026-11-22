@@ -51,10 +51,16 @@ function spaths($installed = TRUE)
         'sieve_transport_factory' => 'e2_sieve_factory',
     );
 }
-function run_sp(array $argv, array $paths)
+function run_sp(array $argv, array $paths, array $extra = array())
 {
     global $spam;
-    return run_file($spam, 'spam_main', $argv, $paths, '', array('preload' => __DIR__.'/e2_testlib.inc.php'));
+    return run_file($spam, 'spam_main', $argv, $paths, '', $extra + array('preload' => __DIR__.'/e2_testlib.inc.php'));
+}
+/* the EL10 platform data (el10-final values): pins the previous behaviour */
+function el10()
+{
+    global $PLATFORM_EL10;
+    return array('platform_file' => $PLATFORM_EL10);
 }
 function run_vac(array $argv, array $paths)
 {
@@ -81,11 +87,26 @@ check($rc === 0, "setlevelheader rc 0 ($err)");
 check(file_get_contents("$tmp/local.cf") === "# local.cf\nrequired_hits 7\nrewrite_header Subject [ПОЧТА СПАМ _SCORE_]\nreport_safe 0\n",
     'local.cf keyed edit: only required_hits and rewrite_header changed');
 check((fileperms("$tmp/local.cf") & 0777) === 0640, 'local.cf mode preserved');
-check(in_array('systemctl try-reload-or-restart spamassassin.service', call_argvs()), 'spamassassin reloaded via systemctl argv');
+check(in_array('systemctl try-reload-or-restart spamd.service', call_argvs()), 'spamd reloaded via systemctl argv (unit.spamd)');
+file_put_contents("$tmp/local.cf", $orig);
+fixtures(array());
+list($rc, $out, $err) = run_sp(array('--setlevelheader', '--requiredhits', '7', '--headersubject', '[S]'), spaths(), el10());
+check($rc === 0 && in_array('systemctl try-reload-or-restart spamassassin.service', call_argvs()),
+    'EL10 platform data: spamassassin.service reloaded as before');
 file_put_contents("$tmp/local.cf", "report_safe 0\n#required_hits 3\n");
 list($rc, $out, $err) = run_sp(array('--setlevelheader', '--requiredhits', '4', '--headersubject', '*SPAM*'), spaths());
 check($rc === 0 && file_get_contents("$tmp/local.cf") === "report_safe 0\n#required_hits 3\nrequired_hits 4\nrewrite_header Subject *SPAM*\n",
     'missing keys appended, comments untouched');
+
+// spamd path from the platform layer (bin.spamd) when the helper has no override
+$p = spaths();
+unset($p['spamd']);
+fixtures(array());
+list($rc, $out, $err) = run_sp(array('--disablespamfilter'), $p, array('platform' => array('bin.spamd' => "$tmp/spamd")));
+check($rc === 0, "bin.spamd from the platform layer: installed ($err)");
+fixtures(array());
+list($rc, $out, $err) = run_sp(array('--disablespamfilter'), $p, array('platform' => array('bin.spamd' => "$tmp/no-spamd")));
+check($rc === 2 && stripos($out, 'not installed') !== FALSE && count(calls()) == 0, 'bin.spamd missing: exit 2, nothing run');
 
 // no instalado: salida 2
 foreach (array(array('--setlevelheader', '--requiredhits', '5', '--headersubject', 'x'),
@@ -114,7 +135,7 @@ check(in_array('postconf -M spamfilter/unix=spamfilter unix - n n - - pipe flags
     'spamfilter service via postconf -M');
 check(in_array('postconf -P smtp/inet/content_filter=spamfilter:dummy', $a), 'content_filter via postconf -P');
 check(in_array('systemctl try-reload-or-restart postfix.service', $a), 'postfix reloaded');
-check(in_array('systemctl enable spamassassin.service', $a) && in_array('systemctl restart spamassassin.service', $a), 'spamassassin enabled and restarted');
+check(in_array('systemctl enable spamd.service', $a) && in_array('systemctl restart spamd.service', $a), 'spamd enabled and restarted (unit.spamd)');
 $n = net_cmds();
 $joined = implode("\n", $n);
 check(strpos($joined, 'CREATE "user/john/Spam@example.com"') !== FALSE, 'Spam folder created');
@@ -157,10 +178,36 @@ if (count($put) == 1) {
 // disable
 fixtures(array());
 list($rc, $out, $err) = run_sp(array('--disablespamfilter'), spaths());
-check($rc === 0 && in_array('systemctl disable --now spamassassin.service', call_argvs()), 'disable via systemctl disable --now');
+check($rc === 0 && in_array('systemctl disable --now spamd.service', call_argvs()), 'disable via systemctl disable --now (unit.spamd)');
 // smtpd debe dejar de entregar correo al pipe spamfilter una vez que spamd está apagado
 check(in_array('postconf -PX smtp/inet/content_filter', call_argvs()), 'disable removes smtp/inet content_filter (postconf -PX)');
 check(in_array('systemctl try-reload-or-restart postfix.service', call_argvs()), 'disable reloads postfix');
+
+// units come from the platform layer: unit.postfix, unit.spamd
+fixtures(array());
+list($rc, $out, $err) = run_sp(array('--disablespamfilter'), spaths(),
+    array('platform' => array('unit.postfix' => 'postfix-x', 'unit.spamd' => 'spamd-x')));
+check($rc === 0 && in_array('systemctl try-reload-or-restart postfix-x.service', call_argvs())
+    && in_array('systemctl disable --now spamd-x.service', call_argvs()), 'postfix and spamd units from the platform layer');
+// EL10 platform data: the commands of el10-final
+fixtures(array());
+list($rc, $out, $err) = run_sp(array('--disablespamfilter'), spaths(), el10());
+check($rc === 0 && call_argvs() === array('postconf -PX smtp/inet/content_filter',
+    'systemctl try-reload-or-restart postfix.service', 'systemctl disable --now spamassassin.service'),
+    'EL10 platform data: disable runs the el10-final commands');
+fixtures(array());
+net_fixtures(array());
+list($rc, $out, $err) = run_sp(array('--enablespamfilter', '--deleteperiod', '14'), spaths(), el10());
+$a = call_argvs();
+check($rc === 0 && in_array('systemctl enable spamassassin.service', $a) && in_array('systemctl restart spamassassin.service', $a),
+    'EL10 platform data: enable starts spamassassin.service as before');
+// a missing platform key is named, exit 1, nothing run
+fixtures(array());
+$bad = "$tmp/platform-nospamd.conf";
+file_put_contents($bad, preg_replace('/^unit\.spamd=.*$/m', '', file_get_contents($PLATFORM_DEBIAN)));
+list($rc, $out, $err) = run_sp(array('--disablespamfilter'), spaths(), array('platform_file' => $bad));
+check($rc === 1 && strpos($err, "'unit.spamd'") !== FALSE && count(calls()) == 0,
+    'unit.spamd missing from the platform data: exit 1, the key is named');
 
 list($rc, $out, $err) = run_sp(array(), spaths());
 check($rc === 1 && strpos($err, 'No action specified') !== FALSE, 'spamconfig without action rc 1');

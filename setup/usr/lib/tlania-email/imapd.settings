@@ -1,4 +1,4 @@
-# Tlania settings for the distribution /etc/imapd.conf (cyrus-imapd 3.8),
+# Tlania settings for the distribution imapd.conf (file.imapd_conf of the platform layer),
 # applied in place by tlania-email-config as keyed edits: the first
 # "<key>:" line is replaced, later duplicates are removed, a missing key is
 # appended. Everything else stays as cyrus-imapd ships it (paths, TLS files,
@@ -9,8 +9,9 @@
 #   initial  set on first install; on upgrade only when the key is unset
 #   delete   remove the key (deprecated spelling of a key set above)
 #
-# Accounts live in the SASL database /etc/sasl2/sasldb2 (saslpasswd2), read
-# directly by Cyrus through the sasldb auxprop plugin: saslauthd is not used.
+# Accounts live in the SASL database file.sasldb of the platform layer (saslpasswd2),
+# read directly by Cyrus through the sasldb auxprop plugin: saslauthd is not used.
+# tlania-email-config sets sasl_sasldb_path to that path on every run (always).
 always  admins: cyrus
 always  virtdomains: yes
 # The SASL realm of the cyrus@example.com admin account in sasldb2: without
@@ -19,7 +20,6 @@ always  servername: example.com
 always  unixhierarchysep: yes
 always  sasl_pwcheck_method: auxprop
 always  sasl_auxprop_plugin: sasldb
-always  sasl_sasldb_path: /etc/sasl2/sasldb2
 initial allowplaintext: yes
 initial sasl_mech_list: PLAIN
 initial defaultdomain: example.com

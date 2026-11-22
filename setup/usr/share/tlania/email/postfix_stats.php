@@ -29,9 +29,13 @@
  *   type 2  suma de las filas type 0 desde mediados/fin de mes, a las 00:xx del
  *           día 1 y 16 (se conserva 380 días; las filas type 0 más antiguas se eliminan)
  *
- * Lee el /var/log/maillog de rsyslog y sus rotaciones sin comprimir
- * (maillog-YYYYMMDD, maillog.N) línea por línea (memoria acotada), tanto los formatos de marca de tiempo
- * tradicional "Mmm dd HH:MM:SS" como RFC 3339.
+ * Source chosen by log.mail_source of the platform layer (D31):
+ *   file     the rsyslog mail log (file.mail_log) and its uncompressed rotations
+ *            (maillog-YYYYMMDD, maillog.N), read line by line (bounded memory), with the
+ *            traditional "Mmm dd HH:MM:SS" or the RFC 3339 timestamps;
+ *   journal  the systemd journal of unit.postfix (trixie: postfix.service runs the master;
+ *            postfix@-.service stays inactive, measured), only the target hour:
+ *            journalctl --output=short-iso through an argv call, read line by line.
  * Instalado con dueño root como /usr/share/tlania/email/postfix_stats.php.
  */
 
@@ -51,11 +55,22 @@ function ps_main(array $argv)
     $hourNow = mktime((int)date('H', $now), 0, 0, (int)date('n', $now), (int)date('j', $now), (int)date('Y', $now));
     $target = $hourNow - 2 * 3600;
 
-    $files = ps_log_files(email_path('maillog', '/var/log/maillog'));
-    $rc = 0;
-    if (count($files) > 0) {
+    $source = email_platform_path('mail_source', 'log.mail_source');
+    if ($source === 'journal') {
+        $count = ps_count_journal($target, $target + 3600);
+        if (is_null($count)) return 1;
+        $have = TRUE;
+    } elseif ($source === 'file') {
+        $files = ps_log_files(email_platform_path('maillog', 'file.mail_log'));
         $count = 0;
         foreach ($files as $f) $count += ps_count_connections($f, $target, $target + 3600);
+        $have = (count($files) > 0);
+    } else {
+        fwrite(STDERR, 'ERR: unknown log.mail_source '.json_encode($source)." (file or journal)\n");
+        return 1;
+    }
+    $rc = 0;
+    if ($have) {
         try {
             $db = email_db();
             $db->beginTransaction();
@@ -134,6 +149,37 @@ function ps_count_connections($file, $from, $to)
         if ($t < $to && strpos($line, ']: connect from ') !== FALSE) $n++;
     }
     fclose($fh);
+    return $n;
+}
+
+/**
+ * SMTP connections logged in [$from, $to) by the postfix unit, read from
+ * journalctl line by line; NULL (reason on stderr) when journalctl fails.
+ */
+function ps_count_journal($from, $to)
+{
+    $argv = array(email_path('journalctl', '/usr/bin/journalctl'),
+        '-u', email_unit('postfix'), '--output=short-iso', '--no-pager', '--quiet',
+        '--since', '@'.(int)$from, '--until', '@'.(int)$to);
+    $pipes = NULL;
+    $proc = @proc_open($argv, array(
+        0 => array('file', '/dev/null', 'r'), 1 => array('pipe', 'w'), 2 => array('file', '/dev/null', 'w'),
+    ), $pipes);
+    if (!is_resource($proc)) {
+        fwrite(STDERR, "ERR: cannot run journalctl\n");
+        return NULL;
+    }
+    $n = 0;
+    while (($line = fgets($pipes[1], 8192)) !== FALSE) {
+        $t = ps_line_time($line, 0, 0);
+        if (!is_null($t) && $t >= $from && $t < $to && strpos($line, ']: connect from ') !== FALSE) $n++;
+    }
+    fclose($pipes[1]);
+    $rc = proc_close($proc);
+    if ($rc != 0) {
+        fwrite(STDERR, "ERR: journalctl failed ($rc)\n");
+        return NULL;
+    }
     return $n;
 }
 

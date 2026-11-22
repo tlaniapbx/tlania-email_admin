@@ -9,7 +9,21 @@ fails=0
 fail() { echo "FAIL: $*"; fails=$((fails + 1)); }
 check() { local d=$1; shift; if "$@" >/dev/null 2>&1; then pass "$d"; else fail "$d"; fi; }
 
+# Platform layer (read-only): sibling checkout of tlania-config_helpers; the script runs from a
+# copy whose /usr/share/tlania/platform.sh points at it (Sandbox pattern).
+CFGH=${TLANIA_CONFIG_HELPERS:-$REPO/../tlania-config_helpers}
+LAYER_SH=$CFGH/platform/platform.sh
+PF_DEB=$CFGH/platform/platform.d/debian13.conf
+PF_EL10=$CFGH/tests/fixtures/platform.d/test-el10.conf
+for f in "$LAYER_SH" "$PF_DEB" "$PF_EL10"; do
+    if [ ! -f "$f" ]; then
+        echo "FAIL: the platform layer is not at $CFGH (clone tlania-config_helpers next to this repository or set TLANIA_CONFIG_HELPERS): $f missing"
+        exit 1
+    fi
+done
 S=$(mktemp -d); trap 'rm -rf "$S"' EXIT
+sed "s|/usr/share/tlania/platform.sh|$LAYER_SH|g" "$SCRIPT" > "$S/tlania-webmail-config"
+SCRIPT=$S/tlania-webmail-config
 mkdir -p "$S/rc/SQL" "$S/rc/bin" "$S/etc" "$S/spool" "$S/bin" "$S/f2b/action.d" "$S/f2b/filter.d" "$S/f2b/jail.d" "$S/rclog"
 touch "$S/f2b/action.d/nftables-tlania.conf" "$S/f2b/filter.d/roundcube-auth.conf"
 echo '<?php' > "$S/rc/index.php"
@@ -36,7 +50,8 @@ printf '#!/bin/bash\necho "usermod $*" >> %q\n' "$S/calls.log" > "$S/bin/usermod
 printf '#!/bin/bash\necho "systemctl $*" >> %q\n' "$S/calls.log" > "$S/bin/systemctl"
 chmod +x "$S/bin/"*
 run() { RC_DIR=$S/rc RC_ETC=$S/etc TLANIA_CONF=$S/tlania.conf MARIADB=$S/bin/mariadb SPOOL_DIR=$S/spool \
-        USERMOD=$S/bin/usermod SYSTEMCTL=$S/bin/systemctl F2B_ETC=$S/f2b RC_LOG=$S/rclog TLANIA_WEBMAIL_USER=nosuchuser-webmail bash "$SCRIPT" "$@"; }
+        USERMOD=$S/bin/usermod SYSTEMCTL=$S/bin/systemctl F2B_ETC=$S/f2b RC_LOG=$S/rclog TLANIA_WEBMAIL_USER=nosuchuser-webmail \
+        TLANIA_PLATFORM_FILE=${PF:-$PF_DEB} bash "$SCRIPT" "$@"; }
 C=$S/etc/config.inc.php
 
 # 1. MariaDB caída (construcción de imagen): configuración escrita, base de datos encolada para firstboot
@@ -60,7 +75,43 @@ check "jail reads the Roundcube login log" grep -qx "logpath = $S/rclog/userlogi
 check "jail enabled, 5 retries, localhost ignored" sh -c "grep -qx 'enabled = 1' '$J' && grep -qx 'maxretry = 5' '$J' && grep -qx 'ignoreip = 127.0.0.1 ::1' '$J'"
 check "login log exists before fail2ban reads it" test -f "$S/rclog/userlogins.log"
 check "fail2ban reloaded" grep -q "systemctl try-reload-or-restart fail2ban.service" "$S/calls.log"
-check "web user joins the apache group" grep -q "usermod -a -G apache nosuchuser-webmail" "$S/calls.log"
+check "web user joins the web group (group.web www-data)" grep -qx "usermod -a -G www-data nosuchuser-webmail" "$S/calls.log"
+check "PHP-FPM restarted (unit.php_fpm)" grep -qx "systemctl try-restart php8.4-fpm.service" "$S/calls.log"
+check "Apache reloaded (unit.apache)" grep -qx "systemctl try-reload-or-restart apache2.service" "$S/calls.log"
+check "no EL unit names" sh -c "! grep -Eq 'httpd\.service|php-fpm\.service|-G apache ' '$S/calls.log'"
+# EL10 platform data: the el10-final commands
+cp "$C" "$S/c.sec1"
+: > "$S/calls.log"
+PF=$PF_EL10 run >/dev/null 2>&1
+check "EL10 data: same commands as el10-final" test "$(cat "$S/calls.log")" = "systemctl try-reload-or-restart fail2ban.service
+usermod -a -G apache nosuchuser-webmail
+systemctl try-restart php-fpm.service
+systemctl try-reload-or-restart httpd.service"
+# without SELinux tools (Debian): same exit code, nothing on stderr (T14.6 pin)
+mkdir -p "$S/nose"
+for t in /usr/bin/* /bin/*; do
+    b=$(basename "$t")
+    case "$b" in restorecon|semanage|getenforce|selinuxenabled|matchpathcon) continue ;; esac
+    [ -e "$S/nose/$b" ] || ln -s "$t" "$S/nose/$b" 2>/dev/null
+done
+rm -f "$C"
+err=$(PATH=$S/nose run 2>&1 >/dev/null); rc=$?
+check "no SELinux tools: exit 0, no stderr ($err)" sh -c "[ $rc -eq 0 ] && [ -z '$err' ] && grep -q 'Tlania webmail' '$C'"
+# Roundcube directories from the platform layer (dir.roundcube_share/etc/log) when not overridden
+sed -e "s|^dir.roundcube_share=.*|dir.roundcube_share=$S/rc|" -e "s|^dir.roundcube_etc=.*|dir.roundcube_etc=$S/etc|" \
+    -e "s|^dir.roundcube_log=.*|dir.roundcube_log=$S/rclog|" "$PF_DEB" > "$S/pf-rc.conf"
+rm -f "$C"
+TLANIA_CONF=$S/tlania.conf MARIADB=$S/bin/mariadb SPOOL_DIR=$S/spool USERMOD=$S/bin/usermod SYSTEMCTL=$S/bin/systemctl \
+    F2B_ETC=$S/f2b TLANIA_WEBMAIL_USER=nosuchuser-webmail TLANIA_PLATFORM_FILE=$S/pf-rc.conf bash "$SCRIPT" >/dev/null 2>&1
+check "Roundcube dirs from the platform layer: config written to dir.roundcube_etc" grep -q 'Tlania webmail' "$C"
+check "Roundcube dirs from the platform layer: jail reads dir.roundcube_log" grep -qx "logpath = $S/rclog/userlogins.log" "$S/f2b/jail.d/tlania-webmail.conf"
+# a platform key that cannot be read: exit 2, nothing done
+grep -v '^group.web=' "$PF_DEB" > "$S/pf-nogroup.conf"
+cp "$C" "$S/c.before"; : > "$S/calls.log"
+out=$(PF=$S/pf-nogroup.conf run 2>&1); rc=$?
+check "group.web missing: exit 2, the key is named ($out)" sh -c "[ $rc -eq 2 ] && echo '$out' | grep -q group.web"
+check "group.web missing: nothing done" sh -c "[ ! -s '$S/calls.log' ] && cmp -s '$C' '$S/c.before'"
+cp "$S/c.sec1" "$C"
 
 # 2. MariaDB activa, sin esquema: base de datos, usuario (misma contraseña), esquema; trabajo eliminado
 touch "$S/db_up"; : > "$S/mariadb.log"

@@ -26,7 +26,7 @@ foreach (array('setup/checkSpamFolder.php', 'setup/deleteSpam.php', 'setup/disab
     'setup/stats/postfix_stats.php', 'modules/antispam/libs/sieve-php.lib.php') as $old)
     check(!file_exists("$ROOT/$old"), "$old moved away");
 
-$tmp = e2_setup(array('systemctl', 'spamconfig'));
+$tmp = e2_setup(array('systemctl', 'spamconfig', 'journalctl'));
 $bin = "$tmp/bin";
 $extra = array('preload' => __DIR__.'/e2_testlib.inc.php');
 
@@ -51,10 +51,17 @@ $db->exec("CREATE TABLE messages_vacations (id integer primary key, account varc
 $db->exec("CREATE TABLE statistics (id integer primary key, date datetime, unix_time integer, total integer, type integer)");
 $db->exec("INSERT INTO accountuser (username, password, id_domain, quota) VALUES ('john@example.com', 'jpw', 1, 100)");
 
+$el10 = $extra + array('platform_file' => $PLATFORM_EL10);
+
 // ------------------------------------------------- checkSpamFolder
-fixtures(array('systemctl is-active --quiet spamassassin.service' => array('rc' => 3)));
+fixtures(array('systemctl is-active --quiet spamd.service' => array('rc' => 3)));
 list($rc, $out, $err) = run_file("$SCRIPTS/checkSpamFolder.php", 'csf_main', array(), base_paths(), '', $extra);
-check($rc !== 0 && !in_array('spamconfig --refreshspamfilter', call_argvs()), 'checkSpamFolder: spamassassin inactive, nothing refreshed');
+check($rc !== 0 && !in_array('spamconfig --refreshspamfilter', call_argvs()), 'checkSpamFolder: spamd.service (unit.spamd) inactive, nothing refreshed');
+check(strpos($err, "ERROR: spamassassin is not running\n") !== FALSE, 'checkSpamFolder: message unchanged');
+fixtures(array('systemctl is-active --quiet spamassassin.service' => array('rc' => 3)));
+list($rc, $out, $err) = run_file("$SCRIPTS/checkSpamFolder.php", 'csf_main', array(), base_paths(), '', $el10);
+check($rc !== 0 && call_argvs() === array('systemctl is-active --quiet spamassassin.service'),
+    'checkSpamFolder, EL10 platform data: spamassassin.service checked as before');
 fixtures(array());
 list($rc, $out, $err) = run_file("$SCRIPTS/checkSpamFolder.php", 'csf_main', array(), base_paths(), '', $extra);
 check($rc === 0 && in_array('spamconfig --refreshspamfilter', call_argvs()), "checkSpamFolder runs spamconfig --refreshspamfilter ($err)");
@@ -76,10 +83,15 @@ $n = net_log();
 check(strpos($n, 'SELECT "user/john/Spam@example.com"') !== FALSE, 'deleteSpam selects the Spam folder');
 check(strpos($n, 'UID SEARCH BEFORE 01-Nov-2026') !== FALSE, 'deleteSpam searches messages older than 14 days');
 check(strpos($n, 'UID STORE 4,9 +FLAGS.SILENT (\\Deleted)') !== FALSE && strpos($n, 'EXPUNGE') !== FALSE, 'deleteSpam deletes exactly the found UIDs');
-fixtures(array('systemctl is-active --quiet spamassassin.service' => array('rc' => 3)));
+fixtures(array('systemctl is-active --quiet spamd.service' => array('rc' => 3)));
 net_fixtures(array());
 list($rc, $out, $err) = run_file("$SCRIPTS/deleteSpam.php", 'ds_main', array('14'), base_paths() + array('now' => $now), '', $extra);
-check($rc === 1 && net_log() === '', 'deleteSpam does nothing when spamassassin is inactive');
+check($rc === 1 && net_log() === '', 'deleteSpam does nothing when spamd.service (unit.spamd) is inactive');
+fixtures(array('systemctl is-active --quiet spamassassin.service' => array('rc' => 3)));
+net_fixtures(array());
+list($rc, $out, $err) = run_file("$SCRIPTS/deleteSpam.php", 'ds_main', array('14'), base_paths() + array('now' => $now), '', $el10);
+check($rc === 1 && net_log() === '' && call_argvs() === array('systemctl is-active --quiet spamassassin.service'),
+    'deleteSpam, EL10 platform data: spamassassin.service checked as before');
 
 // ------------------------------------------------- disable_vacations
 $db->exec("INSERT INTO messages_vacations (account, subject, body, vacation, ini_date, end_date) VALUES ('john@example.com', 'Away', 'Back {END_DATE}', 'yes', '2026-11-01', '2026-11-10')");
@@ -118,6 +130,8 @@ file_put_contents("$log/maillog",
 touch("$log/maillog", $now);
 touch("$log/maillog-20261108", mktime(10, 5, 0, 11, 15, 2026));   // rotado a las 10:05
 $sp = base_paths() + array('maillog' => "$log/maillog", 'now' => $now, 'timezone' => 'America/Bogota');
+// log.mail_source=file (EL10 platform data, the el10-final behaviour): rsyslog files
+$extra = $el10;
 list($rc, $out, $err) = run_file("$SCRIPTS/postfix_stats.php", 'ps_main', array(), $sp, '', $extra);
 check($rc === 0, "postfix_stats rc 0 ($err)");
 check(strpos($err, 'PHPWARN') === FALSE, 'postfix_stats without PHP warnings');
@@ -153,5 +167,35 @@ list($rc, $out, $err) = run_file("$SCRIPTS/postfix_stats.php", 'ps_main', array(
 $tot = $db->query("SELECT total FROM statistics WHERE type=0")->fetchColumn();
 check($rc === 0 && (int)$tot === 200001, "large log counted ($tot)");
 check(preg_match('/peak_memory=(\d+)/', $out, $m) && (int)$m[1] < 8 * 1024 * 1024, 'peak memory under 8 MiB for a 13 MB log'.(isset($m[1]) ? " ({$m[1]})" : ''));
+
+// log.mail_source=journal (Debian platform data, D31): the same events recorded by journalctl
+// --output=short-iso give the same counters; file.mail_log is not read
+$extra = array('preload' => __DIR__.'/e2_testlib.inc.php');
+$db->exec('DELETE FROM statistics');
+$journal = "2026-11-15T09:59:59-05:00 pbx postfix/smtpd[1]: connect from a[192.0.2.1]\n".
+    "2026-11-15T10:00:01-05:00 pbx postfix/smtpd[1]: connect from b[192.0.2.2]\n".
+    "2026-11-15T10:10:00-05:00 pbx postfix/smtpd[2]: connect from c[192.0.2.3]\n".
+    "2026-11-15T10:10:01-05:00 pbx postfix/smtpd[2]: disconnect from c[192.0.2.3]\n".
+    "2026-11-15T10:30:00-05:00 pbx postfix/submission/smtpd[3]: connect from d[192.0.2.4]\n".
+    "2026-11-15T10:45:00-05:00 pbx postfix/smtpd[4]: connect from e[192.0.2.5]\n".
+    "2026-11-15T11:00:00-05:00 pbx postfix/smtpd[5]: connect from f[192.0.2.6]\n";
+$jkey = 'journalctl -u postfix.service --output=short-iso --no-pager --quiet --since @'.$h.' --until @'.($h + 3600);
+fixtures(array($jkey => $journal));
+$jp = base_paths() + array('journalctl' => "$bin/journalctl", 'maillog' => "$log/maillog", 'now' => $now, 'timezone' => 'America/Bogota');
+list($rc, $out, $err) = run_file("$SCRIPTS/postfix_stats.php", 'ps_main', array(), $jp, '', $extra);
+check($rc === 0 && call_argvs() === array($jkey), "journal: one journalctl argv call for the hour (".json_encode(call_argvs())." $err)");
+$rows = $db->query("SELECT date, unix_time, total, type FROM statistics WHERE type=0 ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+check(count($rows) == 1 && $rows[0]['date'] === '2026-11-15 10:00:00' && (int)$rows[0]['unix_time'] === $h
+    && (int)$rows[0]['total'] === 4, 'journal: the same hourly counter as the file fixture (4)');
+check($db->query("SELECT total FROM statistics WHERE type=1")->fetchColumn() == 4, 'journal: the same 6-hour aggregate');
+// journalctl failing: nothing stored, exit 1
+$db->exec('DELETE FROM statistics');
+fixtures(array($jkey => array('rc' => 1, 'err' => 'Failed to open journal')));
+list($rc, $out, $err) = run_file("$SCRIPTS/postfix_stats.php", 'ps_main', array(), $jp, '', $extra);
+check($rc === 1 && $db->query("SELECT COUNT(*) FROM statistics")->fetchColumn() == 0, 'journal: journalctl error, nothing stored, exit 1');
+// an unknown source is refused before anything runs
+fixtures(array());
+list($rc, $out, $err) = run_file("$SCRIPTS/postfix_stats.php", 'ps_main', array(), $jp, '', $extra + array('platform' => array('log.mail_source' => 'syslog')));
+check($rc === 1 && count(calls()) == 0 && strpos($err, 'log.mail_source') !== FALSE, 'unknown log.mail_source: exit 1, nothing run');
 
 finish();

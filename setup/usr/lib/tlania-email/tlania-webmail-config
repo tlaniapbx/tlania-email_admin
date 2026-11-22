@@ -1,34 +1,47 @@
 #!/bin/bash
-# tlania-webmail-config: configura el Roundcube de la distribución (paquete EPEL
-# roundcubemail) como el webmail de Tlania (Email -> Webmail, https://<server>/mail/).
+# tlania-webmail-config: configura el Roundcube de la distribución (Debian 13: paquete
+# roundcube) como el webmail de Tlania (Email -> Webmail, https://<server>/mail/).
+# Directories, web group and units come from the platform layer /usr/share/tlania/platform.sh
+# (dir.roundcube_share, dir.roundcube_etc, dir.roundcube_log, group.web, unit.php_fpm,
+# unit.apache, unit.fail2ban).
 #
 # - Base de datos MariaDB roundcubedb (el nombre que usaba Issabel 5, para que los respaldos y
 #   las migraciones sigan funcionando) y usuario roundcube@localhost con una
 #   contraseña aleatoria; el esquema de Roundcube se crea o actualiza.
-# - /etc/roundcubemail/config.inc.php: esa base de datos, el Cyrus IMAP local
+# - <dir.roundcube_etc>/config.inc.php: esa base de datos, el Cyrus IMAP local
 #   (localhost:143) y Postfix (localhost:25, sin SMTP AUTH: localhost está en
 #   mynetworks). Se reescribe solo mientras sea el ejemplo de la distribución o un archivo
 #   escrito por este script (marcador abajo); un archivo hecho a mano, y entonces el
 #   usuario de base de datos roundcube también, se deja intacto.
-# - El servidor web ejecuta PHP como asterisk: asterisk se une al grupo apache que
-#   es dueño de /etc/roundcubemail, /var/lib/roundcubemail y /var/log/roundcubemail.
+# - El servidor web ejecuta PHP como asterisk: asterisk se une al grupo web (group.web) que
+#   es dueño de la configuración y los logs de Roundcube.
 #
-# Sin roundcubemail instalado no hace nada. Cuando MariaDB no está en ejecución
+# Sin Roundcube instalado no hace nada. Cuando MariaDB no está en ejecución
 # (construcción de imágenes, antes de firstboot) la parte de base de datos se encola para firstboot.
 # Idempotente. Lo ejecuta root desde el %post de tlania-email_admin y su
-# trigger de roundcubemail; nunca es accesible mediante tlania-helper.
+# trigger de Roundcube; nunca es accesible mediante tlania-helper.
 #
 # - fail2ban: jail roundcube-auth (filtro estándar) sobre el log de login de Roundcube,
 #   bloqueando mediante el firewall de Tlania; solo cuando su acción nftables-tlania
 #   está instalada. No lo gestiona Seguridad -> Fail2ban.
 #
 # Sobrescrituras para pruebas (entorno): RC_DIR, RC_ETC, RC_LOG, TLANIA_CONF, MARIADB,
-# SPOOL_DIR, USERMOD, SYSTEMCTL, TLANIA_WEBMAIL_USER, F2B_ETC.
+# SPOOL_DIR, USERMOD, SYSTEMCTL, TLANIA_WEBMAIL_USER, F2B_ETC; TLANIA_PLATFORM_FILE only
+# when not running as root.
 set -u
 
-RC_DIR=${RC_DIR:-/usr/share/roundcubemail}
-RC_ETC=${RC_ETC:-/etc/roundcubemail}
-RC_LOG=${RC_LOG:-/var/log/roundcubemail}
+# as root only the installed platform data file counts
+[ "$(id -u)" -eq 0 ] && unset TLANIA_PLATFORM_FILE
+# shellcheck source=/dev/null
+. /usr/share/tlania/platform.sh || exit 2
+RC_DIR=${RC_DIR:-}; RC_ETC=${RC_ETC:-}; RC_LOG=${RC_LOG:-}
+[ -n "$RC_DIR" ] || RC_DIR=$(platform_get dir.roundcube_share) || exit 2
+[ -n "$RC_ETC" ] || RC_ETC=$(platform_get dir.roundcube_etc) || exit 2
+[ -n "$RC_LOG" ] || RC_LOG=$(platform_get dir.roundcube_log) || exit 2
+WEB_GROUP=$(platform_get group.web) || exit 2
+PHP_FPM_UNIT=$(platform_unit php_fpm) || exit 2
+APACHE_UNIT=$(platform_unit apache) || exit 2
+F2B_UNIT=$(platform_unit fail2ban) || exit 2
 F2B_ETC=${F2B_ETC:-/etc/fail2ban}
 TLANIA_CONF=${TLANIA_CONF:-/etc/tlania.conf}
 MARIADB=${MARIADB:-/usr/bin/mariadb}
@@ -93,7 +106,7 @@ write_config() {
 // failed logins go to userlogins.log, read by the fail2ban jail roundcube-auth
 \$config['log_logins'] = true;
 EOF
-    chown root:apache "$tmp" 2>/dev/null || :
+    chown "root:$WEB_GROUP" "$tmp" 2>/dev/null || :
     chmod 0640 "$tmp"
     mv -f "$tmp" "$CONFIG"
     command -v restorecon >/dev/null 2>&1 && restorecon "$CONFIG" 2>/dev/null
@@ -146,7 +159,7 @@ setup_fail2ban() {
     if [ ! -e "$log" ]; then
         # fail2ban rechaza un jail cuyo archivo de log todavía no existe
         touch "$log" || return 1
-        chown "$WEB_USER":apache "$log" 2>/dev/null
+        chown "$WEB_USER:$WEB_GROUP" "$log" 2>/dev/null
         chmod 0640 "$log"
     fi
     cat > "$F2B_ETC/jail.d/tlania-webmail.conf" <<EOF
@@ -162,7 +175,7 @@ bantime = 43200
 ignoreip = 127.0.0.1 ::1
 EOF
     chmod 0644 "$F2B_ETC/jail.d/tlania-webmail.conf"
-    "$SYSTEMCTL" try-reload-or-restart fail2ban.service >/dev/null 2>&1
+    "$SYSTEMCTL" try-reload-or-restart "$F2B_UNIT" >/dev/null 2>&1
     return 0
 }
 
@@ -174,9 +187,9 @@ setup_fail2ban || rc=1
 if [ $managed -eq 1 ]; then
     setup_database || rc=1
 fi
-# PHP-FPM se ejecuta como asterisk: necesita el grupo apache de los archivos de Roundcube
-if ! id -nG "$WEB_USER" 2>/dev/null | tr ' ' '\n' | grep -qx apache; then
-    "$USERMOD" -a -G apache "$WEB_USER" && "$SYSTEMCTL" try-restart php-fpm.service >/dev/null 2>&1
+# PHP-FPM se ejecuta como asterisk: necesita el grupo web de los archivos de Roundcube
+if ! id -nG "$WEB_USER" 2>/dev/null | tr ' ' '\n' | grep -qxF "$WEB_GROUP"; then
+    "$USERMOD" -a -G "$WEB_GROUP" "$WEB_USER" && "$SYSTEMCTL" try-restart "$PHP_FPM_UNIT" >/dev/null 2>&1
 fi
-"$SYSTEMCTL" try-reload-or-restart httpd.service >/dev/null 2>&1
+"$SYSTEMCTL" try-reload-or-restart "$APACHE_UNIT" >/dev/null 2>&1
 exit $rc

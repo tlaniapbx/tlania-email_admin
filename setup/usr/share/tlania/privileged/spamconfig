@@ -78,7 +78,7 @@ function spam_err($msg)
 /** ¿Está SpamAssassin instalado? FALSE imprime el aviso para el código de salida 2. */
 function spam_installed()
 {
-    if (is_file(email_path('spamd', '/usr/bin/spamd'))) return TRUE;
+    if (is_file(email_platform_path('spamd', 'bin.spamd'))) return TRUE;
     echo "ERR: SpamAssassin is not installed (install the spamassassin package)\n";
     return FALSE;
 }
@@ -120,6 +120,7 @@ function spam_setlevelheader(array $opts)
     if (!email_valid_header_text($subject))
         return spam_err('--setlevelheader: invalid spam subject (one line of 1-128 characters).');
     if (!spam_installed()) return SPAM_NOT_INSTALLED;
+    $spamdUnit = email_unit('spamd');
 
     $file = email_path('local_cf', '/etc/mail/spamassassin/local.cf');
     if (is_link($file)) return spam_err("$file is a symbolic link");
@@ -144,7 +145,7 @@ function spam_setlevelheader(array $opts)
     if (!email_replace_file($file, implode('', $lines),
         is_array($st) ? ($st['mode'] & 0777) : 0644,
         is_array($st) ? $st['uid'] : NULL, is_array($st) ? $st['gid'] : NULL)) return 1;
-    if (email_systemctl('try-reload-or-restart', 'spamassassin.service') != 0)
+    if (email_systemctl('try-reload-or-restart', $spamdUnit) != 0)
         fwrite(STDERR, "WARN: spamassassin not reloaded\n");
     return 0;
 }
@@ -155,6 +156,8 @@ function spam_enable(array $opts)
     if (!is_null($period) && (!preg_match('/^[1-9][0-9]{0,2}$/D', $period) || (int)$period > 365))
         return spam_err('--enablespamfilter: invalid delete period, expected 1-365 days.');
     if (!spam_installed()) return SPAM_NOT_INSTALLED;
+    $spamdUnit = email_unit('spamd');
+    $postfixUnit = email_unit('postfix');
 
     // Cron para la eliminación de mensajes de spam antiguos
     $cron = spam_cron_path();
@@ -173,11 +176,11 @@ function spam_enable(array $opts)
     if (email_run(array($postconf, '-M', 'spamfilter/unix='.SPAM_MASTER_SERVICE), '', $out, $err) != 0 ||
         email_run(array($postconf, '-P', 'smtp/inet/content_filter=spamfilter:dummy'), '', $out, $err) != 0)
         return spam_err('Could not update the Postfix master.cf: '.trim($err));
-    if (email_systemctl('try-reload-or-restart', 'postfix.service') != 0)
+    if (email_systemctl('try-reload-or-restart', $postfixUnit) != 0)
         fwrite(STDERR, "WARN: postfix not reloaded\n");
 
-    email_systemctl('enable', 'spamassassin.service');
-    if (email_systemctl('restart', 'spamassassin.service') != 0)
+    email_systemctl('enable', $spamdUnit);
+    if (email_systemctl('restart', $spamdUnit) != 0)
         return spam_err('Could not start the service antispam');
     return 0;
 }
@@ -185,14 +188,16 @@ function spam_enable(array $opts)
 function spam_disable()
 {
     if (!spam_installed()) return SPAM_NOT_INSTALLED;
+    $spamdUnit = email_unit('spamd');
+    $postfixUnit = email_unit('postfix');
     // smtpd deja de entregar el correo al pipe spamfilter (lo define spam_enable)
     $postconf = email_path('postconf', '/usr/sbin/postconf');
     $out = $err = NULL;
     if (email_run(array($postconf, '-PX', 'smtp/inet/content_filter'), '', $out, $err) != 0)
         return spam_err('Could not update the Postfix master.cf: '.trim($err));
-    if (email_systemctl('try-reload-or-restart', 'postfix.service') != 0)
+    if (email_systemctl('try-reload-or-restart', $postfixUnit) != 0)
         fwrite(STDERR, "WARN: postfix not reloaded\n");
-    if (email_systemctl('disable --now', 'spamassassin.service') != 0)
+    if (email_systemctl('disable --now', $spamdUnit) != 0)
         return spam_err('Could not stop the service antispam');
     return 0;
 }

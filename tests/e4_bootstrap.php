@@ -163,6 +163,21 @@ file_put_contents("$stubs/modules/email_accounts/libs/paloSantoEmail.class.php",
     "<?php\nrequire_once ".var_export("$repo/setup/paloSantoEmail.class.php", TRUE).";\n");
 file_put_contents("$stubs/libs/paloSantoEmail.class.php",
     "<?php\nrequire_once ".var_export("$repo/setup/paloSantoEmail.class.php", TRUE).";\n");
+/* Platform layer: the web stub libs/TlaniaPlatform.class.php of tlania-framework loads the
+ * root-owned class; here it loads the sibling checkout of tlania-config_helpers (read-only)
+ * with the Debian data file. Tests inject $GLOBALS['TLANIA_PLATFORM'] per case. */
+$cfgh = getenv('TLANIA_CONFIG_HELPERS') ? rtrim(getenv('TLANIA_CONFIG_HELPERS'), '/') : dirname(dirname(__DIR__)).'/tlania-config_helpers';
+$PLATFORM_CLASS = "$cfgh/platform/TlaniaPlatform.class.php";
+$PLATFORM_DEBIAN = "$cfgh/platform/platform.d/debian13.conf";
+$PLATFORM_EL10 = "$cfgh/tests/fixtures/platform.d/test-el10.conf";
+foreach (array($PLATFORM_CLASS, $PLATFORM_DEBIAN, $PLATFORM_EL10) as $f) {
+    if (!is_file($f)) {
+        echo "FAIL: the platform layer is not at $cfgh (clone tlania-config_helpers next to this repository or set TLANIA_CONFIG_HELPERS): $f missing\n";
+        exit(1);
+    }
+}
+file_put_contents("$stubs/libs/TlaniaPlatform.class.php", "<?php\nrequire_once ".var_export($PLATFORM_CLASS, TRUE).";\n");
+$GLOBALS['TLANIA_PLATFORM_FILE'] = $PLATFORM_DEBIAN;
 set_include_path("$stubs".PATH_SEPARATOR.$repo);
 chdir($scratch);
 

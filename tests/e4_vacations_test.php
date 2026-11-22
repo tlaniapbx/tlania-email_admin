@@ -232,6 +232,33 @@ section('index: account list with accounts that never had a vacation', function 
     chdir(sys_get_temp_dir());
 });
 
+section('IMAP status: unit.imap of the platform layer', function () {
+    global $PLATFORM_EL10, $PLATFORM_DEBIAN;
+    $pDB = new paloDB('x');
+    $v = new paloSantoVacations($pDB);
+    reset_state();
+    $r = $v->verifySieveStatus();
+    check('Debian data: cyrus-imapd.service checked', $r['response'] === TRUE && count($GLOBALS['run_log']) == 1
+        && $GLOBALS['run_log'][0][0] === array('/usr/bin/systemctl', 'is-active', '--quiet', 'cyrus-imapd.service'));
+    $GLOBALS['TLANIA_PLATFORM'] = array('unit.imap' => 'imap-x');
+    reset_state();
+    $v->verifySieveStatus();
+    check('unit from the platform layer', count($GLOBALS['run_log']) == 1
+        && $GLOBALS['run_log'][0][0] === array('/usr/bin/systemctl', 'is-active', '--quiet', 'imap-x.service'));
+    unset($GLOBALS['TLANIA_PLATFORM']);
+    $GLOBALS['TLANIA_PLATFORM_FILE'] = $PLATFORM_EL10;
+    reset_state();
+    $GLOBALS['run_handler'] = function ($argv, $stdin) { return array(3, array()); };
+    $r = $v->verifySieveStatus();
+    check('EL10 platform data: cyrus-imapd.service, "Cyrus Imap is down" as before', $r === array('response' => false, 'message' => 'Cyrus Imap is down')
+        && $GLOBALS['run_log'][0][0] === array('/usr/bin/systemctl', 'is-active', '--quiet', 'cyrus-imapd.service'));
+    $GLOBALS['TLANIA_PLATFORM_FILE'] = $GLOBALS['scratch'].'/missing.conf';
+    reset_state();
+    $r = $v->verifySieveStatus();
+    check('unreadable platform data: reported down, nothing run', $r['response'] === FALSE && count($GLOBALS['run_log']) == 0);
+    $GLOBALS['TLANIA_PLATFORM_FILE'] = $PLATFORM_DEBIAN;
+});
+
 section('source', function () use ($lib, $index) {
     foreach (array($lib, $index) as $f) {
         $src = file_get_contents($f);

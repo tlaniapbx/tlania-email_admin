@@ -254,7 +254,39 @@ if ($part == 'antispam') {
         check('spamconfig exit 2: notice', strpos($smarty->vars['mb_message'], 'not installed') !== FALSE,
             (string)$smarty->vars['mb_message']);
         foreach ($GLOBALS['run_log'] as $c) if ($c[0][0] !== '/usr/bin/tlania-helper')
-            check('service status via systemctl argv', $c[0] === array('/usr/bin/systemctl', 'is-active', '--quiet', 'spamassassin.service'));
+            check('service status via systemctl argv (unit.spamd)', $c[0] === array('/usr/bin/systemctl', 'is-active', '--quiet', 'spamd.service'));
+    });
+
+    section('antispam: platform layer', function () use ($spamd) {
+        global $PLATFORM_EL10;
+        unset($GLOBALS['EMAIL_ADMIN_PATHS']['spamd']);
+        $a = new paloSantoAntispam('/etc/postfix', '/etc/mail/spamassassin', '/etc/postfix/master.cf', '/etc/mail/spamassassin/local.cf');
+        $GLOBALS['TLANIA_PLATFORM'] = array('bin.spamd' => $spamd);
+        check('bin.spamd from the platform layer: available', $a->isSpamAssassinAvailable());
+        $GLOBALS['TLANIA_PLATFORM'] = array('bin.spamd' => $GLOBALS['scratch'].'/no-spamd');
+        check('bin.spamd of the platform layer missing: unavailable', !$a->isSpamAssassinAvailable());
+        $GLOBALS['TLANIA_PLATFORM'] = array('bin.spamd' => $spamd, 'unit.spamd' => 'spamd-x');
+        reset_state();
+        $a->isActiveSpamFilter();
+        check('unit.spamd from the platform layer', count($GLOBALS['run_log']) == 1
+            && $GLOBALS['run_log'][0][0] === array('/usr/bin/systemctl', 'is-active', '--quiet', 'spamd-x.service'));
+        // EL10 platform data: the el10-final command
+        $GLOBALS['TLANIA_PLATFORM'] = array('bin.spamd' => $spamd);
+        $GLOBALS['TLANIA_PLATFORM_FILE'] = $PLATFORM_EL10;
+        reset_state();
+        $a->isActiveSpamFilter();
+        check('EL10 platform data: spamassassin.service as before', count($GLOBALS['run_log']) == 1
+            && $GLOBALS['run_log'][0][0] === array('/usr/bin/systemctl', 'is-active', '--quiet', 'spamassassin.service'));
+        // a platform key that cannot be read: not available, nothing run
+        $GLOBALS['TLANIA_PLATFORM'] = array();
+        $GLOBALS['TLANIA_PLATFORM_FILE'] = $GLOBALS['scratch'].'/missing.conf';
+        reset_state();
+        check('unreadable platform data: SpamAssassin not available', !$a->isSpamAssassinAvailable() && !$a->isActiveSpamFilter()
+            && count($GLOBALS['run_log']) == 0);
+        global $PLATFORM_DEBIAN;
+        $GLOBALS['TLANIA_PLATFORM_FILE'] = $PLATFORM_DEBIAN;
+        unset($GLOBALS['TLANIA_PLATFORM']);
+        $GLOBALS['EMAIL_ADMIN_PATHS']['spamd'] = $spamd;
     });
 
     section('antispam: source', function () use ($repo) {

@@ -1,7 +1,9 @@
 #!/bin/bash
 # tlania-email-config: aplica los ajustes que Tlania necesita a la configuración de
-# Postfix, Cyrus IMAP y SASL de la distribución, in situ (EL10: postfix 3.8 con
-# mapas lmdb, cyrus-imapd 3.8 con sockets en /run/cyrus, /etc/sasl2/sasldb2).
+# Postfix, Cyrus IMAP y SASL de la distribución, in situ (Debian 13: postfix 3.10 con
+# mapas lmdb, Cyrus IMAP 3.10 con sockets en /run/cyrus). The platform-specific paths
+# (file.imapd_conf, file.cyrus_conf, file.sasldb, file.sasl_smtpd_conf, group.sasldb) come
+# from the platform layer /usr/share/tlania/platform.sh (tlania-config-helpers).
 #
 # Uso: tlania-email-config install|upgrade
 #   install  primera instalación: respalda una vez los archivos originales (*.tlania-orig),
@@ -13,9 +15,10 @@
 # mediante tlania-helper. Ajustes: postfix-main.settings, imapd.settings
 # junto a este script.
 #
-# Sobrescrituras para pruebas (entorno): TLANIA_EMAIL_ETC (por defecto /etc),
-# TLANIA_EMAIL_SETTINGS (directorio de ajustes), TLANIA_EMAIL_SASLDB_OWNER
-# (por defecto root:mail), POSTCONF, POSTMAP, POSTALIAS.
+# Sobrescrituras para pruebas (entorno): TLANIA_EMAIL_ETC (por defecto /etc; the platform
+# paths under /etc are moved below it), TLANIA_EMAIL_SETTINGS (directorio de ajustes),
+# TLANIA_EMAIL_SASLDB_OWNER (por defecto root:<group.sasldb>), POSTCONF, POSTMAP, POSTALIAS;
+# TLANIA_PLATFORM_FILE only when not running as root.
 set -u
 
 MODE=${1:-}
@@ -26,6 +29,25 @@ esac
 
 ETC=${TLANIA_EMAIL_ETC:-/etc}
 SETTINGS=${TLANIA_EMAIL_SETTINGS:-$(dirname "$(readlink -f "$0")")}
+
+# as root only the installed platform data file counts
+[ "$(id -u)" -eq 0 ] && unset TLANIA_PLATFORM_FILE
+# shellcheck source=/dev/null
+. /usr/share/tlania/platform.sh || exit 2
+# platform path moved below $ETC when it lives in /etc (test trees)
+etc_path() {
+    case "$1" in
+        /etc/*) printf '%s\n' "$ETC/${1#/etc/}" ;;
+        *) printf '%s\n' "$1" ;;
+    esac
+}
+P_IMAPD=$(platform_get file.imapd_conf) || exit 2
+P_CYRUS=$(platform_get file.cyrus_conf) || exit 2
+P_SASLDB=$(platform_get file.sasldb) || exit 2
+P_SMTPD_SASL=$(platform_get file.sasl_smtpd_conf) || exit 2
+if [ -z "${TLANIA_EMAIL_SASLDB_OWNER:-}" ]; then
+    SASLDB_GROUP=$(platform_get group.sasldb) || exit 2
+fi
 POSTCONF=${POSTCONF:-/usr/sbin/postconf}
 POSTMAP=${POSTMAP:-/usr/sbin/postmap}
 POSTALIAS=${POSTALIAS:-/usr/sbin/postalias}
@@ -33,15 +55,15 @@ POSTALIAS=${POSTALIAS:-/usr/sbin/postalias}
 POSTFIX_DIR=$ETC/postfix
 MAIN_CF=$POSTFIX_DIR/main.cf
 MASTER_CF=$POSTFIX_DIR/master.cf
-IMAPD_CONF=$ETC/imapd.conf
-CYRUS_CONF=$ETC/cyrus.conf
+IMAPD_CONF=$(etc_path "$P_IMAPD")
+CYRUS_CONF=$(etc_path "$P_CYRUS")
 NETWORK_TABLE=$POSTFIX_DIR/network_table
 VIRTUAL=$POSTFIX_DIR/virtual
 ALIASES=$ETC/aliases
-SASLDB=$ETC/sasl2/sasldb2
-SMTPD_SASL=$ETC/sasl2/smtpd.conf
+SASLDB=$(etc_path "$P_SASLDB")
+SMTPD_SASL=$(etc_path "$P_SMTPD_SASL")
 LMTP_SOCKET=/run/cyrus/socket/lmtp
-SASLDB_OWNER=${TLANIA_EMAIL_SASLDB_OWNER:-root:mail}
+SASLDB_OWNER=${TLANIA_EMAIL_SASLDB_OWNER:-root:${SASLDB_GROUP:-}}
 
 errors=0
 err() { echo "tlania-email-config: $*" >&2; errors=$((errors + 1)); }
@@ -134,6 +156,8 @@ imapd_apply() {
         key=${line%%:*}; value=${line#*:}; value=${value#"${value%%[![:space:]]*}"}
         imapd_edit "$IMAPD_CONF" "$key" "$value" set
     done < <(settings_lines "$SETTINGS/imapd.settings" always)
+    # the accounts database Cyrus reads (sasldb auxprop): file.sasldb of the platform layer
+    imapd_edit "$IMAPD_CONF" sasl_sasldb_path "$P_SASLDB" set
     while IFS= read -r line; do
         key=${line%%:*}; value=${line#*:}; value=${value#"${value%%[![:space:]]*}"}
         if [ "$MODE" = install ]; then
@@ -156,11 +180,12 @@ cyrus_apply() {
         return 1
     fi
     tmp=$(mktemp "$CYRUS_CONF.XXXXXX") || { err "mktemp for $CYRUS_CONF failed"; return 1; }
-    # El cyrus.conf de EL10 también inicia el httpd de Cyrus (CalDAV/CardDAV) en
-    # [::]:80 y [::]:443, lo que quita https://localhost (::1) a
-    # Apache: esos servicios se comentan.
+    # cyrus.conf may also start the Cyrus httpd (CalDAV/CardDAV; EL10 on [::]:80 and
+    # [::]:443, which takes https://localhost (::1) away from Apache) and nntpd (Debian 13:
+    # active, but its binary is in cyrus-nntpd, not installed, and cyrmaster then exits with
+    # 78/CONFIG): those services are commented out.
     sed -E -e "/^[[:space:]]*lmtpunix[[:space:]]/s#listen=\"[^\"]*\"#listen=\"$LMTP_SOCKET\"#" \
-        -e '/^[[:space:]]*https?[[:space:]]+cmd=/s/^/#tlania-disabled: /' \
+        -e '/^[[:space:]]*(https?|nntps?)[[:space:]]+cmd=/s/^/#tlania-disabled: /' \
         "$CYRUS_CONF" > "$tmp" || { rm -f "$tmp"; err "failed to edit $CYRUS_CONF"; return 1; }
     commit_file "$CYRUS_CONF" "$tmp"
 }
@@ -168,7 +193,7 @@ cyrus_apply() {
 # --- envío de correo autenticado (TCP 587) ---
 # Los clientes de correo fuera de mynetworks envían a través del servicio submission:
 # STARTTLS obligatorio, luego SASL (PLAIN/LOGIN) contra las contraseñas de buzón en
-# la sasldb que usa Cyrus (postfix está en el grupo mail, que puede leerla).
+# la sasldb que usa Cyrus (postfix must be in group.sasldb to read it).
 # El puerto 25 sigue aceptando correo para los dominios locales sin autenticación.
 # Un servicio submission activo que el administrador ya tenga se conserva tal cual.
 submission_apply() {
@@ -198,6 +223,16 @@ EOF
     commit_file "$MASTER_CF" "$tmp"
 }
 
+# --- master.cf: postfix delivers to $LMTP_SOCKET, outside its chroot (Debian ships the
+# lmtp service chrooted: "connect to .../lmtp: No such file or directory") ---
+lmtp_apply() {
+    local cur
+    [ -f "$MASTER_CF" ] || return 0
+    cur=$("$POSTCONF" -c "$POSTFIX_DIR" -h -F lmtp/unix/chroot 2>/dev/null)
+    [ "$cur" = y ] || return 0
+    "$POSTCONF" -c "$POSTFIX_DIR" -F lmtp/unix/chroot=n || err "postconf -F lmtp/unix/chroot=n failed"
+}
+
 # --- mapas y archivos a los que se refieren los ajustes anteriores ---
 maps_apply() {
     if [ ! -e "$NETWORK_TABLE" ]; then
@@ -211,8 +246,8 @@ maps_apply() {
     if [ -f "$ALIASES" ] && { [ ! -e "$ALIASES.lmdb" ] || [ "$ALIASES" -nt "$ALIASES.lmdb" ]; }; then
         "$POSTALIAS" "lmdb:$ALIASES" || err "postalias lmdb:$ALIASES failed"
     fi
-    # Cuentas y sus contraseñas: legibles por root y el grupo mail
-    # (cyrus se ejecuta como cyrus:mail), no legibles por todos.
+    # Cuentas y sus contraseñas: legibles por root y el grupo group.sasldb
+    # (cyrus es miembro), no legibles por todos.
     if [ -f "$SASLDB" ]; then
         chown "$SASLDB_OWNER" "$SASLDB" && chmod 0640 "$SASLDB" || err "failed to restrict $SASLDB"
     fi
@@ -256,6 +291,7 @@ hashmaps_apply
 imapd_apply
 cyrus_apply
 submission_apply
+lmtp_apply
 maps_apply
 
 [ $errors -eq 0 ] || exit 1
