@@ -131,7 +131,7 @@ check(file_get_contents($cron) ===
     "59 23 * * * root /usr/bin/php -q /usr/share/tlania/email/deleteSpam.php 14\n", 'spam cron fixed content');
 check((fileperms($cron) & 0777) === 0644 && fileowner($cron) === getmyuid(), 'spam cron mode 0644, owned by the helper user');
 $a = call_argvs();
-check(in_array('postconf -M spamfilter/unix=spamfilter unix - n n - - pipe flags=Rq user=spamfilter argv=/usr/local/bin/spamfilter.sh -f ${sender} -- ${recipient}', $a),
+check(in_array('postconf -M spamfilter/unix=spamfilter unix - n n - - pipe flags=Rq user=spamfilter argv=/usr/lib/tlania-email/spamfilter.sh -f ${sender} -- ${recipient}', $a),
     'spamfilter service via postconf -M');
 check(in_array('postconf -P smtp/inet/content_filter=spamfilter:dummy', $a), 'content_filter via postconf -P');
 check(in_array('systemctl try-reload-or-restart postfix.service', $a), 'postfix reloaded');

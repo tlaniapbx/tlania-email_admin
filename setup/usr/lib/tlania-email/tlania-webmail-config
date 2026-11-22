@@ -143,7 +143,8 @@ setup_database() {
     fi
     db_sql | mysql_root || return 1
     if [ -z "$(mysql_root -N -e "SHOW TABLES FROM $DB LIKE 'users'")" ]; then
-        mysql_root "$DB" < "$RC_DIR/SQL/mysql.initial.sql" || return 1
+        # --sandbox: a schema file never runs client commands (\! shell, source)
+        mysql_root --sandbox "$DB" < "$RC_DIR/SQL/mysql.initial.sql" || return 1
         echo "tlania-webmail-config: Roundcube schema created in $DB"
     elif [ -x "$RC_DIR/bin/updatedb.sh" ]; then
         "$RC_DIR/bin/updatedb.sh" --package=roundcube --dir="$RC_DIR/SQL" >/dev/null || return 1

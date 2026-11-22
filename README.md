@@ -56,6 +56,35 @@ cada archivo `tests/*_test.php`, y `bash tests/e1_config_test.sh` y
 `bash tests/e1_packaging_test.sh`. La capa de docker `emailmodule` (junto con `packetbl`, con
 `compose.security.yaml`) instala el RPM para probarlo en vivo.
 
+Paquete Debian (Debian 13)
+----
+
+El paquete `tlania-email-admin` (versión `5.0.0.18`, continúa la numeración del RPM
+`5.0.0-17`) se construye desde `debian/` (formato `3.0 (native)`).
+
+Construcción (en Debian 13, desde la raíz del repositorio):
+
+```sh
+sudo apt-get build-dep ./
+dpkg-buildpackage -us -uc -b
+```
+
+Instalación: `sudo apt-get install ./tlania-email-admin_5.0.0.18_all.deb` junto con
+`tlania-framework` (trae `postfix`, `postfix-lmdb`, `cyrus-imapd`, `cyrus-admin`, `sasl2-bin` y
+`libsasl2-modules`; recomienda `roundcube` y `spamassassin`).
+
+- Menús, `email.db` e `installer.php` (como `asterisk`): disparador de `tlania-framework` con
+  `module.conf`.
+- `/etc/imapd.conf` y `/etc/cyrus.conf` son archivos de configuración de `cyrus-common`: el
+  paquete los desvía (`*.cyrus-common`) y `tlania-email-config` edita su propia copia; al purgar
+  se devuelven los originales. `main.cf` y `master.cf` se editan con `postconf`.
+- Desinstalar conserva buzones, la base SASL y la configuración de Postfix y Cyrus; purgar borra
+  solo `email.db` y lo que generó el paquete. Los buzones y la base SASL nunca se borran.
+- `spamfilter.sh` está en `/usr/lib/tlania-email/`; el cron de estadísticas es
+  `/etc/cron.d/postfix_stats`.
+- Pruebas: `bash .github/ci/deb13.sh` en un contenedor `debian:13`;
+  `tests/deb_lifecycle_test.sh` (como root) recorre desvíos, base SASL, buzones y menús.
+
 License
 ----
 

@@ -1,0 +1,7 @@
+# packages the tests need
+shellcheck      # tests/e1_packaging_test.sh (maintainer scripts of the .deb)
+php8.4-cli      # PHP tests, php -l
+php8.4-xml      # tests/e1_packaging_test.sh (menu.xml through simplexml)
+php8.4-sqlite3  # PHP tests (email.db fixtures)
+php8.4-mbstring # PHP tests of the web modules
+sqlite3         # tests/deb_lifecycle_test.sh (menu rows, email.db)

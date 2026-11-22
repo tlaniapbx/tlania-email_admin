@@ -1,0 +1,1 @@
+tests/deb_lifecycle_test.sh   # diversions, sasldb, mailboxes and menus through install, remove, purge and reinstall with dpkg

@@ -1,0 +1,54 @@
+#!/bin/sh
+# postrm of tlania-email-admin (R4, R5, D40). remove keeps mailboxes, the sasldb and the
+# Postfix and Cyrus configuration; it deletes only the cron files the vacation and antispam
+# helpers wrote at run time (their scripts are gone). purge asks the framework pass to delete
+# email.db (db.info) and the module record, gives /etc/imapd.conf and /etc/cyrus.conf back
+# to cyrus-common (the edited copies of this package are deleted and the diversions removed)
+# and deletes the backups tlania-email-config made (*.tlania-orig). Never deleted: the
+# mailboxes (/var/spool/cyrus, /var/lib/cyrus), the sasldb, main.cf, master.cf and the
+# Postfix maps (virtual, network_table), which hold the mail data of the administrator.
+# Nothing else is assumed installed here (R4): literal paths and units.
+set -e
+
+PKG=tlania-email-admin
+
+case "$1" in
+    remove)
+        rm -f /etc/cron.d/vacations /etc/cron.d/checkSpamFolder.cron
+        ;;
+    purge)
+        # every diversion of this package: "diversion of <file> to <file>.cyrus-common by <pkg>"
+        dpkg-divert --list "*" | awk -v p="$PKG" '$1 == "diversion" && $NF == p { print $3 }' |
+            while read -r file; do
+                rm -f "$file"
+                dpkg-divert --package "$PKG" --rename --remove "$file" >/dev/null
+            done
+        rm -f /etc/imapd.conf.tlania-orig /etc/cyrus.conf.tlania-orig \
+              /etc/postfix/main.cf.tlania-orig /etc/postfix/master.cf.tlania-orig
+        if command -v deb-systemd-invoke >/dev/null; then
+            deb-systemd-invoke try-restart cyrus-imapd.service >/dev/null 2>&1 || true
+        fi
+        if [ -e /usr/share/apache2/apache2-maintscript-helper ]; then
+            # shellcheck source=/dev/null
+            . /usr/share/apache2/apache2-maintscript-helper
+            apache2_invoke disconf zz-tlania-webmail || true
+        fi
+        # T15.2b: purge request for the tlania-framework pass (D40: data only on purge)
+        if [ -d /var/lib/tlania/modules ]; then
+            : > /var/lib/tlania/modules/$PKG.purge
+            if command -v dpkg-trigger >/dev/null; then
+                dpkg-trigger --no-await /usr/share/tlania/module_installer || true
+            fi
+        fi
+        ;;
+    upgrade|failed-upgrade|abort-install|abort-upgrade|disappear)
+        ;;
+    *)
+        echo "postrm called with unknown argument '$1'" >&2
+        exit 1
+        ;;
+esac
+
+#DEBHELPER#
+
+exit 0

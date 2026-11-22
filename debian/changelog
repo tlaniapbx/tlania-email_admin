@@ -1,0 +1,23 @@
+tlania-email-admin (5.0.0.18) trixie; urgency=medium
+
+  * First Debian package (Phase 15, T15.4f). Version 5.0.0.18 continues the
+    RPM numbering (last RPM: 5.0.0-17, decision D24).
+  * Menus, email.db and installer.php (as asterisk, on every apply) through
+    the tlania-framework dpkg trigger (module.conf, D25); data deleted only
+    on purge (D40).
+  * /etc/imapd.conf and /etc/cyrus.conf are dpkg conffiles of cyrus-common:
+    they are diverted (*.cyrus-common) so that tlania-email-config edits a
+    file of this package, never a conffile of another one (R6); purge
+    restores the files of cyrus-common. main.cf and master.cf are not
+    conffiles on trixie and keep being edited with postconf.
+  * The user spamfilter and the memberships of postfix (mail, sasl) come
+    from sysusers.d/tlania-email.conf through dh_installsysusers.
+  * The %triggerin of roundcubemail becomes a dpkg trigger on
+    /usr/share/roundcube that runs tlania-webmail-config.
+  * spamfilter.sh moves from /usr/local/bin to /usr/lib/tlania-email (R9);
+    the stats cron is /etc/cron.d/postfix_stats (cron ignores names with a
+    dot). rsyslog is no longer a dependency (mail statistics read the
+    journal, D31); php-pecl-imap is dropped.
+  * tlania-webmail-config loads the Roundcube schema with mariadb --sandbox.
+
+ -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Sun, 22 Nov 2026 12:00:00 +0000

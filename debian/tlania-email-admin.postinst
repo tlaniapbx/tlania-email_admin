@@ -1,0 +1,74 @@
+#!/bin/sh
+# postinst of tlania-email-admin (R4-R8; T15.4f, D26). Menus, email.db and the module installer:
+# tlania-framework trigger (module.conf, R5).
+# Mail configuration (risk item 1): /etc/imapd.conf and /etc/cyrus.conf (file.imapd_conf,
+# file.cyrus_conf) are dpkg conffiles of cyrus-common, so they are diverted to
+# <file>.cyrus-common and the copy at the original path becomes a file of this package that
+# tlania-email-config edits (R6: never a conffile of another package). main.cf and master.cf
+# are not conffiles on trixie (postconf). Mailboxes and the sasldb are never touched here.
+set -e
+
+PKG=tlania-email-admin
+
+divert_conffile() { # <path>: divert a cyrus-common conffile once and keep a working copy
+    if [ "$(dpkg-divert --listpackage "$1")" != "$PKG" ]; then
+        dpkg-divert --package "$PKG" --rename --divert "$1.cyrus-common" --add "$1" >/dev/null
+    fi
+    if [ ! -e "$1" ] && [ -f "$1.cyrus-common" ]; then
+        cp -p "$1.cyrus-common" "$1.tlania-new"
+        mv -f "$1.tlania-new" "$1"
+    fi
+}
+
+case "$1" in
+    configure)
+        # shellcheck source=/dev/null
+        . /usr/share/tlania/platform.sh
+        imapd_conf=$(platform_get file.imapd_conf)
+        cyrus_conf=$(platform_get file.cyrus_conf)
+        unit_imap=$(platform_get unit.imap)
+        unit_postfix=$(platform_get unit.postfix)
+
+        # spamfilter user and the postfix memberships before the units restart (debhelper
+        # runs the same command again after this script)
+        systemd-sysusers ${DPKG_ROOT:+--root="$DPKG_ROOT"} tlania-email.conf
+
+        if [ -e /usr/share/apache2/apache2-maintscript-helper ]; then
+            # shellcheck source=/dev/null
+            . /usr/share/apache2/apache2-maintscript-helper
+            apache2_invoke enconf zz-tlania-webmail
+        fi
+
+        divert_conffile "$imapd_conf"
+        divert_conffile "$cyrus_conf"
+
+        # $2 is empty on a first install: keep a backup of the original files once
+        if [ -z "$2" ]; then mode=install; else mode=upgrade; fi
+        if ! /usr/lib/tlania-email/tlania-email-config "$mode"; then
+            echo "tlania-email-admin: tlania-email-config $mode reported errors" >&2
+        fi
+
+        # running units take the new settings; units are enabled by their own packages
+        deb-systemd-invoke try-restart "$unit_imap.service" "$unit_postfix.service" >/dev/null 2>&1 || true
+
+        # Webmail: Roundcube database and configuration (nothing without roundcube)
+        /usr/lib/tlania-email/tlania-webmail-config || true
+        ;;
+
+    triggered)
+        # roundcube installed or upgraded after this package
+        /usr/lib/tlania-email/tlania-webmail-config || true
+        ;;
+
+    abort-upgrade|abort-remove|abort-deconfigure)
+        ;;
+
+    *)
+        echo "postinst called with unknown argument '$1'" >&2
+        exit 1
+        ;;
+esac
+
+#DEBHELPER#
+
+exit 0

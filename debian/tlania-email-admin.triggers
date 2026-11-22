@@ -1,0 +1,3 @@
+# roundcube-core installed or upgraded after this package (the %triggerin -- roundcubemail of
+# the RPM): postinst "triggered" runs tlania-webmail-config again
+interest-noawait /usr/share/roundcube

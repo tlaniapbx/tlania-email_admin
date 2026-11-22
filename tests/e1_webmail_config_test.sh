@@ -125,6 +125,8 @@ check "creates roundcubedb utf8mb4" grep -q "CREATE DATABASE IF NOT EXISTS round
 check "creates/updates roundcube@localhost with the config password" grep -q "ALTER USER 'roundcube'@'localhost' IDENTIFIED BY '$pw';" "$S/mariadb.log"
 check "grants only roundcubedb" grep -q "GRANT ALL PRIVILEGES ON roundcubedb.\* TO 'roundcube'@'localhost';" "$S/mariadb.log"
 check "initial schema loaded into roundcubedb" grep -q "CREATE TABLE users" "$S/mariadb.log"
+# root-safety rule 5 (L34): the client that loads a SQL file runs with --sandbox (no \! shell)
+check "initial schema loaded with mariadb --sandbox" grep -q "^ARGS: -uroot --sandbox roundcubedb " "$S/mariadb.log"
 check "firstboot job removed" test ! -e "$S/spool/roundcubedb_webmail.sh"
 
 # 3. esquema presente: actualizado con updatedb.sh, no recargado

@@ -47,7 +47,7 @@ unset($__emailLib);
 
 define('SPAM_NOT_INSTALLED', 2);
 define('SPAM_MASTER_SERVICE', 'spamfilter unix - n n - - pipe flags=Rq user=spamfilter '.
-    'argv=/usr/local/bin/spamfilter.sh -f ${sender} -- ${recipient}');
+    'argv=/usr/lib/tlania-email/spamfilter.sh -f ${sender} -- ${recipient}');
 
 if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
     exit(spam_main($argv));

@@ -1,0 +1,40 @@
+Source: tlania-email-admin
+Section: mail
+Priority: optional
+Maintainer: Evert Daniel Romero Garrido <taniapbx@gmail.com>
+Build-Depends: debhelper-compat (= 13),
+               dh-sequence-installsysusers
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+Homepage: https://github.com/tlaniapbx/tlania-email_admin
+Vcs-Browser: https://github.com/tlaniapbx/tlania-email_admin
+Vcs-Git: https://github.com/tlaniapbx/tlania-email_admin.git -b debian13
+
+Package: tlania-email-admin
+Architecture: all
+Depends: ${misc:Depends},
+         cron,
+         cyrus-admin,
+         cyrus-imapd,
+         libsasl2-modules,
+         openssl,
+         php-cli,
+         php8.4-cli,
+         php8.4-sqlite3,
+         postfix,
+         postfix-lmdb,
+         sasl2-bin,
+         tlania-config-helpers (>= 5.0.0.10),
+         tlania-framework (>= 5.0.0.31)
+Recommends: roundcube,
+            spamassassin
+Description: email module of the Tlania web interface
+ Adds the Email menu to the Tlania web interface: mail domains and
+ accounts (Cyrus IMAP mailboxes, SASL passwords), relay networks, remote
+ SMTP, mailing lists, the spam filter (SpamAssassin), vacation replies,
+ statistics and the Roundcube webmail.
+ .
+ The package configures the Postfix and Cyrus IMAP of Debian for Tlania:
+ Postfix delivers to Cyrus through LMTP, authenticated submission runs
+ on port 587, and /etc/imapd.conf and /etc/cyrus.conf are diverted and
+ managed by the package.

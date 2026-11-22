@@ -1,0 +1,7 @@
+# Tlania is a web application whose document root is /var/www/html by design (D28, S-WEB):
+# every module lives in /var/www/html/modules, where the framework loads it from.
+dir-or-file-in-var-www [var/www/*]
+# The webmail alias keeps its EL10 name: the "zz-" prefix makes Apache read it after the
+# roundcube configuration of Debian (/mail must win over the stock alias); the platform tests
+# and the administrators know it under this name.
+non-standard-apache2-configuration-name zz-tlania-webmail.conf != tlania-email-admin.conf [etc/apache2/conf-available/zz-tlania-webmail.conf]

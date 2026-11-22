@@ -1,0 +1,33 @@
+#!/usr/bin/make -f
+# tlania-email-admin: PHP web modules, root helpers and the Postfix/Cyrus configuration
+# scripts; nothing to compile. The repository tests run in CI (.github/ci/deb13.sh), never
+# during the package build.
+
+PKG := debian/tlania-email-admin
+INST := $(PKG)/usr/share/tlania/module_installer/tlania-email-admin
+
+%:
+	dh $@
+
+override_dh_auto_build override_dh_auto_test:
+	:
+
+# the sysusers file keeps its RPM name (/usr/lib/sysusers.d/tlania-email.conf)
+override_dh_installsysusers:
+	dh_installsysusers --name=tlania-email
+
+# Renames a .install line cannot do: cron.d names without dots (cron ignores them), the web
+# library of the email modules inside the module tree
+execute_after_dh_install:
+	install -D -m 0644 setup/stats/postfix_stats.cron $(PKG)/etc/cron.d/postfix_stats
+	install -D -m 0644 setup/paloSantoEmail.class.php \
+		$(PKG)/var/www/html/modules/email_accounts/libs/paloSantoEmail.class.php
+
+# dh_fixperms keeps stray x bits on data files: only the root scripts, the helpers and the
+# configuration scripts run
+execute_after_dh_fixperms:
+	find $(PKG)/var/www/html/modules $(PKG)/usr/share/tlania/libs $(INST) -type f -exec chmod 0644 {} +
+	chmod 0644 $(PKG)/usr/lib/tlania-email/*.settings
+	chmod 0755 $(PKG)/usr/share/tlania/email/* $(PKG)/usr/share/tlania/privileged/* \
+		$(PKG)/usr/lib/tlania-email/tlania-email-config $(PKG)/usr/lib/tlania-email/tlania-webmail-config \
+		$(PKG)/usr/lib/tlania-email/spamfilter.sh
