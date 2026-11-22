@@ -20,7 +20,7 @@ Files: setup/usr/share/tlania/libs/email/sieve-php.lib.php
 Copyright: 2001-2003 Dan Ellis <danellis@rushmore.com>
            1999-2003 The SquirrelMail Project Team
 License: GPL-2.0-only
-Comment: sieve-php 0.1.0, ported by Issabel (THIRD_PARTY.md). The header says "Released
+Comment: sieve-php 0.1.0, ported downstream (THIRD_PARTY.md). The header says "Released
  under the GNU General Public License" without a version; it is distributed under the
  GPL version 2 of the rest of the Elastix code.
 

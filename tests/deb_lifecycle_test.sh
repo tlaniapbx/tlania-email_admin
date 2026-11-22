@@ -60,7 +60,7 @@ check "main.cf: virtual_transport to the Cyrus LMTP socket" '[ "$(postconf -h vi
 check "master.cf: authenticated submission on 587" 'grep -Eq "^submission[[:space:]]+inet" /etc/postfix/master.cf'
 check "user spamfilter exists" 'getent passwd spamfilter >/dev/null'
 check "postfix in groups mail and sasl" 'in_group postfix mail && in_group postfix sasl'
-check "stats cron /etc/cron.d/postfix_stats" '[ -f /etc/cron.d/postfix_stats ]'
+check "stats timer enabled (tlania-postfix-stats.timer)" 'systemctl is-enabled --quiet tlania-postfix-stats.timer || [ -L /etc/systemd/system/timers.target.wants/tlania-postfix-stats.timer ]'
 check "menu email_admin present" '[ "$(menu email_admin)" = 1 ]'
 check "email.db installed" '[ -f /var/www/db/email.db ]'
 check "record = installed version" '[ "$(cat "$STATE/$P.version" 2>/dev/null)" = "$ver" ]'
@@ -107,6 +107,7 @@ for f in "$IMAPD" "$CYRUS"; do
 done
 check "purge: *.tlania-orig backups gone" '! ls /etc/imapd.conf.tlania-orig /etc/cyrus.conf.tlania-orig /etc/postfix/main.cf.tlania-orig 2>/dev/null | grep -q .'
 check "purge: sasldb entry and mailbox survive" 'sasl_has && [ -f "$SEED/1." ]'
+check "purge: Roundcube settings of tlania-webmail-config gone" '[ ! -e /etc/tlania/roundcube/config.inc.php ]'
 check "purge: main.cf kept (Postfix data of the administrator)" '[ "$(postconf -h virtual_transport)" = lmtp:unix:/run/cyrus/socket/lmtp ]'
 
 # --- fresh install, left installed ---------------------------------------------------------

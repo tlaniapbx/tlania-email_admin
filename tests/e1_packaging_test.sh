@@ -22,6 +22,11 @@ check "menu: Email -> Webmail framed at /mail/" grep -Eq 'menuid="webmail".*pare
 # Debian roundcube serves /var/lib/roundcube/public_html (its own conf uses /roundcube)
 check "apache2: /mail serves only Roundcube public_html (conf-available)" \
     grep -Eq '^[[:space:]]*Alias /mail /var/lib/roundcube/public_html$' "$REPO/setup/etc/apache2/conf-available/zz-tlania-webmail.conf"
+# R6: /etc/roundcube/config.inc.php is ucf-managed by roundcube-core; the Tlania settings are a
+# second config.inc.php that Roundcube reads after it (RCUBE_CONFIG_PATH, absolute paths, the
+# literal Roundcube config dir first or Roundcube appends it last and it wins)
+check "apache2: Roundcube reads /etc/tlania/roundcube after its own config (RCUBE_CONFIG_PATH)" \
+    grep -Eq '^[[:space:]]*SetEnv RCUBE_CONFIG_PATH /var/lib/roundcube/config:/etc/tlania/roundcube$' "$REPO/setup/etc/apache2/conf-available/zz-tlania-webmail.conf"
 refute "no EL httpd conf.d left" test -e "$REPO/setup/etc/httpd/conf.d/zz-tlania-webmail.conf"
 refute "R9: no setup/usr/local tree" test -e "$REPO/setup/usr/local"
 check "spamconfig: content filter runs /usr/lib/tlania-email/spamfilter.sh" grep -q 'argv=/usr/lib/tlania-email/spamfilter.sh' "$REPO/setup/usr/share/tlania/privileged/spamconfig"
@@ -46,7 +51,9 @@ check "tlania-email-config: postmap lmdb" grep -q 'POSTMAP" "lmdb:' "$REPO/setup
 check "sysusers: spamfilter user" grep -Eq '^u spamfilter ' "$REPO/debian/tlania-email-admin.tlania-email.sysusers"
 # submission smtpd (user postfix) reads /etc/sasldb2, root:sasl 0640 on Debian
 check "sysusers: postfix in group sasl" grep -Eq '^m postfix sasl$' "$REPO/debian/tlania-email-admin.tlania-email.sysusers"
-check "cron: stats from /usr/share/tlania/email/postfix_stats.php" grep -q ' root /usr/bin/php -q /usr/share/tlania/email/postfix_stats.php$' "$REPO/setup/stats/postfix_stats.cron"
+check "stats service runs /usr/share/tlania/email/postfix_stats.php" grep -qx 'ExecStart=/usr/bin/php -q /usr/share/tlania/email/postfix_stats.php' "$REPO/debian/tlania-email-admin.tlania-postfix-stats.service"
+check "stats timer: hourly at minute 01 (as the former cron entry)" grep -qx 'OnCalendar=\*-\*-\* \*:01:00' "$REPO/debian/tlania-email-admin.tlania-postfix-stats.timer"
+refute "no stats cron file left (lintian missing-systemd-timer-for-cron-script)" test -e "$REPO/setup/stats/postfix_stats.cron"
 check "spamfilter.sh: bash -n" bash -n "$REPO/setup/usr/lib/tlania-email/spamfilter.sh"
 check "spamfilter.sh: delivers without spamc" grep -q 'exec /usr/sbin/sendmail -i "$@"' "$REPO/setup/usr/lib/tlania-email/spamfilter.sh"
 check "installer.php: php -l" php -l "$REPO/setup/installer.php"
@@ -82,7 +89,9 @@ deb_check "Rules-Requires-Root: no; dh-sequence-installsysusers" \
     'grep -qx "Rules-Requires-Root: no" "$REPO/debian/control" && grep -q dh-sequence-installsysusers "$REPO/debian/control"'
 deb_check "Architecture: all, Section: mail" '[ "$(field Architecture) $(field Section)" = "all mail" ]'
 dep=$(field Depends)
-for p in tlania-framework tlania-config-helpers postfix postfix-lmdb cyrus-imapd cyrus-admin sasl2-bin \
+# cyrus-pop3d: the pop3 service the Debian cyrus.conf starts (kept, e1_config_test.sh); without
+# its binary cyrmaster exits 78/CONFIG ("cannot find executable for service 'pop3'")
+for p in tlania-framework tlania-config-helpers postfix postfix-lmdb cyrus-imapd cyrus-pop3d cyrus-admin sasl2-bin \
          libsasl2-modules cron php-cli php8.4-cli php8.4-sqlite3 openssl; do
     deb_check "Depends names $p" 'tr "," "\n" <<< "$dep" | grep -qE "^ *$p( |\$)"'
 done
@@ -119,10 +128,17 @@ deb_check "settings 0644" '[ "$(mode /usr/lib/tlania-email/imapd.settings)$(mode
 deb_check "R9: spamfilter.sh in /usr/lib/tlania-email, 0755" '[ "$(mode /usr/lib/tlania-email/spamfilter.sh)" = -rwxr-xr-x ]'
 deb_check "sysusers.d/tlania-email.conf (spamfilter, postfix in mail and sasl)" \
     'grep -q "^u spamfilter " "$T/root/usr/lib/sysusers.d/tlania-email.conf" && grep -qx "m postfix mail" "$T/root/usr/lib/sysusers.d/tlania-email.conf"'
-deb_check "stats cron /etc/cron.d/postfix_stats (no dot), 0644" '[ "$(mode /etc/cron.d/postfix_stats)" = -rw-r--r-- ]'
+deb_check "stats timer and service in /usr/lib/systemd/system, no stats cron" \
+    'has /usr/lib/systemd/system/tlania-postfix-stats.timer && has /usr/lib/systemd/system/tlania-postfix-stats.service && ! grep -q "cron.d/postfix_stats" "$T/list"'
+deb_check "postinst enables and starts the stats timer (debhelper)" 'grep -q "tlania-postfix-stats.timer" "$T/ctl/postinst"'
 deb_check "no runtime cron shipped (vacations, checkSpamFolder)" '! grep -Eq "cron.d/(vacations|checkSpamFolder)" "$T/list"'
-deb_check "conffiles: the webmail drop-in and the stats cron only" \
-    '[ "$(sort "$T/ctl/conffiles" | xargs)" = "/etc/apache2/conf-available/zz-tlania-webmail.conf /etc/cron.d/postfix_stats" ]'
+deb_check "conffiles: the webmail drop-in only" \
+    '[ "$(sort "$T/ctl/conffiles" | xargs)" = "/etc/apache2/conf-available/zz-tlania-webmail.conf" ]'
+for u in roundcube-gc roundcube-cleandb; do
+    deb_check "$u.service drop-in: the Roundcube jobs read the Tlania settings (roundcubedb)" \
+        'grep -qx "Environment=RCUBE_CONFIG_PATH=/var/lib/roundcube/config:/etc/tlania/roundcube" "$T/root/usr/lib/systemd/system/$u.service.d/tlania-webmail.conf"'
+done
+deb_check "no file under /etc/roundcube shipped (R6)" '! awk "{print \$3}" "$T/list" | grep -q "^/etc/roundcube"'
 deb_check "no Postfix, Cyrus or SASL file shipped" '! awk "{print \$3}" "$T/list" | grep -Eq "^/etc/(postfix|imapd|cyrus|sasl|sasldb)"'
 deb_check "R9: nothing under /usr/local, /tftpboot, /srv or /etc/init.d" '! awk "{print \$3}" "$T/list" | grep -qE "^/(usr/local|tftpboot|srv|etc/init\.d)(/|\$)"'
 deb_check "every file root:root in the archive (R7)" '! awk "\$2 != \"root/root\"" "$T/list" | grep -q .'
@@ -138,7 +154,9 @@ for s in preinst postinst prerm postrm; do
     deb_check "$s: POSIX sh with set -e" '[ "$(head -n1 "$T/ctl/$s")" = "#!/bin/sh" ] && grep -qx "set -e" "$T/ctl/$s"'
     deb_check "$s: shellcheck -s sh clean" 'shellcheck -s sh "$T/ctl/$s"'
     deb_check "$s: never runs the menu/DB tools (R5)" '! grep -qE "tlania-(menumerge|menuremove|dbprocess)|installer\.php" "$T/ctl/$s"'
-    deb_check "$s: no hand-written systemctl (R8)" '! grep -Eq "(^|[[:space:]])systemctl[[:space:]]" "$T/ctl/$s"'
+    # the debhelper sections (dh_installsystemd of the stats timer) are generated, not hand-written
+    deb_check "$s: no hand-written systemctl (R8)" \
+        '! awk "/^# Automatically added by dh_/{a=1} !a{print} /^# End automatically added section/{a=0}" "$T/ctl/$s" | grep -Eq "(^|[[:space:]])systemctl[[:space:]]"'
     deb_check "$s: no sed on any file (R6)" '! grep -Eq "(^|[[:space:]])sed[[:space:]]" "$T/ctl/$s"'
     deb_check "$s: no secret on a command line (saslpasswd2 -p, mysql -p)" '! grep -v "^ *#" "$T/ctl/$s" | grep -Eq "saslpasswd2|[[:space:]]-p[A-Za-z0-9]|--password"'
     deb_check "$s: rejects an unknown argument" 'grep -q "called with unknown argument" "$T/ctl/$s"'
@@ -147,8 +165,13 @@ deb_check "postinst: tlania-email-config install on a first install, upgrade oth
     'grep -q "if \[ -z \"\$2\" \]; then mode=install; else mode=upgrade; fi" "$T/ctl/postinst" && grep -q "/usr/lib/tlania-email/tlania-email-config \"\$mode\"" "$T/ctl/postinst"'
 deb_check "postinst: imapd.conf and cyrus.conf diverted (conffiles of cyrus-common)" \
     'grep -q "platform_get file.imapd_conf" "$T/ctl/postinst" && grep -q "platform_get file.cyrus_conf" "$T/ctl/postinst" && grep -q "dpkg-divert --package \"\$PKG\" --rename --divert \"\$1.cyrus-common\" --add" "$T/ctl/postinst"'
-deb_check "postinst: try-restart of the Cyrus and Postfix units of the platform layer" \
-    'grep -q "platform_get unit.imap" "$T/ctl/postinst" && grep -q "platform_get unit.postfix" "$T/ctl/postinst" && grep -q "deb-systemd-invoke try-restart" "$T/ctl/postinst"'
+deb_check "postinst: restart of the Cyrus and Postfix units of the platform layer" \
+    'grep -q "platform_get unit.imap" "$T/ctl/postinst" && grep -q "platform_get unit.postfix" "$T/ctl/postinst" && grep -q "deb-systemd-invoke restart" "$T/ctl/postinst"'
+# Debian starts cyrus-imapd before this package configures it and the stock cyrus.conf makes it
+# fail (nntp/http without their binaries): try-restart leaves a failed unit failed, restart
+# starts it (deb-systemd-invoke skips units the administrator disabled)
+deb_check "postinst: Cyrus and Postfix restarted, never try-restart (a failed cyrus-imapd is started)" \
+    '! grep -q "deb-systemd-invoke try-restart" "$T/ctl/postinst"'
 deb_check "postinst: sysusers before tlania-email-config" 'grep -q "systemd-sysusers .*tlania-email.conf" "$T/ctl/postinst"'
 deb_check "postinst triggered: runs tlania-webmail-config" 'sed -n "/^    triggered)/,/;;/p" "$T/ctl/postinst" | grep -q /usr/lib/tlania-email/tlania-webmail-config'
 deb_check "postrm remove: deletes the run-time crons" 'sed -n "/^    remove)/,/;;/p" "$T/ctl/postrm" | grep -q "rm -f /etc/cron.d/vacations /etc/cron.d/checkSpamFolder.cron"'
@@ -156,5 +179,7 @@ deb_check "postrm purge: removes the diversions of the package" 'grep -q "dpkg-d
 deb_check "postrm: never deletes mailboxes or the sasldb" '! grep -v "^ *#" "$T/ctl/postrm" | grep -Eq "(^|[[:space:]])rm .*(/var/spool/cyrus|/var/lib/cyrus|sasldb)"'
 deb_check "postrm purge: files the purge request and activates the module trigger" \
     'grep -q "\$PKG.purge" "$T/ctl/postrm" && grep -q "dpkg-trigger --no-await /usr/share/tlania/module_installer" "$T/ctl/postrm"'
+deb_check "postrm purge: deletes the generated Roundcube settings /etc/tlania/roundcube/config.inc.php" \
+    'grep -q "rm -f /etc/tlania/roundcube/config.inc.php" "$T/ctl/postrm"'
 deb_check "postrm: no platform layer (it may be gone at purge, R4)" '! grep -q "platform.sh" "$T/ctl/postrm"'
 finish

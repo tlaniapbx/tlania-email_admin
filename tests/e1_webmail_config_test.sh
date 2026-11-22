@@ -24,18 +24,19 @@ done
 S=$(mktemp -d); trap 'rm -rf "$S"' EXIT
 sed "s|/usr/share/tlania/platform.sh|$LAYER_SH|g" "$SCRIPT" > "$S/tlania-webmail-config"
 SCRIPT=$S/tlania-webmail-config
-mkdir -p "$S/rc/SQL" "$S/rc/bin" "$S/etc" "$S/spool" "$S/bin" "$S/f2b/action.d" "$S/f2b/filter.d" "$S/f2b/jail.d" "$S/rclog"
+mkdir -p "$S/rc/SQL" "$S/rc/bin" "$S/etc" "$S/trc" "$S/spool" "$S/bin" "$S/f2b/action.d" "$S/f2b/filter.d" "$S/f2b/jail.d" "$S/rclog"
 touch "$S/f2b/action.d/nftables-tlania.conf" "$S/f2b/filter.d/roundcube-auth.conf"
 echo '<?php' > "$S/rc/index.php"
 echo 'CREATE TABLE users (user_id int);' > "$S/rc/SQL/mysql.initial.sql"
-printf '#!/bin/bash\necho "$*" >> %q\n' "$S/updatedb.log" > "$S/rc/bin/updatedb.sh"; chmod +x "$S/rc/bin/updatedb.sh"
-# distribution sample
+printf '#!/bin/bash\necho "$* RCUBE_CONFIG_PATH=$RCUBE_CONFIG_PATH" >> %q\n' "$S/updatedb.log" > "$S/rc/bin/updatedb.sh"; chmod +x "$S/rc/bin/updatedb.sh"
+# distribution configuration: roundcube-core manages it with ucf (R6), never written here
 cat > "$S/etc/config.inc.php" <<'EOF'
 <?php
 $config = [];
-$config['db_dsnw'] = 'mysql://roundcube:pass@localhost/roundcubemail';
-$config['imap_host'] = 'localhost:143';
+include("/etc/roundcube/debian-db-roundcube.php");
+$config['imap_host'] = ["localhost:143"];
 EOF
+cp "$S/etc/config.inc.php" "$S/dist.orig"
 printf 'mysqlrootpwd=R00t-pw\ncyrususerpwd=x\n' > "$S/tlania.conf"
 # mariadb falso: registra argv, MYSQL_PWD y stdin; $S/db_up controla la accesibilidad,
 # $S/has_users si el esquema existe
@@ -49,20 +50,22 @@ EOF
 printf '#!/bin/bash\necho "usermod $*" >> %q\n' "$S/calls.log" > "$S/bin/usermod"
 printf '#!/bin/bash\necho "systemctl $*" >> %q\n' "$S/calls.log" > "$S/bin/systemctl"
 chmod +x "$S/bin/"*
-run() { RC_DIR=$S/rc RC_ETC=$S/etc TLANIA_CONF=$S/tlania.conf MARIADB=$S/bin/mariadb SPOOL_DIR=$S/spool \
+run() { RC_DIR=$S/rc RC_ETC=$S/etc RC_CONFIG_DIR=$S/rcconf TLANIA_RC_ETC=$S/trc TLANIA_CONF=$S/tlania.conf MARIADB=$S/bin/mariadb SPOOL_DIR=$S/spool \
         USERMOD=$S/bin/usermod SYSTEMCTL=$S/bin/systemctl F2B_ETC=$S/f2b RC_LOG=$S/rclog TLANIA_WEBMAIL_USER=nosuchuser-webmail \
         TLANIA_PLATFORM_FILE=${PF:-$PF_DEB} bash "$SCRIPT" "$@"; }
-C=$S/etc/config.inc.php
+C=$S/trc/config.inc.php
 
 # 1. MariaDB caída (construcción de imagen): configuración escrita, base de datos encolada para firstboot
 out=$(run 2>&1); rc=$?
 check "MariaDB down: exit 0 ($out)" test $rc -eq 0
-check "config written over the distribution sample" grep -q 'Tlania webmail: written by tlania-webmail-config' "$C"
+check "Tlania settings written to their own file (TLANIA_RC_ETC)" grep -q 'Tlania webmail: written by tlania-webmail-config' "$C"
+check "R6: the ucf-managed distribution config.inc.php is never written" cmp -s "$S/etc/config.inc.php" "$S/dist.orig"
+check "no file of this helper in the distribution directory" sh -c "[ \"\$(ls -A '$S/etc')\" = config.inc.php ]"
 pw=$(sed -n "s|^\$config\['db_dsnw'\] = 'mysql://roundcube:\([0-9a-f]\{32\}\)@localhost/roundcubedb';$|\1|p" "$C")
 check "DSN: roundcube user, random 32-hex password, database roundcubedb" test -n "$pw"
 check "IMAP is the local Cyrus" grep -qx "\$config\['imap_host'\] = 'localhost:143';" "$C"
 check "SMTP is the local Postfix without AUTH" grep -qx "\$config\['smtp_user'\] = '';" "$C"
-check "des_key is 24 random characters" grep -qE "^\\\$config\['des_key'\] = '[A-Za-z0-9]{24}';$" "$C"
+check "des_key left to the distribution configuration" sh -c "! grep -q des_key '$C'"
 check "config mode 0640" test "$(stat -c %a "$C")" = 640
 check "PHP validity of the config" php -l "$C"
 check "firstboot job queued" test -x "$S/spool/roundcubedb_webmail.sh" -o -f "$S/spool/roundcubedb_webmail.sh"
@@ -101,9 +104,10 @@ check "no SELinux tools: exit 0, no stderr ($err)" sh -c "[ $rc -eq 0 ] && [ -z 
 sed -e "s|^dir.roundcube_share=.*|dir.roundcube_share=$S/rc|" -e "s|^dir.roundcube_etc=.*|dir.roundcube_etc=$S/etc|" \
     -e "s|^dir.roundcube_log=.*|dir.roundcube_log=$S/rclog|" "$PF_DEB" > "$S/pf-rc.conf"
 rm -f "$C"
-TLANIA_CONF=$S/tlania.conf MARIADB=$S/bin/mariadb SPOOL_DIR=$S/spool USERMOD=$S/bin/usermod SYSTEMCTL=$S/bin/systemctl \
+TLANIA_RC_ETC=$S/trc TLANIA_CONF=$S/tlania.conf MARIADB=$S/bin/mariadb SPOOL_DIR=$S/spool USERMOD=$S/bin/usermod SYSTEMCTL=$S/bin/systemctl \
     F2B_ETC=$S/f2b TLANIA_WEBMAIL_USER=nosuchuser-webmail TLANIA_PLATFORM_FILE=$S/pf-rc.conf bash "$SCRIPT" >/dev/null 2>&1
-check "Roundcube dirs from the platform layer: config written to dir.roundcube_etc" grep -q 'Tlania webmail' "$C"
+check "Roundcube dirs from the platform layer: Tlania config written" grep -q 'Tlania webmail' "$C"
+check "Roundcube dirs from the platform layer: dir.roundcube_etc config untouched" cmp -s "$S/etc/config.inc.php" "$S/dist.orig"
 check "Roundcube dirs from the platform layer: jail reads dir.roundcube_log" grep -qx "logpath = $S/rclog/userlogins.log" "$S/f2b/jail.d/tlania-webmail.conf"
 # a platform key that cannot be read: exit 2, nothing done
 grep -v '^group.web=' "$PF_DEB" > "$S/pf-nogroup.conf"
@@ -133,6 +137,7 @@ check "firstboot job removed" test ! -e "$S/spool/roundcubedb_webmail.sh"
 touch "$S/has_users"; : > "$S/mariadb.log"
 run >/dev/null 2>&1
 check "existing schema: updatedb.sh runs" grep -q -- "--package=roundcube" "$S/updatedb.log"
+check "existing schema: updatedb.sh reads the Tlania settings (roundcubedb)" grep -q "RCUBE_CONFIG_PATH=$S/rcconf:$S/trc\$" "$S/updatedb.log"
 check "existing schema: initial SQL not loaded again" sh -c "! grep -q 'CREATE TABLE users' '$S/mariadb.log'"
 
 # 3b. configuración escrita por el paquete de Issabel 5 (sistema actualizado): sigue
@@ -144,14 +149,12 @@ cat > "$C" <<EOF
  * Rewritten on package updates while this line is present. */
 \$config['db_dsnw'] = 'mysql://roundcube:$OLDPW@localhost/roundcubedb';
 \$config['product_name'] = 'Old Webmail';
-\$config['des_key'] = 'abcdefghijklmnopqrstuvwx';
 EOF
 : > "$S/mariadb.log"
 out=$(run 2>&1)
 check "old package config: rewritten with the Tlania marker ($out)" grep -q 'Tlania webmail: written by tlania-webmail-config' "$C"
 check "old package config: product name Tlania Webmail" grep -qx "\$config\['product_name'\] = 'Tlania Webmail';" "$C"
 check "old package config: database password kept" grep -q "mysql://roundcube:$OLDPW@localhost/roundcubedb" "$C"
-check "old package config: des_key kept (sessions stay valid)" grep -qx "\$config\['des_key'\] = 'abcdefghijklmnopqrstuvwx';" "$C"
 check "old package config: database user keeps its password" grep -q "ALTER USER 'roundcube'@'localhost' IDENTIFIED BY '$OLDPW';" "$S/mariadb.log"
 
 # 4. una configuración hecha a mano se deja intacta

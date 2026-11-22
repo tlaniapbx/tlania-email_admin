@@ -1,0 +1,7 @@
+[Unit]
+Description=Tlania email statistics (SMTP connections of the last hours for Email -> Statistics)
+After=postfix.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/php -q /usr/share/tlania/email/postfix_stats.php

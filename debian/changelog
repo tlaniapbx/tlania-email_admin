@@ -15,9 +15,18 @@ tlania-email-admin (5.0.0.18) trixie; urgency=medium
   * The %triggerin of roundcubemail becomes a dpkg trigger on
     /usr/share/roundcube that runs tlania-webmail-config.
   * spamfilter.sh moves from /usr/local/bin to /usr/lib/tlania-email (R9);
-    the stats cron is /etc/cron.d/postfix_stats (cron ignores names with a
-    dot). rsyslog is no longer a dependency (mail statistics read the
+    the hourly statistics run from tlania-postfix-stats.timer instead of a
+    cron.d file. rsyslog is no longer a dependency (mail statistics read the
     journal, D31); php-pecl-imap is dropped.
   * tlania-webmail-config loads the Roundcube schema with mariadb --sandbox.
+    It never writes /etc/roundcube/config.inc.php (ucf file of roundcube-core,
+    R6): the Tlania settings live in /etc/tlania/roundcube/config.inc.php,
+    read after it through RCUBE_CONFIG_PATH (Apache SetEnv and drop-ins for
+    roundcube-gc.service and roundcube-cleandb.service); purge deletes it.
+  * Depends on cyrus-pop3d: the cyrus.conf of Debian starts pop3 and cyrmaster
+    exits 78/CONFIG without its binary.
+  * postinst restarts (deb-systemd-invoke restart, not try-restart) the Cyrus
+    and Postfix units: cyrus-imapd has already failed with the stock
+    cyrus.conf when this package configures it.
 
  -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Sun, 22 Nov 2026 12:00:00 +0000

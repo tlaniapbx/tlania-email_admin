@@ -80,8 +80,15 @@ Instalación: `sudo apt-get install ./tlania-email-admin_5.0.0.18_all.deb` junto
   se devuelven los originales. `main.cf` y `master.cf` se editan con `postconf`.
 - Desinstalar conserva buzones, la base SASL y la configuración de Postfix y Cyrus; purgar borra
   solo `email.db` y lo que generó el paquete. Los buzones y la base SASL nunca se borran.
-- `spamfilter.sh` está en `/usr/lib/tlania-email/`; el cron de estadísticas es
-  `/etc/cron.d/postfix_stats`.
+- `spamfilter.sh` está en `/usr/lib/tlania-email/`; las estadísticas se calculan cada hora
+  (minuto 01) con el temporizador systemd `tlania-postfix-stats.timer`.
+- Cyrus: el paquete depende de `cyrus-pop3d` porque el `cyrus.conf` de Debian arranca el
+  servicio `pop3`; sin su binario `cyrmaster` termina con 78/CONFIG.
+- Webmail: `/etc/roundcube/config.inc.php` es de `roundcube-core` (ucf) y no se modifica. Los
+  ajustes de Tlania (base `roundcubedb`, IMAP y SMTP locales) están en
+  `/etc/tlania/roundcube/config.inc.php`, que Roundcube lee después del suyo mediante
+  `RCUBE_CONFIG_PATH` (Apache y los servicios `roundcube-gc` y `roundcube-cleandb`). Para
+  personalizarlo, quite la línea marcadora de ese archivo.
 - Pruebas: `bash .github/ci/deb13.sh` en un contenedor `debian:13`;
   `tests/deb_lifecycle_test.sh` (como root) recorre desvíos, base SASL, buzones y menús.
 

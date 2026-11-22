@@ -8,11 +8,14 @@
 # - Base de datos MariaDB roundcubedb (el nombre que usaba Issabel 5, para que los respaldos y
 #   las migraciones sigan funcionando) y usuario roundcube@localhost con una
 #   contraseña aleatoria; el esquema de Roundcube se crea o actualiza.
-# - <dir.roundcube_etc>/config.inc.php: esa base de datos, el Cyrus IMAP local
-#   (localhost:143) y Postfix (localhost:25, sin SMTP AUTH: localhost está en
-#   mynetworks). Se reescribe solo mientras sea el ejemplo de la distribución o un archivo
-#   escrito por este script (marcador abajo); un archivo hecho a mano, y entonces el
-#   usuario de base de datos roundcube también, se deja intacto.
+# - $TLANIA_RC_ETC/config.inc.php (/etc/tlania/roundcube): that database, the local Cyrus
+#   IMAP (localhost:143) and Postfix (localhost:25, no SMTP AUTH: localhost is in
+#   mynetworks). The distribution file <dir.roundcube_etc>/config.inc.php is managed by
+#   roundcube-core with ucf and is never written here (R6): Roundcube reads this file after
+#   it through RCUBE_CONFIG_PATH (Apache conf zz-tlania-webmail.conf and the drop-ins of the
+#   roundcube-gc/roundcube-cleandb services), so these settings win. Rewritten only while it
+#   is missing or carries the marker below; once an administrator removes the marker, the
+#   file and the roundcube database user are left as they are.
 # - El servidor web ejecuta PHP como asterisk: asterisk se une al grupo web (group.web) que
 #   es dueño de la configuración y los logs de Roundcube.
 #
@@ -25,7 +28,7 @@
 #   bloqueando mediante el firewall de Tlania; solo cuando su acción nftables-tlania
 #   está instalada. No lo gestiona Seguridad -> Fail2ban.
 #
-# Sobrescrituras para pruebas (entorno): RC_DIR, RC_ETC, RC_LOG, TLANIA_CONF, MARIADB,
+# Sobrescrituras para pruebas (entorno): RC_DIR, RC_ETC, RC_LOG, RC_CONFIG_DIR, TLANIA_RC_ETC, TLANIA_CONF, MARIADB,
 # SPOOL_DIR, USERMOD, SYSTEMCTL, TLANIA_WEBMAIL_USER, F2B_ETC; TLANIA_PLATFORM_FILE only
 # when not running as root.
 set -u
@@ -49,7 +52,12 @@ SPOOL_DIR=${SPOOL_DIR:-/var/spool/tlania-mysqldbscripts}
 USERMOD=${USERMOD:-/usr/sbin/usermod}
 SYSTEMCTL=${SYSTEMCTL:-/usr/bin/systemctl}
 WEB_USER=${TLANIA_WEBMAIL_USER:-asterisk}
-CONFIG=$RC_ETC/config.inc.php
+# the configuration directory Roundcube itself loads first (Debian: INSTALL_PATH/config, a
+# link to /etc/roundcube); it must lead RCUBE_CONFIG_PATH or Roundcube appends it last
+RC_CONFIG_DIR=${RC_CONFIG_DIR:-/var/lib/roundcube/config}
+TLANIA_RC_ETC=${TLANIA_RC_ETC:-/etc/tlania/roundcube}
+export RCUBE_CONFIG_PATH=$RC_CONFIG_DIR:$TLANIA_RC_ETC
+CONFIG=$TLANIA_RC_ETC/config.inc.php
 MARKER='Tlania webmail: written by tlania-webmail-config'
 # Marcador del paquete de Issabel 5 al que este reemplaza (sistemas actualizados): ese
 # archivo también es nuestro y se reescribe con MARKER.
@@ -70,28 +78,25 @@ if [ -f "$CONFIG" ] && grep -qF -e "$MARKER" -e "$OLD_MARKER" "$CONFIG"; then
 fi
 [ -n "$dbpass" ] || dbpass=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
 
-# Gestionado: sin configuración aún, el ejemplo de la distribución, o un archivo escrito por este
-# script. Una configuración personalizada conserva sus ajustes de base de datos: ni el archivo
-# ni el usuario de base de datos roundcube (su contraseña) se tocan entonces.
+# Managed: no file yet, or a file written by this script. A customized file keeps its
+# database settings: neither the file nor the roundcube database user (its password) is
+# touched then.
 managed=1
-if [ -f "$CONFIG" ] && ! grep -qF -e "$MARKER" -e "$OLD_MARKER" "$CONFIG" \
-        && ! grep -q "^\$config\['db_dsnw'\] = 'mysql://roundcube:pass@localhost/roundcubemail';" "$CONFIG" \
-        && ! grep -q "^\$config\['db_dsnw'\] = 'mysql://roundcube:@localhost/roundcubemail';" "$CONFIG"; then
+if [ -f "$CONFIG" ] && ! grep -qF -e "$MARKER" -e "$OLD_MARKER" "$CONFIG"; then
     managed=0
     echo "tlania-webmail-config: $CONFIG was changed by hand: it and the database user are left as they are"
 fi
 
 write_config() {
-    local deskey tmp
-    deskey=''
-    [ -f "$CONFIG" ] && deskey=$(sed -n "s|^\$config\['des_key'\] = '\([A-Za-z0-9]\{24\}\)';$|\1|p" "$CONFIG")
-    [ -n "$deskey" ] || deskey=$(tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 24)
-    tmp=$(mktemp "$RC_ETC/.config.XXXXXX") || return 1
+    local tmp
+    mkdir -p "$TLANIA_RC_ETC" || return 1
+    tmp=$(mktemp "$TLANIA_RC_ETC/.config.XXXXXX") || return 1
     cat > "$tmp" <<EOF
 <?php
 /* $MARKER (tlania-email_admin).
- * Rewritten on package updates while this line is present: to customize the
- * webmail, remove this line and keep the database settings below. */
+ * Read by Roundcube after the distribution config.inc.php (RCUBE_CONFIG_PATH), so these
+ * settings win. Rewritten on package updates while this line is present: to customize
+ * the webmail, remove this line and keep the database settings below. */
 \$config['db_dsnw'] = 'mysql://$DBUSER:$dbpass@localhost/$DB';
 \$config['imap_host'] = 'localhost:143';
 \$config['smtp_host'] = 'localhost:25';
@@ -99,7 +104,6 @@ write_config() {
 \$config['smtp_pass'] = '';
 \$config['support_url'] = '';
 \$config['product_name'] = 'Tlania Webmail';
-\$config['des_key'] = '$deskey';
 \$config['plugins'] = array('archive', 'zipdownload');
 \$config['skin'] = 'elastic';
 \$config['login_autocomplete'] = 0;

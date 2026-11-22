@@ -16,10 +16,18 @@ override_dh_auto_build override_dh_auto_test:
 override_dh_installsysusers:
 	dh_installsysusers --name=tlania-email
 
-# Renames a .install line cannot do: cron.d names without dots (cron ignores them), the web
-# library of the email modules inside the module tree
+# the hourly statistics job: a systemd timer (debian/*.tlania-postfix-stats.{service,timer});
+# only the timer is enabled and started, the service runs when the timer fires
+override_dh_installsystemd:
+	dh_installsystemd --name=tlania-postfix-stats tlania-postfix-stats.timer
+
+# Renames a .install line cannot do: the web library of the email modules inside the module
+# tree, one Roundcube drop-in for two units
 execute_after_dh_install:
-	install -D -m 0644 setup/stats/postfix_stats.cron $(PKG)/etc/cron.d/postfix_stats
+	for u in roundcube-gc roundcube-cleandb; do \
+		install -D -m 0644 setup/usr/lib/systemd/roundcube-tlania-webmail.conf \
+			$(PKG)/usr/lib/systemd/system/$$u.service.d/tlania-webmail.conf; \
+	done
 	install -D -m 0644 setup/paloSantoEmail.class.php \
 		$(PKG)/var/www/html/modules/email_accounts/libs/paloSantoEmail.class.php
 

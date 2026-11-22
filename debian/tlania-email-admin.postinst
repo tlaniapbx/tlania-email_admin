@@ -48,8 +48,11 @@ case "$1" in
             echo "tlania-email-admin: tlania-email-config $mode reported errors" >&2
         fi
 
-        # running units take the new settings; units are enabled by their own packages
-        deb-systemd-invoke try-restart "$unit_imap.service" "$unit_postfix.service" >/dev/null 2>&1 || true
+        # the units take the new settings. restart, not try-restart: cyrus-imapd is started by
+        # cyrus-common before this point and fails with the stock cyrus.conf (services whose
+        # binaries are not installed, 78/CONFIG), and try-restart leaves a failed unit failed.
+        # deb-systemd-invoke skips units the administrator disabled; their own packages enable them.
+        deb-systemd-invoke restart "$unit_imap.service" "$unit_postfix.service" >/dev/null 2>&1 || true
 
         # Webmail: Roundcube database and configuration (nothing without roundcube)
         /usr/lib/tlania-email/tlania-webmail-config || true

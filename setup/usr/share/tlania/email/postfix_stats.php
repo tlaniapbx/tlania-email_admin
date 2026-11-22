@@ -19,7 +19,7 @@
 */
 
 /*
- * Cron de root (/etc/cron.d/postfix_stats.cron, cada hora): estadísticas de conexiones
+ * Root, cada hora en el minuto 01 (tlania-postfix-stats.timer): estadísticas de conexiones
  * SMTP para el módulo email_stats, en la tabla "statistics" de email.db
  * table:
  *   type 0  conexiones ("...]: connect from ...") durante la hora que

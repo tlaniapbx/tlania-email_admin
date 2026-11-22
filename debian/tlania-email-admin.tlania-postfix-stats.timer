@@ -1,0 +1,8 @@
+[Unit]
+Description=Hourly Tlania email statistics (minute 01, as the former cron entry)
+
+[Timer]
+OnCalendar=*-*-* *:01:00
+
+[Install]
+WantedBy=timers.target
