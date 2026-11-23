@@ -20,3 +20,4 @@ setup/usr/lib/tlania-email/spamfilter.sh usr/lib/tlania-email
 setup/usr/lib/tlania-email/imapd.settings usr/lib/tlania-email
 setup/usr/lib/tlania-email/postfix-main.settings usr/lib/tlania-email
 setup/etc/apache2/conf-available/zz-tlania-webmail.conf etc/apache2/conf-available
+setup/etc/logrotate.d/tlania-webmail etc/logrotate.d

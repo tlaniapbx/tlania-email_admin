@@ -51,7 +51,7 @@ printf '#!/bin/bash\necho "usermod $*" >> %q\n' "$S/calls.log" > "$S/bin/usermod
 printf '#!/bin/bash\necho "systemctl $*" >> %q\n' "$S/calls.log" > "$S/bin/systemctl"
 chmod +x "$S/bin/"*
 run() { RC_DIR=$S/rc RC_ETC=$S/etc RC_CONFIG_DIR=$S/rcconf TLANIA_RC_ETC=$S/trc TLANIA_CONF=$S/tlania.conf MARIADB=$S/bin/mariadb SPOOL_DIR=$S/spool \
-        USERMOD=$S/bin/usermod SYSTEMCTL=$S/bin/systemctl F2B_ETC=$S/f2b RC_LOG=$S/rclog TLANIA_WEBMAIL_USER=nosuchuser-webmail \
+        USERMOD=$S/bin/usermod SYSTEMCTL=$S/bin/systemctl F2B_ETC=$S/f2b TLANIA_RC_LOG=$S/rclog TLANIA_WEBMAIL_USER=nosuchuser-webmail \
         TLANIA_PLATFORM_FILE=${PF:-$PF_DEB} bash "$SCRIPT" "$@"; }
 C=$S/trc/config.inc.php
 
@@ -79,6 +79,44 @@ check "jail enabled, 5 retries, localhost ignored" sh -c "grep -qx 'enabled = 1'
 check "login log exists before fail2ban reads it" test -f "$S/rclog/userlogins.log"
 check "fail2ban reloaded" grep -q "systemctl try-reload-or-restart fail2ban.service" "$S/calls.log"
 check "jail mode 0644" test "$(stat -c %a "$J")" = 644
+# FX-88: every request to /mail/ wrote 4 PHP Warnings + 1 Deprecated to the pool log
+# (/var/log/tlania-php/error.log): plugins enabled without roundcube-plugins, a log_dir the pool
+# user asterisk cannot write (/var/log/roundcube is www-data:adm 0750), and the PHP 8.4
+# deprecation of session_set_save_handler() in Debian's Roundcube 1.6.
+# (a) only the plugins whose file is installed are enabled (none in this fake tree yet)
+check "FX-88 no plugin installed: no plugin enabled" grep -qx "\$config\['plugins'\] = array();" "$C"
+mkdir -p "$S/rc/plugins/archive" "$S/rc/plugins/zipdownload"
+echo '<?php' > "$S/rc/plugins/archive/archive.php"
+run >/dev/null 2>&1
+check "FX-88 archive installed: only archive enabled" grep -qx "\$config\['plugins'\] = array('archive');" "$C"
+echo '<?php' > "$S/rc/plugins/zipdownload/zipdownload.php"
+run >/dev/null 2>&1
+check "FX-88 both installed: archive and zipdownload enabled" grep -qx "\$config\['plugins'\] = array('archive', 'zipdownload');" "$C"
+check "FX-88 config with plugins: php -l" php -l "$C"
+# (b) Roundcube logs to the Tlania log directory, the one the fail2ban jail reads
+check "FX-88 log_dir is the Tlania webmail log directory" grep -qx "\$config\['log_dir'\] = '$S/rclog/';" "$C"
+check "FX-88 the jail reads the log_dir of the config" grep -qx "logpath = $S/rclog/userlogins.log" "$J"
+rm -rf "$S/rclog"
+run >/dev/null 2>&1
+check "FX-88 missing log directory: created, setgid, mode 2770" test "$(stat -c %a "$S/rclog" 2>/dev/null)" = 2770
+check "FX-88 missing log directory: login log created for the jail" test -f "$S/rclog/userlogins.log"
+# (c) the deprecations of Debian's Roundcube are not reported for Roundcube requests only;
+# warnings and errors still are
+check "FX-88 the config drops E_DEPRECATED only (runtime, per request)" \
+    php -r 'error_reporting(E_ALL); $config = []; include $argv[1]; exit(error_reporting() === (E_ALL & ~E_DEPRECATED) ? 0 : 1);' "$C"
+# the package side: default log directory, its tmpfiles entry, logrotate and the Recommends
+DEF_LOG=$(sed -n 's/^TLANIA_RC_LOG=\${TLANIA_RC_LOG:-\(.*\)}$/\1/p' "$REPO/setup/usr/lib/tlania-email/tlania-webmail-config")
+TMPF=$REPO/debian/tlania-email-admin.tmpfiles
+check "FX-88 default log directory /var/log/tlania-webmail (never /var/log/roundcube)" test "$DEF_LOG" = /var/log/tlania-webmail
+check "FX-88 tmpfiles: log directory asterisk:www-data 2770" grep -qx "d $DEF_LOG 2770 asterisk www-data -" "$TMPF"
+check "FX-88 tmpfiles: errors.log 0660 asterisk:www-data (the www-data Roundcube jobs append too)" \
+    grep -qx "f $DEF_LOG/errors.log 0660 asterisk www-data -" "$TMPF"
+LR=$REPO/setup/etc/logrotate.d/tlania-webmail
+check "FX-88 logrotate: the Tlania webmail logs, rotated as asterisk:www-data" \
+    sh -c "grep -qx '$DEF_LOG/\*.log {' '$LR' && grep -qx '    su asterisk www-data' '$LR' && grep -qx '    create 0660 asterisk www-data' '$LR'"
+check "FX-88 logrotate file shipped" grep -qE '^setup/etc/logrotate.d/tlania-webmail +etc/logrotate.d$' "$REPO/debian/tlania-email-admin.install"
+check "FX-88 Recommends roundcube-plugins next to roundcube" \
+    sh -c "sed -n '/^Recommends:/,/^[A-Z]/p' '$REPO/debian/control' | grep -qE '(^|[ ,])roundcube-plugins(,|\$)'"
 # FX-79: the jail is written only while it is ours (first line is the marker), never through
 # a symlink, atomically (temp file in jail.d, mv -T) and only when its content changed;
 # fail2ban is reloaded only when the jail was written
@@ -140,15 +178,17 @@ done
 rm -f "$C"
 err=$(PATH=$S/nose run 2>&1 >/dev/null); rc=$?
 check "no SELinux tools: exit 0, no stderr ($err)" sh -c "[ $rc -eq 0 ] && [ -z '$err' ] && grep -q 'Tlania webmail' '$C'"
-# Roundcube directories from the platform layer (dir.roundcube_share/etc/log) when not overridden
+# Roundcube directories from the platform layer (dir.roundcube_share/etc) when not overridden;
+# FX-88: the logs go to the Tlania log directory (TLANIA_RC_LOG), never dir.roundcube_log
 sed -e "s|^dir.roundcube_share=.*|dir.roundcube_share=$S/rc|" -e "s|^dir.roundcube_etc=.*|dir.roundcube_etc=$S/etc|" \
-    -e "s|^dir.roundcube_log=.*|dir.roundcube_log=$S/rclog|" "$PF_DEB" > "$S/pf-rc.conf"
+    -e "s|^dir.roundcube_log=.*|dir.roundcube_log=$S/rclog-dist|" "$PF_DEB" > "$S/pf-rc.conf"
 rm -f "$C"
 TLANIA_RC_ETC=$S/trc TLANIA_CONF=$S/tlania.conf MARIADB=$S/bin/mariadb SPOOL_DIR=$S/spool USERMOD=$S/bin/usermod SYSTEMCTL=$S/bin/systemctl \
-    F2B_ETC=$S/f2b TLANIA_WEBMAIL_USER=nosuchuser-webmail TLANIA_PLATFORM_FILE=$S/pf-rc.conf bash "$SCRIPT" >/dev/null 2>&1
+    F2B_ETC=$S/f2b TLANIA_WEBMAIL_USER=nosuchuser-webmail TLANIA_RC_LOG=$S/rclog TLANIA_PLATFORM_FILE=$S/pf-rc.conf bash "$SCRIPT" >/dev/null 2>&1
 check "Roundcube dirs from the platform layer: Tlania config written" grep -q 'Tlania webmail' "$C"
 check "Roundcube dirs from the platform layer: dir.roundcube_etc config untouched" cmp -s "$S/etc/config.inc.php" "$S/dist.orig"
-check "Roundcube dirs from the platform layer: jail reads dir.roundcube_log" grep -qx "logpath = $S/rclog/userlogins.log" "$S/f2b/jail.d/tlania-webmail.conf"
+check "FX-88 the jail reads the Tlania log directory, not dir.roundcube_log" grep -qx "logpath = $S/rclog/userlogins.log" "$S/f2b/jail.d/tlania-webmail.conf"
+check "FX-88 nothing created in dir.roundcube_log" test ! -e "$S/rclog-dist"
 # a platform key that cannot be read: exit 2, nothing done
 grep -v '^group.web=' "$PF_DEB" > "$S/pf-nogroup.conf"
 cp "$C" "$S/c.before"; : > "$S/calls.log"

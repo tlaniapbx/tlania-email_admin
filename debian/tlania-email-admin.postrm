@@ -4,7 +4,8 @@
 # helpers wrote at run time (their scripts are gone). purge asks the framework pass to delete
 # email.db (db.info) and the module record, gives /etc/imapd.conf and /etc/cyrus.conf back
 # to cyrus-common (the edited copies of this package are deleted and the diversions removed)
-# and deletes the backups tlania-email-config made (*.tlania-orig). Never deleted: the
+# and deletes the backups tlania-email-config made (*.tlania-orig) and the webmail logs
+# (/var/log/tlania-webmail, FX-88). Never deleted: the
 # mailboxes (/var/spool/cyrus, /var/lib/cyrus), the sasldb, main.cf, master.cf and the
 # Postfix maps (virtual, network_table), which hold the mail data of the administrator.
 # Nothing else is assumed installed here (R4): literal paths and units.
@@ -30,6 +31,8 @@ case "$1" in
         # with the module databases only if the administrator drops it)
         rm -f /etc/tlania/roundcube/config.inc.php
         rmdir /etc/tlania/roundcube 2>/dev/null || true
+        # FX-88: the Roundcube logs of the webmail (tmpfiles.d entry of this package)
+        rm -rf /var/log/tlania-webmail
         # FX-78: the fail2ban jail tlania-webmail-config wrote, only while its first line is
         # the marker of that script (the whole line, FX-80); a symlink or a file an administrator
         # replaced is kept

@@ -12,7 +12,8 @@
 #   email.db kept; reinstall: "update", never "install";
 #   purge: email.db and record gone, cyrus-common files given back unmodified, backups gone;
 #   the fail2ban jail tlania-webmail-config wrote gone, one an administrator replaced kept
-#   (FX-80: also one whose first line only contains the marker);
+#   (FX-80: also one whose first line only contains the marker); the webmail logs
+#   /var/log/tlania-webmail kept on remove, gone on purge (FX-88);
 #   the sasldb entry, the mailbox and main.cf survive.
 # Packages: $TLANIA_DEB_DIR. Fails, never skips, when unset or not root.
 set -u
@@ -69,6 +70,11 @@ check "menu email_admin present" '[ "$(menu email_admin)" = 1 ]'
 check "email.db installed" '[ -f /var/www/db/email.db ]'
 check "record = installed version" '[ "$(cat "$STATE/$P.version" 2>/dev/null)" = "$ver" ]'
 check "webmail drop-in enabled" '[ -L /etc/apache2/conf-enabled/zz-tlania-webmail.conf ]'
+# FX-88: the Roundcube log directory the PHP pool user (asterisk) writes, from the tmpfiles.d
+# entry of the package; errors.log appendable by the www-data Roundcube jobs too
+check "FX-88 /var/log/tlania-webmail asterisk:www-data 2770" '[ "$(stat -c "%U:%G %a" /var/log/tlania-webmail)" = "asterisk:www-data 2770" ]'
+check "FX-88 errors.log asterisk:www-data 0660" '[ "$(stat -c "%U:%G %a" /var/log/tlania-webmail/errors.log)" = "asterisk:www-data 660" ]'
+check "FX-88 logrotate file valid (logrotate -d)" 'logrotate -d /etc/logrotate.d/tlania-webmail >/dev/null 2>&1'
 
 # what the package leaves (FX-46): the sasldb closed and the dpkg statoverride sasl2-bin
 # registered ("root sasl 660") agreeing with it, so no dpkg-statoverride --update reopens it
@@ -183,6 +189,7 @@ check "remove: run-time crons deleted" '[ ! -e /etc/cron.d/vacations ] && [ ! -e
 check "remove: diversions and Cyrus configuration kept" '[ "$(dpkg-divert --listpackage "$IMAPD")" = "$P" ] && [ "$(md5 "$IMAPD")" = "$i1" ]'
 check "remove: sasldb entry and mailbox kept" 'sasl_has && [ -f "$SEED/1." ]'
 check "remove: email.db and its rows kept" '[ "$(sqlite3 /var/www/db/email.db "select v from w6_seed")" = keep ]'
+check "FX-88 remove: webmail logs kept" '[ -d /var/log/tlania-webmail ]'
 n=$(lines)
 dpkg -i "$deb" > "$T/again.log" 2>&1
 check "reinstall after remove: update, never install" 'tail -n +$((n + 1)) "$LOG" | grep -q "$P update ok" && ! tail -n +$((n + 1)) "$LOG" | grep -q "$P install"'
@@ -206,6 +213,7 @@ done
 check "purge: *.tlania-orig backups gone" '! ls /etc/imapd.conf.tlania-orig /etc/cyrus.conf.tlania-orig /etc/postfix/main.cf.tlania-orig 2>/dev/null | grep -q .'
 check "purge: sasldb entry and mailbox survive" 'sasl_has && [ -f "$SEED/1." ]'
 check "purge: Roundcube settings of tlania-webmail-config gone" '[ ! -e /etc/tlania/roundcube/config.inc.php ]'
+check "FX-88 purge: webmail log directory gone" '[ ! -e /var/log/tlania-webmail ]'
 check "purge: main.cf kept (Postfix data of the administrator)" '[ "$(postconf -h virtual_transport)" = lmtp:unix:/run/cyrus/socket/lmtp ]'
 check "purge: a fail2ban jail changed by the administrator (no marker) is kept and reported" \
     '[ "$(cat "$JAIL")" = "$(printf "[roundcube-auth]\nenabled = 1\nmaxretry = 3")" ] && grep -qF "$JAIL" "$T/purge.log"'

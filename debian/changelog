@@ -1,3 +1,27 @@
+tlania-email-admin (5.0.0.28) trixie; urgency=medium
+
+  * FX-88: requests to the webmail (/mail/) no longer write PHP warnings to
+    the pool log /var/log/tlania-php/error.log.
+    - Roundcube plugins archive and zipdownload are enabled only when their
+      files are installed; roundcube-plugins is a new Recommends next to
+      roundcube (a Depends would pull Roundcube onto systems without the
+      webmail). The package trigger on /usr/share/roundcube rewrites the
+      list when roundcube-plugins is installed or removed.
+    - Roundcube logs to /var/log/tlania-webmail (asterisk:www-data 2770,
+      tmpfiles.d; errors.log 0660 for the www-data Roundcube jobs; rotated
+      by /etc/logrotate.d/tlania-webmail) instead of /var/log/roundcube
+      (www-data:adm 0750), which the pool user asterisk cannot write. The
+      fail2ban jail roundcube-auth follows the new userlogins.log. Purge
+      deletes the directory.
+    - The Tlania Roundcube settings leave E_DEPRECATED out of
+      error_reporting for Roundcube's own requests (PHP 8.4 deprecates the
+      session_set_save_handler() callbacks of Debian's Roundcube 1.6). It is
+      a runtime setting that lasts one request; warnings and errors are
+      still logged and other pages of the pool keep E_ALL. Apache's
+      php_admin_value has no effect with PHP-FPM.
+
+ -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Mon, 23 Nov 2026 17:00:00 +0000
+
 tlania-email-admin (5.0.0.27) trixie; urgency=medium
 
   * FX-80: the purge removes the fail2ban jail only when its whole first

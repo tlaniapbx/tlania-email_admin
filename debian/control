@@ -30,6 +30,7 @@ Depends: ${misc:Depends},
          tlania-config-helpers (>= 5.0.0.10),
          tlania-framework (>= 5.0.0.31)
 Recommends: roundcube,
+            roundcube-plugins,
             spamassassin
 Description: email module of the Tlania web interface
  Adds the Email menu to the Tlania web interface: mail domains and

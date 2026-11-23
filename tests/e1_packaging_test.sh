@@ -99,7 +99,7 @@ for p in tlania-framework tlania-config-helpers postfix postfix-lmdb cyrus-imapd
     deb_check "Depends names $p" 'tr "," "\n" <<< "$dep" | grep -qE "^ *$p( |\$)"'
 done
 deb_check "Depends tlania-framework (>= 5.0.0.31) (corrected module trigger)" 'grep -q "tlania-framework (>= 5.0.0.31)" <<< "$dep"'
-for p in roundcube spamassassin; do
+for p in roundcube roundcube-plugins spamassassin; do
     deb_check "Recommends $p (not a hard dependency)" 'field Recommends | tr "," "\n" | grep -qE "^ *$p\$" && ! tr "," "\n" <<< "$dep" | grep -qE "^ *$p\$"'
 done
 deb_check "no rsyslog, php-imap, mailman, saslauthd or EL name" \
@@ -135,8 +135,13 @@ deb_check "stats timer and service in /usr/lib/systemd/system, no stats cron" \
     'has /usr/lib/systemd/system/tlania-postfix-stats.timer && has /usr/lib/systemd/system/tlania-postfix-stats.service && ! grep -q "cron.d/postfix_stats" "$T/list"'
 deb_check "postinst enables and starts the stats timer (debhelper)" 'grep -q "tlania-postfix-stats.timer" "$T/ctl/postinst"'
 deb_check "no runtime cron shipped (vacations, checkSpamFolder)" '! grep -Eq "cron.d/(vacations|checkSpamFolder)" "$T/list"'
-deb_check "conffiles: the webmail drop-in only" \
-    '[ "$(sort "$T/ctl/conffiles" | xargs)" = "/etc/apache2/conf-available/zz-tlania-webmail.conf" ]'
+deb_check "conffiles: the webmail drop-in and its logrotate file only" \
+    '[ "$(sort "$T/ctl/conffiles" | xargs)" = "/etc/apache2/conf-available/zz-tlania-webmail.conf /etc/logrotate.d/tlania-webmail" ]'
+# FX-88: the Roundcube log directory the PHP pool user can write, created by tmpfiles.d
+deb_check "FX-88 tmpfiles.d/tlania-email-admin.conf 0644: /var/log/tlania-webmail asterisk:www-data 2770" \
+    '[ "$(mode /usr/lib/tmpfiles.d/tlania-email-admin.conf)" = -rw-r--r-- ] && grep -qx "d /var/log/tlania-webmail 2770 asterisk www-data -" "$T/root/usr/lib/tmpfiles.d/tlania-email-admin.conf"'
+deb_check "FX-88 postinst creates the tmpfiles.d entries (debhelper)" 'grep -q "systemd-tmpfiles .*--create tlania-email-admin.conf" "$T/ctl/postinst"'
+deb_check "FX-88 logrotate file 0644" '[ "$(mode /etc/logrotate.d/tlania-webmail)" = -rw-r--r-- ]'
 # T15.5 B5: cyrus-common starts Cyrus with its stock cyrus.conf (nntp without cyrus-nntpd) before
 # this postinst diverts it; the drop-in skips that start until the diverted copy exists
 DI=/usr/lib/systemd/system/cyrus-imapd.service.d/tlania-email.conf
@@ -191,5 +196,7 @@ deb_check "postrm purge: files the purge request and activates the module trigge
     'grep -q "\$PKG.purge" "$T/ctl/postrm" && grep -q "dpkg-trigger --no-await /usr/share/tlania/module_installer" "$T/ctl/postrm"'
 deb_check "postrm purge: deletes the generated Roundcube settings /etc/tlania/roundcube/config.inc.php" \
     'grep -q "rm -f /etc/tlania/roundcube/config.inc.php" "$T/ctl/postrm"'
+deb_check "FX-88 postrm purge (only): deletes the webmail logs /var/log/tlania-webmail" \
+    'sed -n "/^    purge)/,/;;/p" "$T/ctl/postrm" | grep -q "rm -rf /var/log/tlania-webmail" && ! sed -n "/^    remove)/,/;;/p" "$T/ctl/postrm" | grep -q tlania-webmail'
 deb_check "postrm: no platform layer (it may be gone at purge, R4)" '! grep -q "platform.sh" "$T/ctl/postrm"'
 finish

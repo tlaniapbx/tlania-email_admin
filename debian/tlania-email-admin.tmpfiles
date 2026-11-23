@@ -1,0 +1,7 @@
+# FX-88: the Roundcube log directory of the Tlania webmail ($config['log_dir'] of
+# /etc/tlania/roundcube/config.inc.php, written by tlania-webmail-config). The PHP pool runs as
+# asterisk and cannot write the distribution /var/log/roundcube (www-data:adm 0750); the
+# roundcube-gc and roundcube-cleandb jobs run as www-data: group www-data, setgid, and errors.log
+# writable by both. Rotated by /etc/logrotate.d/tlania-webmail.
+d /var/log/tlania-webmail 2770 asterisk www-data -
+f /var/log/tlania-webmail/errors.log 0660 asterisk www-data -
