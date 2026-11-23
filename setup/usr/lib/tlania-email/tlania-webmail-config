@@ -148,8 +148,14 @@ mysql_root() {
 
 setup_database() {
     if ! mysql_root -N -e 'SELECT 1' >/dev/null 2>&1; then
-        # MariaDB aún no está en ejecución: firstboot ejecuta esto de nuevo una vez que lo esté
-        if [ -d "$SPOOL_DIR" ]; then
+        # MariaDB aún no está en ejecución: firstboot ejecuta esto de nuevo una vez que lo esté.
+        # The spool belongs to tlania-firstboot (a Recommends of the framework); configured
+        # before it is unpacked, or without it, the directory is created like its .dirs and
+        # like tlania-dbprocess does (T18.5 follow-up). A symlink is never written through.
+        if [ ! -e "$SPOOL_DIR" ] && [ ! -L "$SPOOL_DIR" ]; then
+            mkdir -p -m 0755 "$SPOOL_DIR" 2>/dev/null || true
+        fi
+        if [ -d "$SPOOL_DIR" ] && [ ! -L "$SPOOL_DIR" ]; then
             printf '#!/bin/bash\nexec %q\n' "$(readlink -f "$0")" > "$SPOOL_DIR/roundcubedb_webmail.sh"
             echo "tlania-webmail-config: MariaDB is not running, database setup queued for firstboot"
             return 0

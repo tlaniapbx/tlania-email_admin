@@ -1,3 +1,14 @@
+tlania-email-admin (5.0.0.21) trixie; urgency=medium
+
+  * T18.5 follow-up: tlania-webmail-config creates the firstboot spool
+    /var/spool/tlania-mysqldbscripts (0755, like tlania-firstboot's .dirs
+    and tlania-dbprocess) when it is missing, so the webmail database job
+    is queued even when this package is configured before tlania-firstboot
+    (a Recommends of the framework) is unpacked; a symlinked spool is
+    refused, never written through.
+
+ -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Mon, 23 Nov 2026 01:50:00 +0000
+
 tlania-email-admin (5.0.0.20) trixie; urgency=medium
 
   * T18.5 D3: Cyrus offers STARTTLS on 143 and IMAPS/POP3S on 993/995

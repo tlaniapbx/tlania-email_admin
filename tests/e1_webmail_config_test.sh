@@ -195,6 +195,23 @@ run >/dev/null 2>&1
 check "customized config: database user password not changed" sh -c "! grep -q 'ALTER USER' '$S/mariadb.log'"
 check "customized config: file untouched" grep -q "roundcube:$pw@localhost" "$C"
 
+# 4b. T18.5 follow-up: the spool directory belongs to tlania-firstboot (a Recommends of the
+# framework, not a Depends). Configured before tlania-firstboot is unpacked (same apt run) or
+# without it, the job was dropped ("database not configured") and the webmail database was never
+# set up. The directory is created like firstboot's .dirs (and like tlania-dbprocess does).
+mv "$C" "$S/c.saved"   # a fresh install (the file above is customized: no database step)
+rm -rf "$S/spool"; db_was_up=0; [ -f "$S/db_up" ] && db_was_up=1; rm -f "$S/db_up"
+out=$(run 2>&1); rc=$?
+check "no spool directory, MariaDB down: exit 0 ($out)" test $rc -eq 0
+check "no spool directory: created as a directory, mode 0755" sh -c "[ -d '$S/spool' ] && [ ! -L '$S/spool' ] && [ \"\$(stat -c %a '$S/spool')\" = 755 ]"
+check "no spool directory: firstboot job queued" test -f "$S/spool/roundcubedb_webmail.sh"
+rm -rf "$S/spool"; mkdir "$S/spool-target"; ln -s "$S/spool-target" "$S/spool"
+out=$(run 2>&1); rc=$?
+check "spool path is a symlink: nothing written through it, reported" sh -c "[ $rc -ne 0 ] && [ -z \"\$(ls -A '$S/spool-target')\" ]"
+rm -f "$S/spool"; rmdir "$S/spool-target"; mkdir "$S/spool"
+[ $db_was_up -eq 1 ] && touch "$S/db_up"
+mv -f "$S/c.saved" "$C"
+
 # 5. sin la acción del firewall de Tlania no se escribe ningún jail (fail2ban lo haría fallar)
 rm -f "$S/f2b/jail.d/tlania-webmail.conf" "$S/f2b/action.d/nftables-tlania.conf"
 run >/dev/null 2>&1
