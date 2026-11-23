@@ -51,6 +51,9 @@ check "tlania-email-config: postmap lmdb" grep -q 'POSTMAP" "lmdb:' "$REPO/setup
 check "sysusers: spamfilter user" grep -Eq '^u spamfilter ' "$REPO/debian/tlania-email-admin.tlania-email.sysusers"
 # submission smtpd (user postfix) reads /etc/sasldb2, root:sasl 0640 on Debian
 check "sysusers: postfix in group sasl" grep -Eq '^m postfix sasl$' "$REPO/debian/tlania-email-admin.tlania-email.sysusers"
+# T18.5 D3: Cyrus reads the platform TLS key (root:ssl-cert 0640) for STARTTLS, imaps and pop3s
+check "sysusers: cyrus in group ssl-cert (group.tls_key)" grep -Eq '^m cyrus ssl-cert$' "$REPO/debian/tlania-email-admin.tlania-email.sysusers"
+check "Depends: ssl-cert (creates the ssl-cert group)" grep -Eq '^[[:space:]]+ssl-cert,$' "$REPO/debian/control"
 check "stats service runs /usr/share/tlania/email/postfix_stats.php" grep -qx 'ExecStart=/usr/bin/php -q /usr/share/tlania/email/postfix_stats.php' "$REPO/debian/tlania-email-admin.tlania-postfix-stats.service"
 check "stats timer: hourly at minute 01 (as the former cron entry)" grep -qx 'OnCalendar=\*-\*-\* \*:01:00' "$REPO/debian/tlania-email-admin.tlania-postfix-stats.timer"
 refute "no stats cron file left (lintian missing-systemd-timer-for-cron-script)" test -e "$REPO/setup/stats/postfix_stats.cron"
@@ -134,6 +137,13 @@ deb_check "postinst enables and starts the stats timer (debhelper)" 'grep -q "tl
 deb_check "no runtime cron shipped (vacations, checkSpamFolder)" '! grep -Eq "cron.d/(vacations|checkSpamFolder)" "$T/list"'
 deb_check "conffiles: the webmail drop-in only" \
     '[ "$(sort "$T/ctl/conffiles" | xargs)" = "/etc/apache2/conf-available/zz-tlania-webmail.conf" ]'
+# T15.5 B5: cyrus-common starts Cyrus with its stock cyrus.conf (nntp without cyrus-nntpd) before
+# this postinst diverts it; the drop-in skips that start until the diverted copy exists
+DI=/usr/lib/systemd/system/cyrus-imapd.service.d/tlania-email.conf
+deb_check "cyrus-imapd.service drop-in 0644: start skipped until the stock cyrus.conf is diverted (no failed unit during the install)" \
+    '[ "$(mode $DI)" = -rw-r--r-- ] && [ "$(grep -v "^#" "$T/root$DI" | grep -v "^\$" | xargs)" = "[Unit] ConditionPathExists=/etc/cyrus.conf.cyrus-common" ]'
+deb_check "the drop-in condition names the diversion the postinst makes of file.cyrus_conf (/etc/cyrus.conf)" \
+    'grep -q "\-\-divert \"\$1.cyrus-common\"" "$T/ctl/postinst" && [ "$(sed -n "s/^file.cyrus_conf=//p" /usr/share/tlania/platform.d/debian13.conf 2>/dev/null || echo /etc/cyrus.conf)" = /etc/cyrus.conf ]'
 for u in roundcube-gc roundcube-cleandb; do
     deb_check "$u.service drop-in: the Roundcube jobs read the Tlania settings (roundcubedb)" \
         'grep -qx "Environment=RCUBE_CONFIG_PATH=/var/lib/roundcube/config:/etc/tlania/roundcube" "$T/root/usr/lib/systemd/system/$u.service.d/tlania-webmail.conf"'

@@ -1,3 +1,14 @@
+tlania-email-admin (5.0.0.19) trixie; urgency=medium
+
+  * T15.5 B5: drop-in cyrus-imapd.service.d/tlania-email.conf: Cyrus starts
+    only once this package has put its cyrus.conf in place (the diverted
+    stock file /etc/cyrus.conf.cyrus-common exists). cyrus-common started it
+    with its stock cyrus.conf during the install, where nntpd (cyrus-nntpd,
+    not installed) made cyrmaster fail ("cannot find executable for service
+    'nntp'"); the unit is now skipped there and started by this postinst.
+
+ -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Sun, 22 Nov 2026 23:30:00 +0000
+
 tlania-email-admin (5.0.0.18) trixie; urgency=medium
 
   * First Debian package (Phase 15, T15.4f). Version 5.0.0.18 continues the
