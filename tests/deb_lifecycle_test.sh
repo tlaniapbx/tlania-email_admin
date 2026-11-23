@@ -5,6 +5,8 @@
 # .github/ci/deb13.sh installed (with tlania-framework) and leaves it installed:
 #   install: imapd.conf/cyrus.conf diverted, the cyrus-common copies byte-identical to their
 #   conffile, Tlania settings applied, users, menus, email.db, record;
+#   upgrade old -> new: a message delivered over LMTP to a Cyrus mailbox is read over IMAP
+#   before and after the upgrade (Cyrus restarted on the new configuration);
 #   reinstall: idempotent (imapd.conf, cyrus.conf, master.cf byte-identical);
 #   remove: menus gone; run-time crons deleted; mail configuration, sasldb entry, mailbox and
 #   email.db kept; reinstall: "update", never "install";
@@ -75,6 +77,90 @@ check "dpkg statoverride of the sasldb is root sasl 640" '[ "$(dpkg-statoverride
 echo 'Seed-Pass-1' | saslpasswd2 -p -c -f "$SASLDB" -u example.test alice
 install -d -o cyrus -g mail "$SEED"; echo seed > "$SEED/1."; chown cyrus:mail "$SEED/1."
 check "seed: sasldb entry alice@example.test" 'sasl_has'
+
+# --- mail across an upgrade (old -> new) ----------------------------------------------------
+# A message delivered over LMTP (the Postfix virtual_transport) to a real Cyrus mailbox is
+# read over IMAP with the user's sasldb password before and after the upgrade. The "old"
+# package is the built one repacked with a lower version, so dpkg runs the real upgrade
+# path (preinst upgrade, old prerm upgrade, postinst configure <old>). Cyrus is started here
+# when nothing listens on 143 (no systemd in the CI container) and restarted after the
+# upgrade, so the read goes through the configuration the new package left.
+old=$T/old; dpkg-deb -R "$deb" "$old"
+sed -i "s/^Version: .*/Version: ${ver}~w6old/" "$old/DEBIAN/control"
+dpkg-deb -b "$old" "$T/old.deb" > /dev/null 2>&1
+ADMPW=w6-$$-$RANDOM$RANDOM; CYRPID=$T/cyrmaster.pid
+# a mail user of its own per run (a re-run never meets a mailbox left by an earlier one)
+MUSER=w6m$$r$RANDOM; MUSERPW=w6-$RANDOM$RANDOM-u; MBOX=user/$MUSER@example.test
+imap_up() { python3 -c 'import socket; socket.create_connection(("127.0.0.1", 143), 2).close()' 2>/dev/null; }
+cyrus_start() {
+    install -d -o cyrus -g mail /run/cyrus /run/cyrus/socket
+    /usr/sbin/cyrmaster -d -p "$CYRPID" < /dev/null > /dev/null 2>&1
+    for _ in $(seq 1 30); do imap_up && [ -S /run/cyrus/socket/lmtp ] && return 0; sleep 1; done; return 1
+}
+cyrus_stop() {
+    [ -f "$CYRPID" ] || return 0
+    kill "$(cat "$CYRPID")" 2> /dev/null
+    for _ in $(seq 1 30); do imap_up || break; sleep 1; done; rm -f "$CYRPID"
+}
+cyrus_restart() {
+    if [ -f "$CYRPID" ]; then cyrus_stop; cyrus_start; else systemctl restart cyrus-imapd; fi
+    for _ in $(seq 1 30); do imap_up && return 0; sleep 1; done; return 1
+}
+trap 'cyrus_stop; rm -rf "$T"' EXIT
+mailpy() { # <action>: admin-create | deliver | read | admin-delete (passwords through the environment)
+    ADMPW=$ADMPW USERPW=$MUSERPW MUSER=$MUSER@example.test MBOX=$MBOX timeout 60 python3 - "$1" <<'PY'
+import imaplib, os, smtplib, sys
+act, mbox, user = sys.argv[1], os.environ["MBOX"], os.environ["MUSER"]
+if act in ("admin-create", "admin-delete"):
+    a = imaplib.IMAP4("127.0.0.1", 143)
+    a.login("cyrus", os.environ["ADMPW"])
+    if act == "admin-create":
+        typ, _ = a.create(mbox)
+    else:
+        a.setacl(mbox, "cyrus", "lrswipkxtecda"); typ, _ = a.delete(mbox)
+    sys.exit(0 if typ == "OK" else 1)
+if act == "deliver":
+    msg = ("From: w6@example.test\r\nTo: " + user + "\r\nSubject: w6 lifecycle\r\n"
+           "Message-ID: <w6-upgrade@example.test>\r\n\r\nw6-body-token\r\n")
+    l = smtplib.LMTP("/run/cyrus/socket/lmtp")
+    refused = l.sendmail("w6@example.test", [user], msg); l.quit()
+    sys.exit(1 if refused else 0)
+u = imaplib.IMAP4("127.0.0.1", 143)
+u.login(user, os.environ["USERPW"])
+u.select("INBOX", readonly=True)
+typ, d = u.search(None, "HEADER", "Message-ID", "<w6-upgrade@example.test>")
+ids = d[0].split() if typ == "OK" and d and d[0] else []
+if not ids:
+    sys.exit(1)
+typ, d = u.fetch(ids[0], "(BODY.PEEK[TEXT])")
+sys.exit(0 if typ == "OK" and b"w6-body-token" in d[0][1] else 1)
+PY
+}
+dpkg -i "$T/old.deb" > "$T/old.log" 2>&1
+check "old package ${ver}~w6old installed (built package repacked with a lower version)" \
+    '[ "$(status)" = installed ] && [ "$(dpkg-query -W -f="\${Version}" "$P")" = "${ver}~w6old" ]'
+started=no
+if ! imap_up; then cyrus_start && started=yes; fi
+check "Cyrus answers IMAP on 143 and LMTP on /run/cyrus/socket/lmtp (started here: $started)" 'imap_up && [ -S /run/cyrus/socket/lmtp ]'
+# a temporary password for the Cyrus admin; an existing admin account is never overwritten
+if sasldblistusers2 -f "$SASLDB" 2> /dev/null | grep -q "^cyrus@example.com:"; then
+    bad "no Cyrus admin account cyrus@example.com before this test (a test host)"
+else
+    echo "$ADMPW" | saslpasswd2 -p -c -f "$SASLDB" -u example.com cyrus && adm_ours=yes
+fi
+echo "$MUSERPW" | saslpasswd2 -p -c -f "$SASLDB" -u example.test "$MUSER"
+check "old: admin cyrus creates the mailbox $MBOX" 'mailpy admin-create'
+check "old: message delivered over LMTP to $MUSER@example.test" 'mailpy deliver'
+check "old: $MUSER reads the message over IMAP (sasldb password)" 'mailpy read'
+dpkg -i "$deb" > "$T/upgrade.log" 2>&1
+check "upgrade ${ver}~w6old -> $ver succeeds" '[ "$(status)" = installed ] && [ "$(dpkg-query -W -f="\${Version}" "$P")" = "$ver" ]'
+check "upgrade: Cyrus restarted with the new package's configuration" 'cyrus_restart'
+check "upgrade: $MUSER still reads the message over IMAP" 'mailpy read'
+check "upgrade: sasldb entries kept (alice@example.test, $MUSER@example.test)" 'sasl_has && sasldblistusers2 -f "$SASLDB" | grep -q "^$MUSER@example.test:"'
+mailpy admin-delete || echo "note: could not delete $MBOX"
+[ "${adm_ours:-}" = yes ] && saslpasswd2 -d -f "$SASLDB" -u example.com cyrus 2> /dev/null
+saslpasswd2 -d -f "$SASLDB" -u example.test "$MUSER" 2> /dev/null
+[ "$started" = yes ] && cyrus_stop
 
 # --- reinstall (configure with the old version: upgrade mode) -------------------------------
 i1=$(md5 "$IMAPD"); c1=$(md5 "$CYRUS"); m1=$(md5 /etc/postfix/master.cf)
