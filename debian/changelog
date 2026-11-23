@@ -1,3 +1,10 @@
+tlania-email-admin (5.0.0.23) trixie; urgency=medium
+
+  * Maintainer is the official project identity (FX-51); Homepage, Vcs and
+    Source fields point at github.com/tlaniapbx.
+
+ -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Mon, 23 Nov 2026 07:30:00 +0000
+
 tlania-email-admin (5.0.0.22) trixie; urgency=medium
 
   * FX-46: tlania-email-config makes the dpkg statoverride that sasl2-bin
