@@ -1,1 +1,2 @@
 tests/deb_lifecycle_test.sh   # diversions, sasldb, mailboxes and menus through install, remove, purge and reinstall with dpkg
+tests/e1_maps_offline_test.sh  # FX-67: network namespaces (unshare --net, ip link)

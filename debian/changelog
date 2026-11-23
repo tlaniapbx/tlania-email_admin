@@ -1,3 +1,16 @@
+tlania-email-admin (5.0.0.24) trixie; urgency=medium
+
+  * FX-67: the offline ISO install left virtual.lmdb and aliases.lmdb
+    unbuilt (postmap/postalias stop with "could not find any active network
+    interfaces" when not even lo is up), so Postfix answered 451 for the
+    virtual domains. tlania-email-config repeats such a run in a private
+    network namespace whose loopback is up; when that is not possible either,
+    the build is queued for the first boot in the tlania-firstboot spool
+    (zz-postfixmaps_email.sh, new mode "tlania-email-config maps", which also
+    reloads a running Postfix).
+
+ -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Mon, 23 Nov 2026 12:00:00 +0000
+
 tlania-email-admin (5.0.0.23) trixie; urgency=medium
 
   * Maintainer is the official project identity (FX-51); Homepage, Vcs and

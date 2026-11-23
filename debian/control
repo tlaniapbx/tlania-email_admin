@@ -13,6 +13,7 @@ Vcs-Git: https://github.com/tlaniapbx/tlania-email_admin.git -b debian13
 Package: tlania-email-admin
 Architecture: all
 Depends: ${misc:Depends},
+         iproute2,
          cron,
          cyrus-admin,
          cyrus-imapd,

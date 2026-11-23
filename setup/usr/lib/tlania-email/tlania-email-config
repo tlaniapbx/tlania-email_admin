@@ -5,10 +5,13 @@
 # (file.imapd_conf, file.cyrus_conf, file.sasldb, file.sasl_smtpd_conf, group.sasldb) come
 # from the platform layer /usr/share/tlania/platform.sh (tlania-config-helpers).
 #
-# Uso: tlania-email-config install|upgrade
+# Uso: tlania-email-config install|upgrade|maps
 #   install  primera instalación: respalda una vez los archivos originales (*.tlania-orig),
 #            luego aplica cada ajuste "always" e "initial"
 #   upgrade  aplica los ajustes "always"; los "initial" solo cuando no están definidos
+#   maps     only (re)builds the Postfix maps (virtual, aliases) and reloads a running
+#            Postfix: the first-boot retry that install/upgrade queue when a map could not
+#            be built (FX-67)
 #
 # Ambos modos son idempotentes: un archivo se reescribe solo cuando su contenido
 # cambia. Lo ejecuta el %post de tlania-email_admin como root; nunca es accesible
@@ -18,14 +21,14 @@
 # Sobrescrituras para pruebas (entorno): TLANIA_EMAIL_ETC (por defecto /etc; the platform
 # paths under /etc are moved below it), TLANIA_EMAIL_SETTINGS (directorio de ajustes),
 # TLANIA_EMAIL_SASLDB_OWNER (por defecto root:<group.sasldb>), POSTCONF, POSTMAP, POSTALIAS,
-# DPKG_STATOVERRIDE;
+# POSTFIX, DPKG_STATOVERRIDE, UNSHARE, IP, SPOOL_DIR (first-boot spool of tlania-firstboot);
 # TLANIA_PLATFORM_FILE only when not running as root.
 set -u
 
 MODE=${1:-}
 case "$MODE" in
-    install|upgrade) ;;
-    *) echo "Usage: $0 install|upgrade" >&2; exit 2 ;;
+    install|upgrade|maps) ;;
+    *) echo "Usage: $0 install|upgrade|maps" >&2; exit 2 ;;
 esac
 
 ETC=${TLANIA_EMAIL_ETC:-/etc}
@@ -55,6 +58,13 @@ fi
 POSTCONF=${POSTCONF:-/usr/sbin/postconf}
 POSTMAP=${POSTMAP:-/usr/sbin/postmap}
 POSTALIAS=${POSTALIAS:-/usr/sbin/postalias}
+POSTFIX=${POSTFIX:-/usr/sbin/postfix}
+UNSHARE=${UNSHARE:-unshare}
+IP=${IP:-ip}
+SPOOL_DIR=${SPOOL_DIR:-/var/spool/tlania-mysqldbscripts}
+# the first-boot retry of the maps (FX-67); sorts after the other spool scripts, so a retry
+# that fails again does not stop them (tlania-admin-passwords stops at a failing script)
+MAPS_SPOOL=$SPOOL_DIR/zz-postfixmaps_email.sh
 DPKG_STATOVERRIDE=${DPKG_STATOVERRIDE:-dpkg-statoverride}
 
 POSTFIX_DIR=$ETC/postfix
@@ -250,8 +260,41 @@ lmtp_apply() {
     "$POSTCONF" -c "$POSTFIX_DIR" -F lmtp/unix/chroot=n || err "postconf -F lmtp/unix/chroot=n failed"
 }
 
+# postmap/postalias <type:file>: postmap and postalias read main.cf and list the network
+# interfaces of the host on start-up whatever inet_interfaces says; with no active interface
+# (the offline Debian installer, where not even lo is up) they stop with "fatal: could not
+# find any active network interfaces" (FX-67). Such a run is repeated in a private network
+# namespace whose loopback is up: the map file is the same, only the interface list differs.
+postfix_map() {
+    local out
+    out=$("$@" 2>&1) && return 0
+    case "$out" in
+        *"could not find any active network interfaces"*)
+            if "$UNSHARE" --net -- sh -c '"$1" link set lo up && shift && exec "$@"' sh "$IP" "$@" \
+                    >/dev/null 2>&1; then
+                return 0
+            fi ;;
+    esac
+    printf '%s\n' "$out" >&2
+    return 1
+}
+
+# A map that could not be built is built again on the first boot: tlania-firstboot runs the
+# scripts of its spool once MariaDB is up (as tlania-webmail-config queues its database). The
+# spool belongs to tlania-firstboot; without it the directory is created like its .dirs; a
+# symlink is never written through. Returns 1 when nothing could be queued.
+maps_queue() {
+    if [ ! -e "$SPOOL_DIR" ] && [ ! -L "$SPOOL_DIR" ]; then
+        mkdir -p -m 0755 "$SPOOL_DIR" 2>/dev/null || true
+    fi
+    [ -d "$SPOOL_DIR" ] && [ ! -L "$SPOOL_DIR" ] || return 1
+    printf '#!/bin/bash\nexec /bin/bash %q maps\n' "$(readlink -f "$0")" > "$MAPS_SPOOL" || return 1
+    echo "tlania-email-config: Postfix maps not built, queued for firstboot ($MAPS_SPOOL)"
+}
+
 # --- mapas y archivos a los que se refieren los ajustes anteriores ---
 maps_apply() {
+    local failed=0
     if [ ! -e "$NETWORK_TABLE" ]; then
         printf '127.0.0.1/32\n' > "$NETWORK_TABLE" && chmod 0644 "$NETWORK_TABLE" \
             || err "failed to create $NETWORK_TABLE"
@@ -259,9 +302,25 @@ maps_apply() {
     if [ ! -e "$VIRTUAL" ]; then
         : > "$VIRTUAL" && chmod 0644 "$VIRTUAL" || err "failed to create $VIRTUAL"
     fi
-    "$POSTMAP" "lmdb:$VIRTUAL" || err "postmap lmdb:$VIRTUAL failed"
+    postfix_map "$POSTMAP" "lmdb:$VIRTUAL" || { echo "tlania-email-config: postmap lmdb:$VIRTUAL failed" >&2; failed=1; }
     if [ -f "$ALIASES" ] && { [ ! -e "$ALIASES.lmdb" ] || [ "$ALIASES" -nt "$ALIASES.lmdb" ]; }; then
-        "$POSTALIAS" "lmdb:$ALIASES" || err "postalias lmdb:$ALIASES failed"
+        postfix_map "$POSTALIAS" "lmdb:$ALIASES" || { echo "tlania-email-config: postalias lmdb:$ALIASES failed" >&2; failed=1; }
+    fi
+    if [ "$failed" = 1 ]; then
+        # install/upgrade: retried on the first boot; maps (that retry): an error, the spool
+        # script stays for the next run
+        if [ "$MODE" = maps ] || ! maps_queue; then
+            err "Postfix maps not built"
+        fi
+    elif [ "$MODE" = maps ]; then
+        rm -f "$MAPS_SPOOL"
+        # a running Postfix opens the new maps (lookups of a missing map answered 451)
+        if "$POSTFIX" status >/dev/null 2>&1; then
+            "$POSTFIX" reload >/dev/null 2>&1 || err "postfix reload failed"
+        fi
+    else
+        # a retry queued by an earlier run is no longer needed
+        rm -f "$MAPS_SPOOL"
     fi
     # Cuentas y sus contraseñas: legibles por root y el grupo group.sasldb
     # (cyrus es miembro), no legibles por todos.
@@ -299,10 +358,16 @@ hashmaps_apply() {
         newvalue=$(printf '%s' "$value" | sed -E 's/(^|[[:space:],])(hash|btree):/\1lmdb:/g')
         "$POSTCONF" -c "$POSTFIX_DIR" -e "$name = $newvalue" || { err "postconf -e $name failed"; continue; }
         for path in $(printf '%s' "$value" | grep -oE '(hash|btree):[^[:space:],]+' | sed -E 's/^(hash|btree)://'); do
-            [ -f "$path" ] && { "$POSTMAP" "lmdb:$path" || err "postmap lmdb:$path failed"; }
+            [ -f "$path" ] && { postfix_map "$POSTMAP" "lmdb:$path" || err "postmap lmdb:$path failed"; }
         done
     done < <(grep -E '^[A-Za-z_0-9]+[[:space:]]*=.*(hash|btree):' "$MAIN_CF")
 }
+
+if [ "$MODE" = maps ]; then
+    maps_apply
+    [ $errors -eq 0 ] || exit 1
+    exit 0
+fi
 
 # Sistema configurado por el paquete de Issabel 5: este paquete lo reemplaza mediante
 # Obsoletes, así que %post llega con "install". Sus respaldos *-orig son los
