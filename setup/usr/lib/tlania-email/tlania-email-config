@@ -17,7 +17,8 @@
 #
 # Sobrescrituras para pruebas (entorno): TLANIA_EMAIL_ETC (por defecto /etc; the platform
 # paths under /etc are moved below it), TLANIA_EMAIL_SETTINGS (directorio de ajustes),
-# TLANIA_EMAIL_SASLDB_OWNER (por defecto root:<group.sasldb>), POSTCONF, POSTMAP, POSTALIAS;
+# TLANIA_EMAIL_SASLDB_OWNER (por defecto root:<group.sasldb>), POSTCONF, POSTMAP, POSTALIAS,
+# DPKG_STATOVERRIDE;
 # TLANIA_PLATFORM_FILE only when not running as root.
 set -u
 
@@ -54,6 +55,7 @@ fi
 POSTCONF=${POSTCONF:-/usr/sbin/postconf}
 POSTMAP=${POSTMAP:-/usr/sbin/postmap}
 POSTALIAS=${POSTALIAS:-/usr/sbin/postalias}
+DPKG_STATOVERRIDE=${DPKG_STATOVERRIDE:-dpkg-statoverride}
 
 POSTFIX_DIR=$ETC/postfix
 MAIN_CF=$POSTFIX_DIR/main.cf
@@ -265,7 +267,24 @@ maps_apply() {
     # (cyrus es miembro), no legibles por todos.
     if [ -f "$SASLDB" ]; then
         chown "$SASLDB_OWNER" "$SASLDB" && chmod 0640 "$SASLDB" || err "failed to restrict $SASLDB"
+        sasldb_statoverride
     fi
+}
+
+# sasl2-bin registers a dpkg statoverride "root sasl 660" for the sasldb; an override that
+# exists is made to agree with the mode enforced above, so no later dpkg-statoverride --update
+# (or sasl2-bin upgrade) reopens the file. None is added when none exists. A symlinked sasldb
+# is left alone: dpkg-statoverride --update would follow the link.
+sasldb_statoverride() {
+    local cur want
+    [ -L "$SASLDB" ] && return 0
+    command -v "$DPKG_STATOVERRIDE" >/dev/null 2>&1 || return 0
+    cur=$("$DPKG_STATOVERRIDE" --list "$SASLDB" 2>/dev/null) || return 0
+    want="${SASLDB_OWNER%%:*} ${SASLDB_OWNER#*:} 640 $SASLDB"
+    [ "$cur" = "$want" ] && return 0
+    "$DPKG_STATOVERRIDE" --force-statoverride-add --update --add \
+        "${SASLDB_OWNER%%:*}" "${SASLDB_OWNER#*:}" 0640 "$SASLDB" \
+        || err "failed to update the dpkg statoverride of $SASLDB"
 }
 
 # --- mapas de una configuración EL8: el postfix de EL10 no tiene Berkeley DB (hash:,

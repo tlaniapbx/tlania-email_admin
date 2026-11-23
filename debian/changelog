@@ -1,3 +1,15 @@
+tlania-email-admin (5.0.0.22) trixie; urgency=medium
+
+  * FX-46: tlania-email-config makes the dpkg statoverride that sasl2-bin
+    registers for the sasldb ("root sasl 660") agree with the mode it
+    enforces (0640 root:<group.sasldb>), so a later dpkg-statoverride
+    --update or sasl2-bin upgrade no longer reopens the accounts file; no
+    override is added when none exists and a symlinked sasldb is left
+    alone. The lifecycle test checks what the package leaves (mode and
+    override) without re-running tlania-email-config.
+
+ -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Mon, 23 Nov 2026 07:00:00 +0000
+
 tlania-email-admin (5.0.0.21) trixie; urgency=medium
 
   * T18.5 follow-up: tlania-webmail-config creates the firstboot spool

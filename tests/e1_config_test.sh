@@ -41,6 +41,23 @@ sed "s|/usr/share/tlania/platform.sh|$LAYER_SH|g" "$SCRIPT" > "$SCRATCH/tlania-e
 ORIG_SCRIPT=$SCRIPT
 SCRIPT=$SCRATCH/tlania-email-config
 
+# stub of dpkg-statoverride over $STATDB ("owner group mode path" lines): --list PATH and
+# --force-statoverride-add --update --add OWNER GROUP MODE PATH (replaces; logged to calls.log)
+cat > "$BIN/dpkg-statoverride" <<'EOF'
+#!/bin/bash
+db=${STATDB:?}; touch "$db"
+case "$1" in
+    --list) awk -v p="$2" '$4 == p { print; f = 1 } END { exit !f }' "$db" ;;
+    --force-statoverride-add)
+        [ "$2 $3" = "--update --add" ] || exit 2
+        echo "dpkg-statoverride $*" >> "$(dirname "$db")/calls.log"
+        awk -v p="$7" '$4 != p' "$db" > "$db.new"; printf '%s %s %s %s\n' "$4" "$5" "${6#0}" "$7" >> "$db.new"
+        mv "$db.new" "$db" ;;
+    *) exit 2 ;;
+esac
+EOF
+chmod +x "$BIN/dpkg-statoverride"
+
 # stub de postconf: -c DIR [-n] [-h] NAME | -c DIR -e "NAME = VALUE" |
 # -c DIR -h -F SERVICE/TYPE/chroot[=VALUE] (master.cf, 5th column)
 cat > "$BIN/postconf" <<'EOF'
@@ -157,6 +174,7 @@ run() {
     TLANIA_EMAIL_ETC=$etc TLANIA_EMAIL_SETTINGS=$LIBDIR TLANIA_PLATFORM_FILE=${PF:-$PF_EL10} \
         TLANIA_EMAIL_SASLDB_OWNER="$(id -un):$(id -gn)" \
         POSTCONF=$BIN/postconf POSTMAP=$BIN/postmap POSTALIAS=$BIN/postalias \
+        DPKG_STATOVERRIDE=$BIN/dpkg-statoverride STATDB=$etc/statoverride \
         bash "$SCRIPT" "$mode"
 }
 pc() { "$BIN/postconf" -c "$1/postfix" -n -h "$2" 2>/dev/null; }
@@ -371,6 +389,8 @@ EOF
     printf 'postmaster:\troot\n' > "$etc/aliases"
     printf 'sasldb' > "$etc/sasldb2"
     chmod 0660 "$etc/sasldb2"
+    # what sasl2-bin's postinst registers on Debian 13
+    printf 'root sasl 660 %s\n' "$etc/sasldb2" > "$etc/statoverride"
 }
 D=$SCRATCH/etc-deb
 make_etc_deb "$D"
@@ -400,6 +420,10 @@ check "debian: smtpd SASL config is file.sasl_smtpd_conf (postfix/sasl/smtpd.con
 check "debian: smtpd SASL reads the sasldb of file.sasldb" test "$(dsv "$D" sasldb_path)" = "$D/sasldb2"
 check "debian: smtpd SASL auxprop sasldb" test "$(dsv "$D" auxprop_plugin)" = sasldb
 check "debian: sasldb (file.sasldb) restricted to 0640" test "$(stat -c %a "$D/sasldb2")" = 640
+# FX-46: sasl2-bin registers "root sasl 660" for the sasldb; the override follows the enforced
+# mode (0640 root:<group.sasldb>) so a later dpkg-statoverride --update keeps the file closed
+OWN="$(id -un) $(id -gn)"
+check "debian: dpkg statoverride of the sasldb updated to $OWN 640" test "$(cat "$D/statoverride")" = "$OWN 640 $D/sasldb2"
 check "debian: lmtp runs unchrooted (postfix reaches /run/cyrus/socket/lmtp)" grep -Eq '^lmtp[[:space:]]+unix[[:space:]]+-[[:space:]]+-[[:space:]]+n[[:space:]]' "$D/postfix/master.cf"
 check "debian: smtp service keeps its chroot" grep -Eq '^smtp[[:space:]]+inet[[:space:]]+n[[:space:]]+-[[:space:]]+y[[:space:]]' "$D/postfix/master.cf"
 check "debian: submission service added" test "$(grep -Ec '^submission[[:space:]]+inet' "$D/postfix/master.cf")" = 1
@@ -412,6 +436,18 @@ for f in postfix/main.cf postfix/master.cf imapd.conf cyrus.conf postfix/sasl/sm
     check "debian: upgrade after install leaves $f unchanged" cmp -s "$D/$f" "$SCRATCH/dsnap.$(basename "$f")"
 done
 refute "debian: upgrade runs no postconf -e and no master.cf edit" grep -Eq 'postconf -e|chroot=' "$D/calls.log"
+refute "debian: upgrade leaves an agreeing statoverride alone" grep -q 'dpkg-statoverride' "$D/calls.log"
+# no override registered: none is added (the sasldb mode is still enforced)
+N=$SCRATCH/etc-nooverride
+make_etc_deb "$N"; : > "$N/statoverride"
+PF=$PF_DEB run "$N" install >/dev/null 2>&1
+check "debian without a statoverride: none added" test ! -s "$N/statoverride"
+check "debian without a statoverride: sasldb still 0640" test "$(stat -c %a "$N/sasldb2")" = 640
+# a symlinked sasldb: the override is not updated (dpkg-statoverride --update follows the link)
+L=$SCRATCH/etc-symlink
+make_etc_deb "$L"; mv "$L/sasldb2" "$L/sasldb2.real"; ln -s sasldb2.real "$L/sasldb2"
+PF=$PF_DEB run "$L" install >/dev/null 2>&1
+check "debian with a symlinked sasldb: statoverride not updated" test "$(cat "$L/statoverride")" = "root sasl 660 $L/sasldb2"
 # EL10 data: lmtp is not chrooted on EL10; nothing in master.cf is rewritten for it
 refute "EL10 data: no master.cf chroot edit" grep -q 'chroot=' "$E/calls.log"
 # a platform key that cannot be read: exit 2 before any file is touched

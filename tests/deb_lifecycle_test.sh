@@ -66,11 +66,15 @@ check "email.db installed" '[ -f /var/www/db/email.db ]'
 check "record = installed version" '[ "$(cat "$STATE/$P.version" 2>/dev/null)" = "$ver" ]'
 check "webmail drop-in enabled" '[ -L /etc/apache2/conf-enabled/zz-tlania-webmail.conf ]'
 
+# what the package leaves (FX-46): the sasldb closed and the dpkg statoverride sasl2-bin
+# registered ("root sasl 660") agreeing with it, so no dpkg-statoverride --update reopens it
+check "sasldb root:sasl 0640 (accounts not world-readable)" '[ "$(stat -c "%U:%G %a" "$SASLDB")" = "root:sasl 640" ]'
+check "dpkg statoverride of the sasldb is root sasl 640" '[ "$(dpkg-statoverride --list "$SASLDB")" = "root sasl 640 $SASLDB" ]'
+
 # seeds: a SASL account (password through stdin only) and a mailbox directory
 echo 'Seed-Pass-1' | saslpasswd2 -p -c -f "$SASLDB" -u example.test alice
 install -d -o cyrus -g mail "$SEED"; echo seed > "$SEED/1."; chown cyrus:mail "$SEED/1."
 check "seed: sasldb entry alice@example.test" 'sasl_has'
-check "sasldb root:sasl 0640 (accounts not world-readable)" '[ "$(stat -c "%U:%G %a" "$SASLDB")" = "root:sasl 640" ] || { /usr/lib/tlania-email/tlania-email-config upgrade >/dev/null 2>&1; [ "$(stat -c "%U:%G %a" "$SASLDB")" = "root:sasl 640" ]; }'
 
 # --- reinstall (configure with the old version: upgrade mode) -------------------------------
 i1=$(md5 "$IMAPD"); c1=$(md5 "$CYRUS"); m1=$(md5 /etc/postfix/master.cf)
