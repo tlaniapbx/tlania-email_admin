@@ -25,6 +25,7 @@ Depends: ${misc:Depends},
          postfix,
          postfix-lmdb,
          sasl2-bin,
+         ssl-cert,
          tlania-config-helpers (>= 5.0.0.10),
          tlania-framework (>= 5.0.0.31)
 Recommends: roundcube,

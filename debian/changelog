@@ -1,3 +1,11 @@
+tlania-email-admin (5.0.0.20) trixie; urgency=medium
+
+  * T18.5 D3: Cyrus offers STARTTLS on 143 and IMAPS/POP3S on 993/995
+    with the platform certificate (allowstarttls yes, imapd/pop3d TLS
+    services, cyrus in ssl-cert, Depends ssl-cert).
+
+ -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Mon, 23 Nov 2026 01:30:00 +0000
+
 tlania-email-admin (5.0.0.19) trixie; urgency=medium
 
   * T15.5 B5: drop-in cyrus-imapd.service.d/tlania-email.conf: Cyrus starts

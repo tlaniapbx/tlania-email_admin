@@ -343,17 +343,24 @@ admins: cyrus
 sievedir: /var/spool/sieve
 sasl_pwcheck_method: auxprop
 hashimapspool: true
+#tls_server_cert: /etc/ssl/certs/ssl-cert-snakeoil.pem
+#tls_server_key: /etc/ssl/private/ssl-cert-snakeoil.key
 EOF
     cat > "$etc/cyrus.conf" <<'EOF'
 SERVICES {
 	imap		cmd="imapd -U 30" listen="imap" prefork=0 maxchild=100
+	#imaps		cmd="imapd -s -U 30" listen="imaps" prefork=0 maxchild=100
 	pop3		cmd="pop3d -U 30" listen="pop3" prefork=0 maxchild=50
+	#pop3s		cmd="pop3d -s -U 30" listen="pop3s" prefork=0 maxchild=50
 	nntp		cmd="nntpd -U 30" listen="nntp" prefork=0 maxchild=100
 	#nntps		cmd="nntpd -s -U 30" listen="nntps" prefork=0 maxchild=100
 	lmtpunix	cmd="lmtpd" listen="/run/cyrus/socket/lmtp" prefork=0 maxchild=20
 	sieve		cmd="timsieved" listen="localhost:sieve" prefork=0 maxchild=100
 	notify		cmd="notifyd" listen="/run/cyrus/socket/notify" proto="udp" prefork=1
 	http		cmd="httpd -U 30" listen="8008" prefork=0 maxchild=100
+	# proxies that will connect to the backends (Murder frontend, stock comments)
+	#imaps		cmd="proxyd -s" listen="imaps" prefork=0 maxchild=100
+	#pop3s		cmd="pop3proxyd -s" listen="pop3s" prefork=0 maxchild=50
 }
 EOF
     cat > "$etc/postfix/master.cf" <<'EOF'
@@ -377,6 +384,17 @@ refute "debian: Cyrus nntp service disabled (cyrus-nntpd not installed: cyrmaste
 check "debian: commented nntps line left as it was" grep -q '^	#nntps' "$D/cyrus.conf"
 refute "debian: Cyrus http (CalDAV) service disabled" grep -Eq '^[[:space:]]*https?[[:space:]]' "$D/cyrus.conf"
 check "debian: pop3 service kept" grep -Eq '^[[:space:]]*pop3[[:space:]]' "$D/cyrus.conf"
+# T18.5 D3: cyrus-common ships imapd.conf without a server certificate (tls_server_* commented
+# out), so Cyrus offered no STARTTLS on 143 and imaps/pop3s were not started: the platform
+# certificate (file.tls_cert/file.tls_key, the web server's) is used and 993/995 are enabled
+expect_im "$D" tls_server_cert /etc/ssl/tlania/tlania.crt
+expect_im "$D" tls_server_key /etc/ssl/tlania/tlania.key
+# Cyrus 3.10 defaults to allowstarttls: no (no STARTTLS on 143 even with a certificate)
+expect_im "$D" allowstarttls yes
+check "debian: the commented stock tls_server_* lines are left as comments" grep -q '^#tls_server_key: /etc/ssl/private/ssl-cert-snakeoil.key' "$D/imapd.conf"
+check "debian: Cyrus imaps service (993) enabled" grep -Eq '^[[:space:]]*imaps[[:space:]]+cmd="imapd -s -U 30" listen="imaps"' "$D/cyrus.conf"
+check "debian: one imaps and one pop3s service (the Murder proxyd lines stay comments: cyrmaster exits 78 on a duplicate)" test "$(grep -Ec '^[[:space:]]*(imaps|pop3s)[[:space:]]' "$D/cyrus.conf")" = 2
+check "debian: Cyrus pop3s service (995) enabled" grep -Eq '^[[:space:]]*pop3s[[:space:]]+cmd="pop3d -s -U 30" listen="pop3s"' "$D/cyrus.conf"
 dsv() { awk -v k="$2" 'index($0, k ":") == 1 { sub("^" k ":[ \t]*", ""); print }' "$1/postfix/sasl/smtpd.conf"; }
 check "debian: smtpd SASL config is file.sasl_smtpd_conf (postfix/sasl/smtpd.conf)" test -f "$D/postfix/sasl/smtpd.conf"
 check "debian: smtpd SASL reads the sasldb of file.sasldb" test "$(dsv "$D" sasldb_path)" = "$D/sasldb2"

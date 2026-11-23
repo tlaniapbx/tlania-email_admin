@@ -45,6 +45,9 @@ P_IMAPD=$(platform_get file.imapd_conf) || exit 2
 P_CYRUS=$(platform_get file.cyrus_conf) || exit 2
 P_SASLDB=$(platform_get file.sasldb) || exit 2
 P_SMTPD_SASL=$(platform_get file.sasl_smtpd_conf) || exit 2
+# the system certificate (also the web server's): Cyrus STARTTLS, imaps and pop3s (T18.5 D3)
+P_TLS_CERT=$(platform_get file.tls_cert) || exit 2
+P_TLS_KEY=$(platform_get file.tls_key) || exit 2
 if [ -z "${TLANIA_EMAIL_SASLDB_OWNER:-}" ]; then
     SASLDB_GROUP=$(platform_get group.sasldb) || exit 2
 fi
@@ -158,6 +161,14 @@ imapd_apply() {
     done < <(settings_lines "$SETTINGS/imapd.settings" always)
     # the accounts database Cyrus reads (sasldb auxprop): file.sasldb of the platform layer
     imapd_edit "$IMAPD_CONF" sasl_sasldb_path "$P_SASLDB" set
+    # TLS: Debian's cyrus-common ships tls_server_cert/tls_server_key commented out, and without
+    # them Cyrus offers no STARTTLS and imaps/pop3s cannot start. When imapd.conf names no
+    # certificate, the platform's (file.tls_cert, file.tls_key: root:ssl-cert 0640, cyrus is in
+    # ssl-cert through the sysusers file) is used; a certificate already configured is kept.
+    imapd_edit "$IMAPD_CONF" tls_server_cert "$P_TLS_CERT" ifunset
+    imapd_edit "$IMAPD_CONF" tls_server_key "$P_TLS_KEY" ifunset
+    # Cyrus 3.10 does not offer STARTTLS on 143 unless allowstarttls is set (its default is no)
+    imapd_edit "$IMAPD_CONF" allowstarttls yes ifunset
     while IFS= read -r line; do
         key=${line%%:*}; value=${line#*:}; value=${value#"${value%%[![:space:]]*}"}
         if [ "$MODE" = install ]; then
@@ -180,12 +191,16 @@ cyrus_apply() {
         return 1
     fi
     tmp=$(mktemp "$CYRUS_CONF.XXXXXX") || { err "mktemp for $CYRUS_CONF failed"; return 1; }
+    # imaps (993) and pop3s (995) are commented out in Debian's cyrus.conf (EL10 starts them):
+    # they are enabled, with the certificate set in imapd.conf by imapd_apply (T18.5 D3). Only the
+    # imapd/pop3d lines: the commented Murder proxyd lines use the same service names.
     # cyrus.conf may also start the Cyrus httpd (CalDAV/CardDAV; EL10 on [::]:80 and
     # [::]:443, which takes https://localhost (::1) away from Apache) and nntpd (Debian 13:
     # active, but its binary is in cyrus-nntpd, not installed, and cyrmaster then exits with
     # 78/CONFIG): those services are commented out.
     sed -E -e "/^[[:space:]]*lmtpunix[[:space:]]/s#listen=\"[^\"]*\"#listen=\"$LMTP_SOCKET\"#" \
         -e '/^[[:space:]]*(https?|nntps?)[[:space:]]+cmd=/s/^/#tlania-disabled: /' \
+        -e 's/^([[:space:]]*)#[[:space:]]*((imaps[[:space:]]+cmd="imapd|pop3s[[:space:]]+cmd="pop3d)[[:space:]])/\1\2/' \
         "$CYRUS_CONF" > "$tmp" || { rm -f "$tmp"; err "failed to edit $CYRUS_CONF"; return 1; }
     commit_file "$CYRUS_CONF" "$tmp"
 }

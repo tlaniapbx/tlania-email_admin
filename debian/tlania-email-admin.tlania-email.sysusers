@@ -6,3 +6,6 @@ u spamfilter - "Tlania spam filter" / /usr/sbin/nologin
 m postfix mail
 # submission smtpd (user postfix) reads the SASL database, root:sasl 0640 on Debian.
 m postfix sasl
+# Cyrus (imapd, pop3d: STARTTLS, imaps, pop3s) reads the platform TLS key file.tls_key,
+# root:ssl-cert 0640 (group.tls_key; T18.5 D3).
+m cyrus ssl-cert
