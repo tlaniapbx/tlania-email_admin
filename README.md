@@ -48,8 +48,10 @@ de correo en los respaldos) y `my_extension`.
   en `main.cf`, `local.cf`, aliases, virtual, `sasl/passwd`, scripts sieve ni el flujo IMAP);
   las contraseñas nunca van en la línea de comandos; el código root (`cyradm.php`,
   `sieve-php`, validadores) vive en `/usr/share/tlania/libs/email/` y nunca se carga desde
-  `/var/www/html`; `sasldb2` queda `root:mail 0640`; las redes IPv6 del relay van entre
-  corchetes; los formularios llevan token CSRF.
+  `/var/www/html`; la base SASL (`file.sasldb`) queda `root:<group.sasldb>` 0640 (Debian 13:
+  `/etc/sasldb2` `root:sasl 0640`; `sasl2-bin` la crea 0660 y `tlania-email-config` la
+  restringe en cada ejecución); las redes IPv6 del relay van entre corchetes; los formularios
+  llevan token CSRF.
 
 **Pruebas:** `php tests/<nombre>_test.php` (por ejemplo `php tests/e2_account_test.php`) para
 cada archivo `tests/*_test.php`, y `bash tests/e1_config_test.sh` y
