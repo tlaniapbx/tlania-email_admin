@@ -1,3 +1,12 @@
+tlania-email-admin (5.0.0.27) trixie; urgency=medium
+
+  * FX-80: the purge removes the fail2ban jail only when its whole first
+    line is the marker line tlania-webmail-config writes (the same rule the
+    script uses); a first line that merely contains the marker is a jail
+    changed by hand and is kept.
+
+ -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Mon, 23 Nov 2026 16:00:00 +0000
+
 tlania-email-admin (5.0.0.26) trixie; urgency=medium
 
   * FX-79: tlania-webmail-config no longer rewrites

@@ -11,6 +11,9 @@
 set -e
 
 PKG=tlania-email-admin
+# FX-80: the first line tlania-webmail-config writes in its fail2ban jail, compared whole (the
+# script is gone at purge: tests/deb_lifecycle_test.sh checks both stay the same line)
+JAIL_MARKER='# Tlania webmail: written by tlania-webmail-config (tlania-email_admin).'
 
 case "$1" in
     remove)
@@ -28,12 +31,13 @@ case "$1" in
         rm -f /etc/tlania/roundcube/config.inc.php
         rmdir /etc/tlania/roundcube 2>/dev/null || true
         # FX-78: the fail2ban jail tlania-webmail-config wrote, only while its first line is
-        # the marker of that script; a symlink or a file an administrator replaced is kept
+        # the marker of that script (the whole line, FX-80); a symlink or a file an administrator
+        # replaced is kept
         jail=/etc/fail2ban/jail.d/tlania-webmail.conf
         if [ -L "$jail" ]; then
             echo "$PKG: $jail is a symbolic link: kept" >&2
         elif [ -f "$jail" ]; then
-            if head -n 1 "$jail" | grep -qF 'Tlania webmail: written by tlania-webmail-config'; then
+            if [ "$(head -n 1 "$jail")" = "$JAIL_MARKER" ]; then
                 rm -f "$jail"
                 if command -v fail2ban-client >/dev/null && fail2ban-client ping >/dev/null 2>&1; then
                     fail2ban-client reload >/dev/null 2>&1 || true

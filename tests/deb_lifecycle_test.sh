@@ -11,7 +11,8 @@
 #   remove: menus gone; run-time crons deleted; mail configuration, sasldb entry, mailbox and
 #   email.db kept; reinstall: "update", never "install";
 #   purge: email.db and record gone, cyrus-common files given back unmodified, backups gone;
-#   the fail2ban jail tlania-webmail-config wrote gone, one an administrator replaced kept;
+#   the fail2ban jail tlania-webmail-config wrote gone, one an administrator replaced kept
+#   (FX-80: also one whose first line only contains the marker);
 #   the sasldb entry, the mailbox and main.cf survive.
 # Packages: $TLANIA_DEB_DIR. Fails, never skips, when unset or not root.
 set -u
@@ -223,6 +224,19 @@ check "purge: the fail2ban jail written by tlania-webmail-config is removed" '[ 
 n=$(lines)
 dpkg -i "$deb" > "$T/fresh2.log" 2>&1
 check "install after the second purge: install ok" '[ "$(status)" = installed ] && tail -n +$((n + 1)) "$LOG" | grep -q "$P install ok"'
+# FX-80: the marker is the whole first line: the postrm's line is the generator's, and a first
+# line that only contains it (here after a prefix) is a jail changed by hand: kept
+check "postrm compares the jail with the generator's marker line" \
+    'grep -qxF "JAIL_MARKER='"'"'$JAIL_MARK'"'"'" /var/lib/dpkg/info/$P.postrm'
+printf '# copy of: %s\n[roundcube-auth]\nenabled = 1\n' "$JAIL_MARK" > "$JAIL"
+cp "$JAIL" "$T/jail.prefixed"
+dpkg --purge "$P" > "$T/purge3.log" 2>&1
+check "purge: a jail whose first line has the marker after a prefix is kept and reported" \
+    '[ -z "$(status)" ] && cmp -s "$JAIL" "$T/jail.prefixed" && grep -qF "$JAIL was changed by hand: kept" "$T/purge3.log"'
+rm -f "$JAIL"
+n=$(lines)
+dpkg -i "$deb" > "$T/fresh3.log" 2>&1
+check "install after the third purge: install ok" '[ "$(status)" = installed ] && tail -n +$((n + 1)) "$LOG" | grep -q "$P install ok"'
 check "tlania-module-sync --check exits 0 at the end" 'tlania-module-sync --check >/dev/null'
 saslpasswd2 -d -f "$SASLDB" -u example.test alice 2>/dev/null
 rm -rf "$SEED"
