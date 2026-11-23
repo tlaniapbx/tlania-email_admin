@@ -140,6 +140,9 @@ deb_check "conffiles: the webmail drop-in and its logrotate file only" \
 # FX-88: the Roundcube log directory the PHP pool user can write, created by tmpfiles.d
 deb_check "FX-88 tmpfiles.d/tlania-email-admin.conf 0644: /var/log/tlania-webmail asterisk:www-data 2770" \
     '[ "$(mode /usr/lib/tmpfiles.d/tlania-email-admin.conf)" = -rw-r--r-- ] && grep -qx "d /var/log/tlania-webmail 2770 asterisk www-data -" "$T/root/usr/lib/tmpfiles.d/tlania-email-admin.conf"'
+# FX-89: Roundcube's temp_dir (attachment uploads), the pool user's, cleaned by roundcube-gc (www-data)
+deb_check "FX-89 tmpfiles.d: /var/lib/tlania-webmail/temp asterisk:www-data 2770" \
+    'grep -qx "d /var/lib/tlania-webmail 0755 root root -" "$T/root/usr/lib/tmpfiles.d/tlania-email-admin.conf" && grep -qx "d /var/lib/tlania-webmail/temp 2770 asterisk www-data -" "$T/root/usr/lib/tmpfiles.d/tlania-email-admin.conf"'
 deb_check "FX-88 postinst creates the tmpfiles.d entries (debhelper)" 'grep -q "systemd-tmpfiles .*--create tlania-email-admin.conf" "$T/ctl/postinst"'
 deb_check "FX-88 logrotate file 0644" '[ "$(mode /etc/logrotate.d/tlania-webmail)" = -rw-r--r-- ]'
 # T15.5 B5: cyrus-common starts Cyrus with its stock cyrus.conf (nntp without cyrus-nntpd) before
@@ -198,5 +201,7 @@ deb_check "postrm purge: deletes the generated Roundcube settings /etc/tlania/ro
     'grep -q "rm -f /etc/tlania/roundcube/config.inc.php" "$T/ctl/postrm"'
 deb_check "FX-88 postrm purge (only): deletes the webmail logs /var/log/tlania-webmail" \
     'sed -n "/^    purge)/,/;;/p" "$T/ctl/postrm" | grep -q "rm -rf /var/log/tlania-webmail" && ! sed -n "/^    remove)/,/;;/p" "$T/ctl/postrm" | grep -q tlania-webmail'
+deb_check "FX-89 postrm purge (only): deletes the webmail temp directory /var/lib/tlania-webmail" \
+    'sed -n "/^    purge)/,/;;/p" "$T/ctl/postrm" | grep -q "rm -rf /var/lib/tlania-webmail\$" && ! sed -n "/^    remove)/,/;;/p" "$T/ctl/postrm" | grep -q tlania-webmail'
 deb_check "postrm: no platform layer (it may be gone at purge, R4)" '! grep -q "platform.sh" "$T/ctl/postrm"'
 finish

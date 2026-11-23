@@ -13,7 +13,8 @@
 #   purge: email.db and record gone, cyrus-common files given back unmodified, backups gone;
 #   the fail2ban jail tlania-webmail-config wrote gone, one an administrator replaced kept
 #   (FX-80: also one whose first line only contains the marker); the webmail logs
-#   /var/log/tlania-webmail kept on remove, gone on purge (FX-88);
+#   /var/log/tlania-webmail kept on remove, gone on purge (FX-88); the webmail temp directory
+#   /var/lib/tlania-webmail/temp written by asterisk, cleaned by www-data, gone on purge (FX-89);
 #   the sasldb entry, the mailbox and main.cf survive.
 # Packages: $TLANIA_DEB_DIR. Fails, never skips, when unset or not root.
 set -u
@@ -75,6 +76,14 @@ check "webmail drop-in enabled" '[ -L /etc/apache2/conf-enabled/zz-tlania-webmai
 check "FX-88 /var/log/tlania-webmail asterisk:www-data 2770" '[ "$(stat -c "%U:%G %a" /var/log/tlania-webmail)" = "asterisk:www-data 2770" ]'
 check "FX-88 errors.log asterisk:www-data 0660" '[ "$(stat -c "%U:%G %a" /var/log/tlania-webmail/errors.log)" = "asterisk:www-data 660" ]'
 check "FX-88 logrotate file valid (logrotate -d)" 'logrotate -d /etc/logrotate.d/tlania-webmail >/dev/null 2>&1'
+# FX-89: Roundcube's temp_dir (attachment uploads) the PHP pool user writes, from the tmpfiles.d
+# entry; the www-data Roundcube job roundcube-gc deletes old files there
+TMPD=/var/lib/tlania-webmail/temp
+check "FX-89 /var/lib/tlania-webmail root:root 755" '[ "$(stat -c "%U:%G %a" /var/lib/tlania-webmail)" = "root:root 755" ]'
+check "FX-89 $TMPD asterisk:www-data 2770" '[ "$(stat -c "%U:%G %a" $TMPD)" = "asterisk:www-data 2770" ]'
+check "FX-89 the pool user asterisk creates a file in $TMPD" 'runuser -u asterisk -- sh -c ": > $TMPD/rcmAttmnt-fx89" && [ "$(stat -c %G $TMPD/rcmAttmnt-fx89)" = www-data ]'
+check "FX-89 www-data (roundcube-gc) deletes it" 'runuser -u www-data -- rm -f $TMPD/rcmAttmnt-fx89 && [ ! -e $TMPD/rcmAttmnt-fx89 ]'
+check "FX-89 the distribution /var/lib/roundcube/temp is left as it is" '[ ! -e /var/lib/roundcube/temp ] || [ "$(stat -c "%U:%G" /var/lib/roundcube/temp)" != asterisk:www-data ]'
 
 # what the package leaves (FX-46): the sasldb closed and the dpkg statoverride sasl2-bin
 # registered ("root sasl 660") agreeing with it, so no dpkg-statoverride --update reopens it
@@ -190,6 +199,7 @@ check "remove: diversions and Cyrus configuration kept" '[ "$(dpkg-divert --list
 check "remove: sasldb entry and mailbox kept" 'sasl_has && [ -f "$SEED/1." ]'
 check "remove: email.db and its rows kept" '[ "$(sqlite3 /var/www/db/email.db "select v from w6_seed")" = keep ]'
 check "FX-88 remove: webmail logs kept" '[ -d /var/log/tlania-webmail ]'
+check "FX-89 remove: webmail temp directory kept" '[ -d /var/lib/tlania-webmail/temp ]'
 n=$(lines)
 dpkg -i "$deb" > "$T/again.log" 2>&1
 check "reinstall after remove: update, never install" 'tail -n +$((n + 1)) "$LOG" | grep -q "$P update ok" && ! tail -n +$((n + 1)) "$LOG" | grep -q "$P install"'
@@ -214,6 +224,7 @@ check "purge: *.tlania-orig backups gone" '! ls /etc/imapd.conf.tlania-orig /etc
 check "purge: sasldb entry and mailbox survive" 'sasl_has && [ -f "$SEED/1." ]'
 check "purge: Roundcube settings of tlania-webmail-config gone" '[ ! -e /etc/tlania/roundcube/config.inc.php ]'
 check "FX-88 purge: webmail log directory gone" '[ ! -e /var/log/tlania-webmail ]'
+check "FX-89 purge: /var/lib/tlania-webmail gone" '[ ! -e /var/lib/tlania-webmail ]'
 check "purge: main.cf kept (Postfix data of the administrator)" '[ "$(postconf -h virtual_transport)" = lmtp:unix:/run/cyrus/socket/lmtp ]'
 check "purge: a fail2ban jail changed by the administrator (no marker) is kept and reported" \
     '[ "$(cat "$JAIL")" = "$(printf "[roundcube-auth]\nenabled = 1\nmaxretry = 3")" ] && grep -qF "$JAIL" "$T/purge.log"'

@@ -1,3 +1,20 @@
+tlania-email-admin (5.0.0.29) trixie; urgency=medium
+
+  * FX-89: attachments of the webmail (/mail/) are uploaded to a directory
+    the PHP pool user can write.
+    - The Tlania Roundcube settings set temp_dir to /var/lib/tlania-webmail/temp
+      (asterisk:www-data 2770, tmpfiles.d) instead of the distribution
+      /var/lib/roundcube/temp (www-data:www-data 0750), where the pool user
+      asterisk could not create the upload file: PHP put it in the system
+      temp directory with a Notice in the pool log. The distribution
+      directory is left as it is.
+    - roundcube-gc (www-data, temp_dir_ttl) still deletes old uploads: group
+      www-data with write access, setgid. tlania-webmail-config creates the
+      directory when it is missing and never uses a symbolic link. Purge
+      deletes /var/lib/tlania-webmail.
+
+ -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Mon, 23 Nov 2026 18:00:00 +0000
+
 tlania-email-admin (5.0.0.28) trixie; urgency=medium
 
   * FX-88: requests to the webmail (/mail/) no longer write PHP warnings to

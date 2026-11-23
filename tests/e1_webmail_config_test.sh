@@ -51,7 +51,7 @@ printf '#!/bin/bash\necho "usermod $*" >> %q\n' "$S/calls.log" > "$S/bin/usermod
 printf '#!/bin/bash\necho "systemctl $*" >> %q\n' "$S/calls.log" > "$S/bin/systemctl"
 chmod +x "$S/bin/"*
 run() { RC_DIR=$S/rc RC_ETC=$S/etc RC_CONFIG_DIR=$S/rcconf TLANIA_RC_ETC=$S/trc TLANIA_CONF=$S/tlania.conf MARIADB=$S/bin/mariadb SPOOL_DIR=$S/spool \
-        USERMOD=$S/bin/usermod SYSTEMCTL=$S/bin/systemctl F2B_ETC=$S/f2b TLANIA_RC_LOG=$S/rclog TLANIA_WEBMAIL_USER=nosuchuser-webmail \
+        USERMOD=$S/bin/usermod SYSTEMCTL=$S/bin/systemctl F2B_ETC=$S/f2b TLANIA_RC_LOG=$S/rclog TLANIA_RC_TEMP=$S/rctemp TLANIA_WEBMAIL_USER=nosuchuser-webmail \
         TLANIA_PLATFORM_FILE=${PF:-$PF_DEB} bash "$SCRIPT" "$@"; }
 C=$S/trc/config.inc.php
 
@@ -117,6 +117,39 @@ check "FX-88 logrotate: the Tlania webmail logs, rotated as asterisk:www-data" \
 check "FX-88 logrotate file shipped" grep -qE '^setup/etc/logrotate.d/tlania-webmail +etc/logrotate.d$' "$REPO/debian/tlania-email-admin.install"
 check "FX-88 Recommends roundcube-plugins next to roundcube" \
     sh -c "sed -n '/^Recommends:/,/^[A-Z]/p' '$REPO/debian/control' | grep -qE '(^|[ ,])roundcube-plugins(,|\$)'"
+# FX-89: attachments are uploaded to Roundcube's temp_dir. The distribution one,
+# /var/lib/roundcube/temp, is www-data:www-data 0750 and the PHP pool runs as asterisk: an upload
+# fell back to the system temp directory with a PHP Notice. The Tlania config names a directory
+# the pool user owns and the www-data Roundcube jobs (roundcube-gc) can clean.
+check "FX-89 temp_dir is the Tlania webmail temp directory" grep -qx "\$config\['temp_dir'\] = '$S/rctemp/';" "$C"
+check "FX-89 config with temp_dir: php -l" php -l "$C"
+check "FX-89 temp_dir read by PHP is the Tlania one" \
+    php -r 'error_reporting(E_ALL); $config = []; include $argv[1]; exit($config["temp_dir"] === $argv[2] ? 0 : 1);' "$C" "$S/rctemp/"
+rm -rf "$S/rctemp"
+run >/dev/null 2>&1
+check "FX-89 missing temp directory: created, setgid, mode 2770" test "$(stat -c %a "$S/rctemp" 2>/dev/null)" = 2770
+chmod 00700 "$S/rctemp"
+run >/dev/null 2>&1
+check "FX-89 existing temp directory: owner and mode kept" test "$(stat -c %a "$S/rctemp")" = 700
+chmod 2770 "$S/rctemp"
+rm -rf "$S/rctemp"; ln -s "$S/elsewhere" "$S/rctemp"
+out=$(run 2>&1); rc=$?
+check "FX-89 symlinked temp directory: not used, exit 1 ($out)" \
+    sh -c "[ $rc -eq 1 ] && printf '%s' \"\$1\" | grep -q 'rctemp is a symbolic link'" _ "$out"
+check "FX-89 symlinked temp directory: nothing created behind it" test ! -e "$S/elsewhere"
+rm -f "$S/rctemp"
+run >/dev/null 2>&1
+DEF_TEMP=$(sed -n 's/^TLANIA_RC_TEMP=\${TLANIA_RC_TEMP:-\(.*\)}$/\1/p' "$REPO/setup/usr/lib/tlania-email/tlania-webmail-config")
+check "FX-89 default temp directory /var/lib/tlania-webmail/temp (never /var/lib/roundcube/temp)" \
+    test "$DEF_TEMP" = /var/lib/tlania-webmail/temp
+check "FX-89 tmpfiles: /var/lib/tlania-webmail root 0755" grep -qx "d /var/lib/tlania-webmail 0755 root root -" "$TMPF"
+check "FX-89 tmpfiles: temp directory asterisk:www-data 2770, no age (roundcube-gc cleans it)" \
+    grep -qx "d $DEF_TEMP 2770 asterisk www-data -" "$TMPF"
+check "FX-89 purge deletes /var/lib/tlania-webmail" \
+    sh -c "sed -n '/^    purge)/,/;;/p' '$REPO/debian/tlania-email-admin.postrm' | grep -qx '        rm -rf /var/lib/tlania-webmail'"
+# (the package files and the shipped tree; comments may name it, build output is not looked at)
+check "FX-89 the distribution temp directory is never changed by the package (only comments name it)" \
+    sh -c "! { grep -hv '^[[:space:]]*#' '$REPO'/debian/tlania-email-admin.* '$REPO/debian/control'; grep -rhv '^[[:space:]]*#' '$REPO/setup'; } | grep -q '/var/lib/roundcube/temp'"
 # FX-79: the jail is written only while it is ours (first line is the marker), never through
 # a symlink, atomically (temp file in jail.d, mv -T) and only when its content changed;
 # fail2ban is reloaded only when the jail was written
@@ -184,7 +217,7 @@ sed -e "s|^dir.roundcube_share=.*|dir.roundcube_share=$S/rc|" -e "s|^dir.roundcu
     -e "s|^dir.roundcube_log=.*|dir.roundcube_log=$S/rclog-dist|" "$PF_DEB" > "$S/pf-rc.conf"
 rm -f "$C"
 TLANIA_RC_ETC=$S/trc TLANIA_CONF=$S/tlania.conf MARIADB=$S/bin/mariadb SPOOL_DIR=$S/spool USERMOD=$S/bin/usermod SYSTEMCTL=$S/bin/systemctl \
-    F2B_ETC=$S/f2b TLANIA_WEBMAIL_USER=nosuchuser-webmail TLANIA_RC_LOG=$S/rclog TLANIA_PLATFORM_FILE=$S/pf-rc.conf bash "$SCRIPT" >/dev/null 2>&1
+    F2B_ETC=$S/f2b TLANIA_WEBMAIL_USER=nosuchuser-webmail TLANIA_RC_LOG=$S/rclog TLANIA_RC_TEMP=$S/rctemp TLANIA_PLATFORM_FILE=$S/pf-rc.conf bash "$SCRIPT" >/dev/null 2>&1
 check "Roundcube dirs from the platform layer: Tlania config written" grep -q 'Tlania webmail' "$C"
 check "Roundcube dirs from the platform layer: dir.roundcube_etc config untouched" cmp -s "$S/etc/config.inc.php" "$S/dist.orig"
 check "FX-88 the jail reads the Tlania log directory, not dir.roundcube_log" grep -qx "logpath = $S/rclog/userlogins.log" "$S/f2b/jail.d/tlania-webmail.conf"

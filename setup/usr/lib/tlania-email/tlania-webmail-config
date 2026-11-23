@@ -23,6 +23,12 @@
 #   request then logged "Permission denied" warnings to the pool log). Only the plugins whose
 #   file is installed (package roundcube-plugins, a Recommends) are enabled. The config lowers
 #   error_reporting by E_DEPRECATED for Roundcube's own requests only (see write_config).
+# - FX-89: Roundcube's temp_dir (attachment uploads) is $TLANIA_RC_TEMP
+#   (/var/lib/tlania-webmail/temp, asterisk:www-data 2770, tmpfiles.d of this package), not the
+#   distribution /var/lib/roundcube/temp (www-data:www-data 0750): there the pool user asterisk
+#   could not create the upload file and PHP fell back to the system temp directory with a
+#   Notice. The www-data job roundcube-gc reads this config and deletes old files there (group
+#   www-data, rwx). The distribution directory is left as it is.
 #
 # Sin Roundcube instalado no hace nada. Cuando MariaDB no está en ejecución
 # (construcción de imágenes, antes de firstboot) la parte de base de datos se encola para firstboot.
@@ -35,7 +41,7 @@
 #   Written only while its first line is the marker (FX-79): a symbolic link or a jail
 #   changed by hand is kept; ours is replaced atomically and only when it changed.
 #
-# Sobrescrituras para pruebas (entorno): RC_DIR, RC_ETC, TLANIA_RC_LOG, RC_CONFIG_DIR, TLANIA_RC_ETC, TLANIA_CONF, MARIADB,
+# Sobrescrituras para pruebas (entorno): RC_DIR, RC_ETC, TLANIA_RC_LOG, RC_CONFIG_DIR, TLANIA_RC_TEMP, TLANIA_RC_ETC, TLANIA_CONF, MARIADB,
 # SPOOL_DIR, USERMOD, SYSTEMCTL, TLANIA_WEBMAIL_USER, F2B_ETC; TLANIA_PLATFORM_FILE only
 # when not running as root.
 set -u
@@ -64,6 +70,8 @@ RC_CONFIG_DIR=${RC_CONFIG_DIR:-/var/lib/roundcube/config}
 TLANIA_RC_ETC=${TLANIA_RC_ETC:-/etc/tlania/roundcube}
 # FX-88: the log directory the PHP pool user can write (debian/tlania-email-admin.tmpfiles)
 TLANIA_RC_LOG=${TLANIA_RC_LOG:-/var/log/tlania-webmail}
+# FX-89: the temp directory (uploads) the PHP pool user can write (debian/tlania-email-admin.tmpfiles)
+TLANIA_RC_TEMP=${TLANIA_RC_TEMP:-/var/lib/tlania-webmail/temp}
 # Roundcube plugins of the webmail, enabled only when installed (roundcube-plugins)
 WANTED_PLUGINS='archive zipdownload'
 export RCUBE_CONFIG_PATH=$RC_CONFIG_DIR:$TLANIA_RC_ETC
@@ -143,6 +151,8 @@ write_config() {
 \$config['log_logins'] = true;
 // logs in a directory the PHP pool user can write (tlania-email-admin tmpfiles.d, logrotate)
 \$config['log_dir'] = '$TLANIA_RC_LOG/';
+// uploads (attachments) in a directory the PHP pool user owns; roundcube-gc (www-data) cleans it
+\$config['temp_dir'] = '$TLANIA_RC_TEMP/';
 // Debian's Roundcube 1.6 calls APIs PHP 8.4 deprecates (session_set_save_handler() with
 // callbacks) on every request. This file is read only by Roundcube, so E_DEPRECATED is left out
 // for Roundcube's own requests and jobs; warnings and errors are still logged. Runtime
@@ -202,18 +212,19 @@ setup_database() {
     return 0
 }
 
-# FX-88: the Roundcube log directory. The tmpfiles.d entry of the package creates it
-# (asterisk:www-data 2770); here only when it is missing (an override, no tmpfiles run). Its
-# parent is root's, so creating it is safe; an existing directory keeps its owner and mode.
-setup_log_dir() {
-    if [ -L "$TLANIA_RC_LOG" ]; then
-        echo "tlania-webmail-config: $TLANIA_RC_LOG is a symbolic link: not used" >&2
+# A directory of the web user (FX-88: the Roundcube logs; FX-89: its temp_dir). The tmpfiles.d
+# entries of the package create them (asterisk:www-data 2770); here only when one is missing (an
+# override, no tmpfiles run). Their parents are root's, so creating them is safe; an existing
+# directory keeps its owner and mode, a symbolic link is never used.
+setup_web_dir() {
+    if [ -L "$1" ]; then
+        echo "tlania-webmail-config: $1 is a symbolic link: not used" >&2
         return 1
     fi
-    [ -d "$TLANIA_RC_LOG" ] && return 0
-    mkdir -p "$TLANIA_RC_LOG" || return 1
-    chown -h "$WEB_USER:$WEB_GROUP" "$TLANIA_RC_LOG" 2>/dev/null
-    chmod 2770 "$TLANIA_RC_LOG"
+    [ -d "$1" ] && return 0
+    mkdir -p "$1" || return 1
+    chown -h "$WEB_USER:$WEB_GROUP" "$1" 2>/dev/null
+    chmod 2770 "$1"
 }
 
 # Fuerza bruta contra el webmail: jail roundcube-auth (filtro estándar de fail2ban)
@@ -276,11 +287,12 @@ rc=0
 if [ $managed -eq 1 ]; then
     write_config || rc=1
 fi
-if setup_log_dir; then
+if setup_web_dir "$TLANIA_RC_LOG"; then
     setup_fail2ban || rc=1
 else
     rc=1
 fi
+setup_web_dir "$TLANIA_RC_TEMP" || rc=1
 if [ $managed -eq 1 ]; then
     setup_database || rc=1
 fi
