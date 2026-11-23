@@ -59,7 +59,8 @@ case "$1" in
         ;;
 
     triggered)
-        # roundcube installed or upgraded after this package
+        # roundcube installed or upgraded after this package, or php8.4-zip installed, upgraded
+        # or removed (FX-96: the zipdownload plugin follows the zip extension)
         /usr/lib/tlania-email/tlania-webmail-config || true
         ;;
 

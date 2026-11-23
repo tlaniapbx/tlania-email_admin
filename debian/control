@@ -29,7 +29,8 @@ Depends: ${misc:Depends},
          ssl-cert,
          tlania-config-helpers (>= 5.0.0.10),
          tlania-framework (>= 5.0.0.31)
-Recommends: roundcube,
+Recommends: php8.4-zip,
+            roundcube,
             roundcube-plugins,
             spamassassin
 Description: email module of the Tlania web interface

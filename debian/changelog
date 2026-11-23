@@ -1,3 +1,24 @@
+tlania-email-admin (5.0.0.30) trixie; urgency=medium
+
+  * FX-96: the webmail no longer logs "php-zip extension is required for
+    the zipdownload plugin" to /var/log/tlania-webmail/errors.log on every
+    request.
+    - zipdownload is enabled only when the PHP of the web pool loads
+      ZipArchive (the check of the plugin itself): tlania-webmail-config runs
+      PHP with the pool's ini directory (/etc/php/8.4/fpm/conf.d) as
+      PHP_INI_SCAN_DIR. Without the extension, archive alone is enabled.
+    - php8.4-zip is a new Recommends next to roundcube-plugins (which only
+      Suggests php-zip), so the ISO pool and a default install carry it. The
+      versioned name follows the PHP 8.4 pool, like the other php8.4-*
+      relations; a Depends would be wrong, the webmail itself is optional.
+    - A file trigger on /usr/share/php8.4-zip runs tlania-webmail-config
+      again when php8.4-zip is installed, upgraded or removed (its postrm
+      disables the module before the trigger runs), so the plugin list
+      follows the extension. A trigger on /etc/php/8.4/fpm/conf.d was not
+      used: every PHP extension package activates it.
+
+ -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Mon, 23 Nov 2026 19:00:00 +0000
+
 tlania-email-admin (5.0.0.29) trixie; urgency=medium
 
   * FX-89: attachments of the webmail (/mail/) are uploaded to a directory

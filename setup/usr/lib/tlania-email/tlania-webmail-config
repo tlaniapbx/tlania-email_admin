@@ -23,6 +23,11 @@
 #   request then logged "Permission denied" warnings to the pool log). Only the plugins whose
 #   file is installed (package roundcube-plugins, a Recommends) are enabled. The config lowers
 #   error_reporting by E_DEPRECATED for Roundcube's own requests only (see write_config).
+# - FX-96: zipdownload is enabled only when the PHP of the web pool loads ZipArchive (php8.4-zip,
+#   a Recommends): PHP runs ZIP_PROBE with the pool's ini directory (dir.php_fpm_confd) as
+#   PHP_INI_SCAN_DIR. Without it Roundcube logged "php-zip extension is required for the
+#   zipdownload plugin" to errors.log on every request. The package trigger on
+#   /usr/share/php8.4-zip runs this script again when php8.4-zip is installed or removed.
 # - FX-89: Roundcube's temp_dir (attachment uploads) is $TLANIA_RC_TEMP
 #   (/var/lib/tlania-webmail/temp, asterisk:www-data 2770, tmpfiles.d of this package), not the
 #   distribution /var/lib/roundcube/temp (www-data:www-data 0750): there the pool user asterisk
@@ -41,7 +46,7 @@
 #   Written only while its first line is the marker (FX-79): a symbolic link or a jail
 #   changed by hand is kept; ours is replaced atomically and only when it changed.
 #
-# Sobrescrituras para pruebas (entorno): RC_DIR, RC_ETC, TLANIA_RC_LOG, RC_CONFIG_DIR, TLANIA_RC_TEMP, TLANIA_RC_ETC, TLANIA_CONF, MARIADB,
+# Sobrescrituras para pruebas (entorno): PHP, PHP_FPM_CONFD, RC_DIR, RC_ETC, TLANIA_RC_LOG, RC_CONFIG_DIR, TLANIA_RC_TEMP, TLANIA_RC_ETC, TLANIA_CONF, MARIADB,
 # SPOOL_DIR, USERMOD, SYSTEMCTL, TLANIA_WEBMAIL_USER, F2B_ETC; TLANIA_PLATFORM_FILE only
 # when not running as root.
 set -u
@@ -57,6 +62,9 @@ WEB_GROUP=$(platform_get group.web) || exit 2
 PHP_FPM_UNIT=$(platform_unit php_fpm) || exit 2
 APACHE_UNIT=$(platform_unit apache) || exit 2
 F2B_UNIT=$(platform_unit fail2ban) || exit 2
+PHP_FPM_CONFD=${PHP_FPM_CONFD:-}
+[ -n "$PHP_FPM_CONFD" ] || PHP_FPM_CONFD=$(platform_get dir.php_fpm_confd) || exit 2
+PHP=${PHP:-/usr/bin/php}
 F2B_ETC=${F2B_ETC:-/etc/fail2ban}
 TLANIA_CONF=${TLANIA_CONF:-/etc/tlania.conf}
 MARIADB=${MARIADB:-/usr/bin/mariadb}
@@ -74,6 +82,8 @@ TLANIA_RC_LOG=${TLANIA_RC_LOG:-/var/log/tlania-webmail}
 TLANIA_RC_TEMP=${TLANIA_RC_TEMP:-/var/lib/tlania-webmail/temp}
 # Roundcube plugins of the webmail, enabled only when installed (roundcube-plugins)
 WANTED_PLUGINS='archive zipdownload'
+# FX-96: what zipdownload.php itself checks (exit 0: loadable)
+ZIP_PROBE='exit(class_exists("ZipArchive", false) ? 0 : 1);'
 export RCUBE_CONFIG_PATH=$RC_CONFIG_DIR:$TLANIA_RC_ETC
 CONFIG=$TLANIA_RC_ETC/config.inc.php
 MARKER='Tlania webmail: written by tlania-webmail-config'
@@ -117,12 +127,23 @@ elif [ "$SOURCE" = "$LEGACY_CONFIG" ] && ! grep -qF -e "$MARKER" -e "$OLD_MARKER
     echo "tlania-webmail-config: $LEGACY_CONFIG was customized for $DB by hand: no Tlania settings are added and the database user is left as it is"
 fi
 
+# FX-96: ZipArchive loads in the PHP of the web pool: its ini directory decides which
+# extensions load. A missing PHP or extension (or a PHP of another version than the pool, whose
+# extension_dir lacks zip.so) answers no: zipdownload is then left out, never enabled blindly.
+zip_loadable() {
+    [ -x "$PHP" ] || return 1
+    PHP_INI_SCAN_DIR=$PHP_FPM_CONFD "$PHP" -r "$ZIP_PROBE" >/dev/null 2>&1
+}
+
 # PHP array of the wanted plugins whose file is installed: Roundcube warns on every request
-# about an enabled plugin it cannot load (FX-88)
+# about an enabled plugin it cannot load (FX-88), and logs an error for zipdownload without the
+# zip extension (FX-96)
 plugins_array() {
     local p list=''
     for p in $WANTED_PLUGINS; do
-        [ -f "$RC_DIR/plugins/$p/$p.php" ] && list="$list${list:+, }'$p'"
+        [ -f "$RC_DIR/plugins/$p/$p.php" ] || continue
+        [ "$p" = zipdownload ] && ! zip_loadable && continue
+        list="$list${list:+, }'$p'"
     done
     printf 'array(%s)' "$list"
 }

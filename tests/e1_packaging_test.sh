@@ -99,7 +99,7 @@ for p in tlania-framework tlania-config-helpers postfix postfix-lmdb cyrus-imapd
     deb_check "Depends names $p" 'tr "," "\n" <<< "$dep" | grep -qE "^ *$p( |\$)"'
 done
 deb_check "Depends tlania-framework (>= 5.0.0.31) (corrected module trigger)" 'grep -q "tlania-framework (>= 5.0.0.31)" <<< "$dep"'
-for p in roundcube roundcube-plugins spamassassin; do
+for p in php8.4-zip roundcube roundcube-plugins spamassassin; do
     deb_check "Recommends $p (not a hard dependency)" 'field Recommends | tr "," "\n" | grep -qE "^ *$p\$" && ! tr "," "\n" <<< "$dep" | grep -qE "^ *$p\$"'
 done
 deb_check "no rsyslog, php-imap, mailman, saslauthd or EL name" \
@@ -161,7 +161,9 @@ deb_check "no Postfix, Cyrus or SASL file shipped" '! awk "{print \$3}" "$T/list
 deb_check "R9: nothing under /usr/local, /tftpboot, /srv or /etc/init.d" '! awk "{print \$3}" "$T/list" | grep -qE "^/(usr/local|tftpboot|srv|etc/init\.d)(/|\$)"'
 deb_check "every file root:root in the archive (R7)" '! awk "\$2 != \"root/root\"" "$T/list" | grep -q .'
 deb_check "no world-writable file" '! awk "\$1 ~ /^-.......w/" "$T/list" | grep -q .'
-deb_check "triggers: interest-noawait /usr/share/roundcube only" '[ "$(grep -v "^#" "$T/ctl/triggers" | grep .)" = "interest-noawait /usr/share/roundcube" ]'
+# FX-96: /usr/share/php8.4-zip too (zipdownload follows the zip extension)
+deb_check "triggers: interest-noawait /usr/share/roundcube and /usr/share/php8.4-zip only" \
+    '[ "$(grep -v "^#" "$T/ctl/triggers" | grep . | tr "\n" " ")" = "interest-noawait /usr/share/roundcube interest-noawait /usr/share/php8.4-zip " ]'
 
 # maintainer scripts (R4-R8, root-safety)
 for s in postinst prerm postrm; do

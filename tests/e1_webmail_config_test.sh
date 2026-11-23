@@ -47,11 +47,20 @@ echo "ARGS: \$* PWD=\$MYSQL_PWD" >> "$S/mariadb.log"
 case "\$*" in *"SHOW TABLES"*) [ -f "$S/has_users" ] && echo users; exit 0;; *"SELECT 1"*) echo 1; exit 0;; esac
 cat >> "$S/mariadb.log"
 EOF
+# php falso (FX-96): ZipArchive "se carga" solo cuando el directorio de .ini del pool
+# (PHP_INI_SCAN_DIR = dir.php_fpm_confd) habilita zip, como php8.4-zip (conf.d/20-zip.ini)
+cat > "$S/bin/php" <<EOF
+#!/bin/bash
+echo "php \$* SCAN=\$PHP_INI_SCAN_DIR" >> "$S/php.log"
+case "\$*" in *ZipArchive*) ls "\$PHP_INI_SCAN_DIR"/*zip.ini >/dev/null 2>&1; exit \$?;; esac
+exit 2
+EOF
+mkdir -p "$S/fpmconfd"
 printf '#!/bin/bash\necho "usermod $*" >> %q\n' "$S/calls.log" > "$S/bin/usermod"
 printf '#!/bin/bash\necho "systemctl $*" >> %q\n' "$S/calls.log" > "$S/bin/systemctl"
 chmod +x "$S/bin/"*
 run() { RC_DIR=$S/rc RC_ETC=$S/etc RC_CONFIG_DIR=$S/rcconf TLANIA_RC_ETC=$S/trc TLANIA_CONF=$S/tlania.conf MARIADB=$S/bin/mariadb SPOOL_DIR=$S/spool \
-        USERMOD=$S/bin/usermod SYSTEMCTL=$S/bin/systemctl F2B_ETC=$S/f2b TLANIA_RC_LOG=$S/rclog TLANIA_RC_TEMP=$S/rctemp TLANIA_WEBMAIL_USER=nosuchuser-webmail \
+        PHP=$S/bin/php PHP_FPM_CONFD=$S/fpmconfd USERMOD=$S/bin/usermod SYSTEMCTL=$S/bin/systemctl F2B_ETC=$S/f2b TLANIA_RC_LOG=$S/rclog TLANIA_RC_TEMP=$S/rctemp TLANIA_WEBMAIL_USER=nosuchuser-webmail \
         TLANIA_PLATFORM_FILE=${PF:-$PF_DEB} bash "$SCRIPT" "$@"; }
 C=$S/trc/config.inc.php
 
@@ -91,8 +100,32 @@ run >/dev/null 2>&1
 check "FX-88 archive installed: only archive enabled" grep -qx "\$config\['plugins'\] = array('archive');" "$C"
 echo '<?php' > "$S/rc/plugins/zipdownload/zipdownload.php"
 run >/dev/null 2>&1
-check "FX-88 both installed: archive and zipdownload enabled" grep -qx "\$config\['plugins'\] = array('archive', 'zipdownload');" "$C"
+# FX-96: zipdownload needs ZipArchive (php8.4-zip); without it Roundcube logs "php-zip extension
+# is required for the zipdownload plugin" to errors.log on every request
+check "FX-96 zipdownload installed, zip extension missing: zipdownload not enabled" grep -qx "\$config\['plugins'\] = array('archive');" "$C"
+check "FX-96 the zip probe runs PHP with the pool's ini directory" grep -q "ZipArchive.* SCAN=$S/fpmconfd\$" "$S/php.log"
+echo 'extension=zip.so' > "$S/fpmconfd/20-zip.ini"
+run >/dev/null 2>&1
+check "FX-88/FX-96 both installed, zip extension loadable: archive and zipdownload enabled" grep -qx "\$config\['plugins'\] = array('archive', 'zipdownload');" "$C"
 check "FX-88 config with plugins: php -l" php -l "$C"
+rm -f "$S/fpmconfd/20-zip.ini"
+run >/dev/null 2>&1
+check "FX-96 zip extension removed: zipdownload disabled again" grep -qx "\$config\['plugins'\] = array('archive');" "$C"
+rm -f "$S/rc/plugins/archive/archive.php"
+run >/dev/null 2>&1
+check "FX-96 zip extension and archive missing: no plugin" grep -qx "\$config\['plugins'\] = array();" "$C"
+echo '<?php' > "$S/rc/plugins/archive/archive.php"
+echo 'extension=zip.so' > "$S/fpmconfd/20-zip.ini"
+run >/dev/null 2>&1
+check "FX-96 zip back: archive and zipdownload enabled" grep -qx "\$config\['plugins'\] = array('archive', 'zipdownload');" "$C"
+# the probe code of the script runs in the real PHP: exit 0 (ZipArchive) or 1, never a parse error
+probe=$(sed -n "s/^ZIP_PROBE='\(.*\)'\$/\1/p" "$REPO/setup/usr/lib/tlania-email/tlania-webmail-config")
+php -n -r "$probe" >/dev/null 2>&1; r=$?
+check "FX-96 the zip probe of the script is valid PHP (exit $r)" sh -c "[ -n \"\$1\" ] && [ $r -le 1 ]" _ "$probe"
+check "FX-96 Recommends php8.4-zip next to roundcube-plugins" \
+    sh -c "sed -n '/^Recommends:/,/^[A-Z]/p' '$REPO/debian/control' | grep -qE '(^|[ ,])php8.4-zip(,|\$)'"
+check "FX-96 trigger: php8.4-zip installed or removed reruns the webmail config" \
+    grep -qx 'interest-noawait /usr/share/php8.4-zip' "$REPO/debian/tlania-email-admin.triggers"
 # (b) Roundcube logs to the Tlania log directory, the one the fail2ban jail reads
 check "FX-88 log_dir is the Tlania webmail log directory" grep -qx "\$config\['log_dir'\] = '$S/rclog/';" "$C"
 check "FX-88 the jail reads the log_dir of the config" grep -qx "logpath = $S/rclog/userlogins.log" "$J"
