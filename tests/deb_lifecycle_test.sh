@@ -18,7 +18,7 @@ top=$(cd "$(dirname "$0")/.." && pwd)
 pass=0; fail=0
 ok()  { pass=$((pass + 1)); echo "PASS: $*"; }
 bad() { fail=$((fail + 1)); echo "FAIL: $*"; }
-check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
+check() { if eval "$2"; then ok "$1"; else bad "$1"; return 1; fi; }
 finish() { echo "tests: pass=$pass fail=$fail"; [ "$fail" -eq 0 ]; exit $?; }
 
 P=tlania-email-admin
@@ -189,7 +189,7 @@ check "reinstall after remove: menu back, email.db rows intact" '[ "$(menu email
 # --- purge ----------------------------------------------------------------------------------
 dpkg --purge "$P" > "$T/purge.log" 2>&1
 rc=$?
-check "purge exits 0" '[ "$rc" = 0 ] && [ -z "$(status)" ]'
+check "purge exits 0" '[ "$rc" = 0 ] && [ -z "$(status)" ]' || { echo "purge rc=$rc status=$(status)"; tail -30 "$T/purge.log"; }
 check "purge: email.db and record gone" '[ ! -e /var/www/db/email.db ] && [ ! -e "$STATE/$P.version" ]'
 for f in "$IMAPD" "$CYRUS"; do
     check "purge: $f given back to cyrus-common unmodified" \
