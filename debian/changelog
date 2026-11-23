@@ -1,3 +1,15 @@
+tlania-email-admin (5.0.0.26) trixie; urgency=medium
+
+  * FX-79: tlania-webmail-config no longer rewrites
+    /etc/fail2ban/jail.d/tlania-webmail.conf on every configure. The jail is
+    written only while its first line is the marker of that script (the rule
+    the purge uses): a symbolic link is never written through and a jail
+    changed by hand is kept, both reported. Ours is replaced atomically (temp
+    file in jail.d, mode 0644, mv -T) and only when its content changed, and
+    only then is a running fail2ban reloaded.
+
+ -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Mon, 23 Nov 2026 15:00:00 +0000
+
 tlania-email-admin (5.0.0.25) trixie; urgency=medium
 
   * FX-78: purge now deletes /etc/fail2ban/jail.d/tlania-webmail.conf, the

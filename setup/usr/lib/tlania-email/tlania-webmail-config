@@ -27,6 +27,8 @@
 # - fail2ban: jail roundcube-auth (filtro estándar) sobre el log de login de Roundcube,
 #   bloqueando mediante el firewall de Tlania; solo cuando su acción nftables-tlania
 #   está instalada. No lo gestiona Seguridad -> Fail2ban.
+#   Written only while its first line is the marker (FX-79): a symbolic link or a jail
+#   changed by hand is kept; ours is replaced atomically and only when it changed.
 #
 # Sobrescrituras para pruebas (entorno): RC_DIR, RC_ETC, RC_LOG, RC_CONFIG_DIR, TLANIA_RC_ETC, TLANIA_CONF, MARIADB,
 # SPOOL_DIR, USERMOD, SYSTEMCTL, TLANIA_WEBMAIL_USER, F2B_ETC; TLANIA_PLATFORM_FILE only
@@ -185,7 +187,18 @@ setup_fail2ban() {
         chown "$WEB_USER:$WEB_GROUP" "$log" 2>/dev/null
         chmod 0640 "$log"
     fi
-    cat > "$F2B_ETC/jail.d/tlania-webmail.conf" <<EOF
+    # FX-79: the jail is ours only while its first line is the marker (the purge in postrm
+    # uses the same rule). A symbolic link is never written through and a jail an
+    # administrator changed (marker line gone) is left as it is; ours is replaced atomically
+    # (temp file in jail.d, mv -T) and only when its content changed, and only then is a
+    # running fail2ban reloaded.
+    local jail=$F2B_ETC/jail.d/tlania-webmail.conf tmp
+    if [ -L "$jail" ]; then
+        echo "tlania-webmail-config: $jail is a symbolic link: kept, not written" >&2
+        return 0
+    fi
+    tmp=$(mktemp "$F2B_ETC/jail.d/.tlania-webmail.XXXXXX") || return 1
+    if ! cat > "$tmp" <<EOF
 # Tlania webmail: written by tlania-webmail-config (tlania-email_admin).
 [roundcube-auth]
 banaction = nftables-tlania
@@ -197,7 +210,23 @@ maxretry = 5
 bantime = 43200
 ignoreip = 127.0.0.1 ::1
 EOF
-    chmod 0644 "$F2B_ETC/jail.d/tlania-webmail.conf"
+    then
+        rm -f "$tmp"; return 1
+    fi
+    # ours: its first line is the marker line written above
+    if [ -e "$jail" ] && { [ ! -f "$jail" ] || [ "$(head -n 1 "$jail")" != "$(head -n 1 "$tmp")" ]; }; then
+        rm -f "$tmp"
+        echo "tlania-webmail-config: $jail was changed by hand: kept"
+        return 0
+    fi
+    if [ -f "$jail" ] && [ ! -L "$jail" ] && cmp -s "$tmp" "$jail" \
+            && [ "$(stat -c %a "$jail")" = 644 ]; then
+        rm -f "$tmp"
+        return 0
+    fi
+    if ! chmod 0644 "$tmp" || ! mv -T -f "$tmp" "$jail"; then
+        rm -f "$tmp"; return 1
+    fi
     "$SYSTEMCTL" try-reload-or-restart "$F2B_UNIT" >/dev/null 2>&1
     return 0
 }

@@ -78,6 +78,45 @@ check "jail reads the Roundcube login log" grep -qx "logpath = $S/rclog/userlogi
 check "jail enabled, 5 retries, localhost ignored" sh -c "grep -qx 'enabled = 1' '$J' && grep -qx 'maxretry = 5' '$J' && grep -qx 'ignoreip = 127.0.0.1 ::1' '$J'"
 check "login log exists before fail2ban reads it" test -f "$S/rclog/userlogins.log"
 check "fail2ban reloaded" grep -q "systemctl try-reload-or-restart fail2ban.service" "$S/calls.log"
+check "jail mode 0644" test "$(stat -c %a "$J")" = 644
+# FX-79: the jail is written only while it is ours (first line is the marker), never through
+# a symlink, atomically (temp file in jail.d, mv -T) and only when its content changed;
+# fail2ban is reloaded only when the jail was written
+cp "$J" "$S/jail.ours"
+F2B_RELOAD="systemctl try-reload-or-restart fail2ban.service"
+# unchanged: no write, no reload
+ino=$(stat -c %i "$J"); : > "$S/calls.log"
+out=$(run 2>&1)
+check "FX-79 unchanged jail: not rewritten (same inode)" test "$(stat -c %i "$J")" = "$ino"
+check "FX-79 unchanged jail: content kept" cmp -s "$J" "$S/jail.ours"
+check "FX-79 unchanged jail: fail2ban not reloaded" sh -c "! grep -qxF '$F2B_RELOAD' '$S/calls.log'"
+# ours but outdated: replaced atomically (new inode), mode 0644, no temp file left, reloaded
+sed -i 's/^maxretry = 5$/maxretry = 50/' "$J"; chmod 0600 "$J"
+ino=$(stat -c %i "$J"); : > "$S/calls.log"
+out=$(run 2>&1)
+check "FX-79 outdated jail of ours: updated ($out)" cmp -s "$J" "$S/jail.ours"
+check "FX-79 outdated jail of ours: replaced by rename (new inode)" test "$(stat -c %i "$J")" != "$ino"
+check "FX-79 outdated jail of ours: mode 0644" test "$(stat -c %a "$J")" = 644
+check "FX-79 outdated jail of ours: no temp file left in jail.d" test "$(ls -A "$S/f2b/jail.d")" = tlania-webmail.conf
+check "FX-79 outdated jail of ours: fail2ban reloaded" grep -qxF "$F2B_RELOAD" "$S/calls.log"
+# changed by hand (first line is not the marker): kept byte for byte, reported, no reload
+{ echo '# local tuning'; sed 's/^maxretry = 5$/maxretry = 3/' "$S/jail.ours"; } > "$J"
+cp "$J" "$S/jail.hand"; : > "$S/calls.log"
+out=$(run 2>&1); rc=$?
+check "FX-79 hand-edited jail: kept ($out)" cmp -s "$J" "$S/jail.hand"
+check "FX-79 hand-edited jail: reported" sh -c "printf '%s' \"\$1\" | grep -q 'tlania-webmail.conf.*by hand'" _ "$out"
+check "FX-79 hand-edited jail: exit 0" test $rc -eq 0
+check "FX-79 hand-edited jail: fail2ban not reloaded" sh -c "! grep -qxF '$F2B_RELOAD' '$S/calls.log'"
+# a symbolic link (even to a file of ours): never written through, kept, reported
+rm -f "$J"; cp "$S/jail.ours" "$S/jail.target"; sed -i 's/^maxretry = 5$/maxretry = 7/' "$S/jail.target"
+cp "$S/jail.target" "$S/jail.target.orig"; ln -s "$S/jail.target" "$J"; : > "$S/calls.log"
+out=$(run 2>&1); rc=$?
+check "FX-79 symlinked jail: link kept" sh -c "[ -L '$J' ] && [ \"\$(readlink '$J')\" = '$S/jail.target' ]"
+check "FX-79 symlinked jail: target not written through" cmp -s "$S/jail.target" "$S/jail.target.orig"
+check "FX-79 symlinked jail: reported" sh -c "printf '%s' \"\$1\" | grep -q 'tlania-webmail.conf.*symbolic link'" _ "$out"
+check "FX-79 symlinked jail: exit 0" test $rc -eq 0
+check "FX-79 symlinked jail: fail2ban not reloaded" sh -c "! grep -qxF '$F2B_RELOAD' '$S/calls.log'"
+rm -f "$J" "$S/jail.target" "$S/jail.target.orig"; cp "$S/jail.ours" "$J"
 check "web user joins the web group (group.web www-data)" grep -qx "usermod -a -G www-data nosuchuser-webmail" "$S/calls.log"
 check "PHP-FPM restarted (unit.php_fpm)" grep -qx "systemctl try-restart php8.4-fpm.service" "$S/calls.log"
 check "Apache reloaded (unit.apache)" grep -qx "systemctl try-reload-or-restart apache2.service" "$S/calls.log"
@@ -85,6 +124,7 @@ check "no EL unit names" sh -c "! grep -Eq 'httpd\.service|php-fpm\.service|-G a
 # EL10 platform data: the el10-final commands
 cp "$C" "$S/c.sec1"
 : > "$S/calls.log"
+rm -f "$J"   # FX-79: an unchanged jail is not rewritten (no reload); start without one
 PF=$PF_EL10 run >/dev/null 2>&1
 check "EL10 data: same commands as el10-final" test "$(cat "$S/calls.log")" = "systemctl try-reload-or-restart fail2ban.service
 usermod -a -G apache nosuchuser-webmail
