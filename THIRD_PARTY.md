@@ -6,7 +6,7 @@ from the files themselves; "not stated" means the bundled file does not say it.
 
 | Component | Version | License | Path |
 |---|---|---|---|
-| sieve-php (Dan Ellis; hmac_md5 by the SquirrelMail Project Team) | 0.1.0, ported (Issabel) | GPL (header) | `setup/usr/share/issabel/libs/email/sieve-php.lib.php` |
+| sieve-php (Dan Ellis; hmac_md5 by the SquirrelMail Project Team) | 0.1.0, ported (Issabel) | GPL (header) | `setup/usr/share/tlania/libs/email/sieve-php.lib.php` |
 
 ## Cross-check
 
