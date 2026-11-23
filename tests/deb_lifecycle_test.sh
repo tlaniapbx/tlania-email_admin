@@ -11,6 +11,7 @@
 #   remove: menus gone; run-time crons deleted; mail configuration, sasldb entry, mailbox and
 #   email.db kept; reinstall: "update", never "install";
 #   purge: email.db and record gone, cyrus-common files given back unmodified, backups gone;
+#   the fail2ban jail tlania-webmail-config wrote gone, one an administrator replaced kept;
 #   the sasldb entry, the mailbox and main.cf survive.
 # Packages: $TLANIA_DEB_DIR. Fails, never skips, when unset or not root.
 set -u
@@ -187,6 +188,12 @@ check "reinstall after remove: update, never install" 'tail -n +$((n + 1)) "$LOG
 check "reinstall after remove: menu back, email.db rows intact" '[ "$(menu email_admin)" = 1 ] && [ "$(sqlite3 /var/www/db/email.db "select v from w6_seed")" = keep ]'
 
 # --- purge ----------------------------------------------------------------------------------
+# FX-78: the fail2ban jail tlania-webmail-config writes at run time. Here an administrator
+# replaced it (no marker line): purge keeps it and says so.
+JAIL=/etc/fail2ban/jail.d/tlania-webmail.conf
+JAIL_MARK=$(grep -m1 -o '^# Tlania webmail: written by tlania-webmail-config.*' /usr/lib/tlania-email/tlania-webmail-config)
+install -d /etc/fail2ban/jail.d
+printf '[roundcube-auth]\nenabled = 1\nmaxretry = 3\n' > "$JAIL"
 dpkg --purge "$P" > "$T/purge.log" 2>&1
 rc=$?
 check "purge exits 0" '[ "$rc" = 0 ] && [ -z "$(status)" ]' || { echo "purge rc=$rc status=$(status)"; tail -30 "$T/purge.log"; }
@@ -199,12 +206,23 @@ check "purge: *.tlania-orig backups gone" '! ls /etc/imapd.conf.tlania-orig /etc
 check "purge: sasldb entry and mailbox survive" 'sasl_has && [ -f "$SEED/1." ]'
 check "purge: Roundcube settings of tlania-webmail-config gone" '[ ! -e /etc/tlania/roundcube/config.inc.php ]'
 check "purge: main.cf kept (Postfix data of the administrator)" '[ "$(postconf -h virtual_transport)" = lmtp:unix:/run/cyrus/socket/lmtp ]'
+check "purge: a fail2ban jail changed by the administrator (no marker) is kept and reported" \
+    '[ "$(cat "$JAIL")" = "$(printf "[roundcube-auth]\nenabled = 1\nmaxretry = 3")" ] && grep -qF "$JAIL" "$T/purge.log"'
+rm -f "$JAIL"
 
 # --- fresh install, left installed ---------------------------------------------------------
 n=$(lines)
 dpkg -i "$deb" > "$T/fresh.log" 2>&1
 check "fresh install after purge: install ok, diversions back" \
     '[ "$(status)" = installed ] && tail -n +$((n + 1)) "$LOG" | grep -q "$P install ok" && [ "$(dpkg-divert --listpackage "$IMAPD")" = "$P" ]'
+# FX-78: the jail as tlania-webmail-config writes it (marker line first) goes with purge
+check "generator writes the jail marker line" '[ -n "$JAIL_MARK" ]'
+printf '%s\n[roundcube-auth]\nenabled = 1\n' "$JAIL_MARK" > "$JAIL"
+dpkg --purge "$P" > "$T/purge2.log" 2>&1
+check "purge: the fail2ban jail written by tlania-webmail-config is removed" '[ -z "$(status)" ] && [ ! -e "$JAIL" ] && [ ! -L "$JAIL" ]'
+n=$(lines)
+dpkg -i "$deb" > "$T/fresh2.log" 2>&1
+check "install after the second purge: install ok" '[ "$(status)" = installed ] && tail -n +$((n + 1)) "$LOG" | grep -q "$P install ok"'
 check "tlania-module-sync --check exits 0 at the end" 'tlania-module-sync --check >/dev/null'
 saslpasswd2 -d -f "$SASLDB" -u example.test alice 2>/dev/null
 rm -rf "$SEED"

@@ -27,6 +27,21 @@ case "$1" in
         # with the module databases only if the administrator drops it)
         rm -f /etc/tlania/roundcube/config.inc.php
         rmdir /etc/tlania/roundcube 2>/dev/null || true
+        # FX-78: the fail2ban jail tlania-webmail-config wrote, only while its first line is
+        # the marker of that script; a symlink or a file an administrator replaced is kept
+        jail=/etc/fail2ban/jail.d/tlania-webmail.conf
+        if [ -L "$jail" ]; then
+            echo "$PKG: $jail is a symbolic link: kept" >&2
+        elif [ -f "$jail" ]; then
+            if head -n 1 "$jail" | grep -qF 'Tlania webmail: written by tlania-webmail-config'; then
+                rm -f "$jail"
+                if command -v fail2ban-client >/dev/null && fail2ban-client ping >/dev/null 2>&1; then
+                    fail2ban-client reload >/dev/null 2>&1 || true
+                fi
+            else
+                echo "$PKG: $jail was changed by hand: kept" >&2
+            fi
+        fi
         rm -f /etc/imapd.conf.tlania-orig /etc/cyrus.conf.tlania-orig \
               /etc/postfix/main.cf.tlania-orig /etc/postfix/master.cf.tlania-orig
         if command -v deb-systemd-invoke >/dev/null; then

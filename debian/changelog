@@ -1,3 +1,13 @@
+tlania-email-admin (5.0.0.25) trixie; urgency=medium
+
+  * FX-78: purge now deletes /etc/fail2ban/jail.d/tlania-webmail.conf, the
+    roundcube-auth jail tlania-webmail-config writes at run time, when its
+    first line is still the marker of that script, and reloads a running
+    fail2ban. A symbolic link or a jail an administrator replaced is kept and
+    reported.
+
+ -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Mon, 23 Nov 2026 13:00:00 +0000
+
 tlania-email-admin (5.0.0.24) trixie; urgency=medium
 
   * FX-67: the offline ISO install left virtual.lmdb and aliases.lmdb
