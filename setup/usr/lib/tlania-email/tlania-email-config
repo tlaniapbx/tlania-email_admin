@@ -62,8 +62,9 @@ POSTFIX=${POSTFIX:-/usr/sbin/postfix}
 UNSHARE=${UNSHARE:-unshare}
 IP=${IP:-ip}
 SPOOL_DIR=${SPOOL_DIR:-/var/spool/tlania-mysqldbscripts}
-# the first-boot retry of the maps (FX-67); sorts after the other spool scripts, so a retry
-# that fails again does not stop them (tlania-admin-passwords stops at a failing script)
+# the first-boot retry of the maps (FX-67); sorts after the other spool scripts. Since
+# tlania-firstboot 5.0.0.15 tlania-admin-passwords runs every spool script and keeps the failed
+# ones for the next boot, so a retry that fails again neither stops the others nor is lost
 MAPS_SPOOL=$SPOOL_DIR/zz-postfixmaps_email.sh
 DPKG_STATOVERRIDE=${DPKG_STATOVERRIDE:-dpkg-statoverride}
 
