@@ -19,8 +19,10 @@
 */
 
 /*
- * Root, cada hora en el minuto 01 (tlania-postfix-stats.timer): estadísticas de conexiones
- * SMTP para el módulo email_stats, en la tabla "statistics" de email.db
+ * Asterisk (nunca root), cada hora en el minuto 01 (tlania-postfix-stats.timer, con los
+ * grupos systemd-journal y adm para leer el journal o el log de correo): estadísticas de
+ * conexiones SMTP para el módulo email_stats, en la tabla "statistics" de email.db (existente:
+ * email_db() nunca la crea; si falta, exit 1 con el motivo en stderr)
  * table:
  *   type 0  conexiones ("...]: connect from ...") durante la hora que
  *           comenzó hace dos horas, una fila por hora

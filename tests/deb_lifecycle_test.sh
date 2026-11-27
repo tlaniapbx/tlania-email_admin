@@ -69,6 +69,29 @@ check "postfix in groups mail and sasl" 'in_group postfix mail && in_group postf
 check "stats timer enabled (tlania-postfix-stats.timer)" 'systemctl is-enabled --quiet tlania-postfix-stats.timer || [ -L /etc/systemd/system/timers.target.wants/tlania-postfix-stats.timer ]'
 check "menu email_admin present" '[ "$(menu email_admin)" = 1 ]'
 check "email.db installed" '[ -f /var/www/db/email.db ]'
+
+# The root jobs (crons of spamconfig/vacationconfig) never create a missing email.db
+# (an empty root-owned file in asterisk's /var/www/db, the sampler race of tlania-framework
+# 5.0.0.53); the statistics job runs as the unit user (asterisk + systemd-journal, adm)
+EDB=/var/www/db/email.db
+edb_owner=$(stat -c %U:%G "$EDB")
+mv "$EDB" "$T/email.db.keep"
+for job in postfix_stats.php "deleteSpam.php 7" disable_vacations.php; do
+    # shellcheck disable=SC2086  # "deleteSpam.php 7": the script and its argument
+    /usr/bin/php -q /usr/share/tlania/email/$job > "$T/nocreate.out" 2>&1; rc=$?
+    check "no-create: $job as root, email.db missing: exit != 0, nothing created" '[ "$rc" -ne 0 ] && [ ! -e "$EDB" ]'
+done
+/usr/bin/php -q /usr/share/tlania/email/disable_vacations.php > "$T/nocreate.out" 2>&1
+check "no-create: disable_vacations as root names the missing database" 'grep -q "$EDB is missing or empty" "$T/nocreate.out" && [ ! -e "$EDB" ]'
+: > "$EDB"
+/usr/bin/php -q /usr/share/tlania/email/disable_vacations.php > "$T/nocreate.out" 2>&1; rc=$?
+check "no-create: a 0-byte email.db is refused and left empty" '[ "$rc" -ne 0 ] && [ ! -s "$EDB" ] && grep -q "is missing or empty" "$T/nocreate.out"'
+rm -f "$EDB"; mv "$T/email.db.keep" "$EDB"
+check "no-create: the unit groups exist (SupplementaryGroups=systemd-journal adm)" 'getent group systemd-journal >/dev/null && getent group adm >/dev/null'
+runuser -u asterisk -g asterisk -G systemd-journal -G adm -- /usr/bin/php -q /usr/share/tlania/email/postfix_stats.php > "$T/nocreate.out" 2>&1; rc=$?
+check "no-create: postfix_stats as the unit user (asterisk): exit 0 ($(head -c 300 "$T/nocreate.out"))" '[ "$rc" -eq 0 ]'
+check "no-create: postfix_stats as asterisk stores the hourly row" '[ "$(sqlite3 "$EDB" "select count(*) from statistics where type = 0")" -ge 1 ]'
+check "no-create: email.db keeps its owner ($edb_owner)" '[ "$(stat -c %U:%G "$EDB")" = "$edb_owner" ] && [ ! -e "$EDB-journal" ]'
 check "record = installed version" '[ "$(cat "$STATE/$P.version" 2>/dev/null)" = "$ver" ]'
 check "webmail drop-in enabled" '[ -L /etc/apache2/conf-enabled/zz-tlania-webmail.conf ]'
 # FX-88: the Roundcube log directory the PHP pool user (asterisk) writes, from the tmpfiles.d

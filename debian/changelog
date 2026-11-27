@@ -1,3 +1,22 @@
+tlania-email-admin (5.0.0.34) trixie; urgency=medium
+
+  * email.db is never created by the root jobs and helpers. email_db()
+    (postfix_stats.php, deleteSpam.php, disable_vacations.php, email_account,
+    spamconfig) and remotesmtp open only an existing, non-empty database,
+    without SQLITE_OPEN_CREATE, and fail with "<path> is missing or empty":
+    a root job running before tlania-dbprocess created email.db left an
+    empty root-owned file in asterisk's /var/www/db (the race fixed in
+    tlania-framework 5.0.0.53 for the sampler cron). installer.php opens
+    without SQLITE_OPEN_CREATE too.
+  * tlania-postfix-stats.service runs as asterisk (groups systemd-journal
+    and adm for the journal and /var/log/mail.log), no longer as root. The
+    deleteSpam and disable_vacations crons stay root: the Cyrus admin
+    password is in /etc/tlania.conf (root:root 0600).
+  * New test tests/e2_email_db_nocreate_test.php; deb_lifecycle_test.sh
+    runs the jobs as root without email.db and the statistics as asterisk.
+
+ -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Fri, 27 Nov 2026 12:13:42 +0000
+
 tlania-email-admin (5.0.0.33) trixie; urgency=medium
 
   * Spanish label for the vacations "Save Message" button. The antispam,

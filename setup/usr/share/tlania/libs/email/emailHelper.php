@@ -254,12 +254,40 @@ function email_sieve_login($cyrusCfg, $email)
     return $s->sieve_login() ? $s : FALSE;
 }
 
-/** PDO sobre la base de datos de email con excepciones habilitadas. */
-function email_db()
+/**
+ * PDO sobre una base SQLite existente y no vacía, con excepciones habilitadas; nunca la
+ * crea: abrir una base ausente crea un archivo vacío, y un trabajo root que lo
+ * hiciera antes de que tlania-dbprocess cree email.db dejaría en /var/www/db (de asterisk)
+ * un archivo de 0 bytes de root. Se abre sin SQLITE_OPEN_CREATE, de modo que tampoco se
+ * crea si el archivo desaparece entre la comprobación y la apertura.
+ * PDOException con la ruta cuando falta o está vacía.
+ */
+function email_sqlite_open($path)
 {
-    $conn = new PDO(email_path('sqlite_dsn', 'sqlite:/var/www/db/email.db'));
+    clearstatcache(TRUE, $path);
+    if (!is_file($path) || filesize($path) == 0)
+        throw new PDOException("$path is missing or empty (tlania-dbprocess creates it); not creating it");
+    $conn = new PDO('sqlite:'.$path, NULL, NULL, email_sqlite_rw_flags());
     $conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     return $conn;
+}
+
+/**
+ * Opciones de PDO para abrir SQLite en lectura/escritura sin crear: Pdo\Sqlite::* (PHP >= 8.4;
+ * las constantes PDO::SQLITE_* están obsoletas desde 8.5), PDO::SQLITE_* en versiones anteriores.
+ */
+function email_sqlite_rw_flags()
+{
+    if (defined('Pdo\Sqlite::ATTR_OPEN_FLAGS'))
+        return array(constant('Pdo\Sqlite::ATTR_OPEN_FLAGS') => constant('Pdo\Sqlite::OPEN_READWRITE'));
+    return array(constant('PDO::SQLITE_ATTR_OPEN_FLAGS') => constant('PDO::SQLITE_OPEN_READWRITE'));
+}
+
+/** PDO sobre la base de datos de email (email_sqlite_open(): nunca la crea). */
+function email_db()
+{
+    $dsn = email_path('sqlite_dsn', 'sqlite:/var/www/db/email.db');
+    return email_sqlite_open(substr($dsn, strlen('sqlite:')));
 }
 
 /**

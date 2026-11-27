@@ -4,4 +4,9 @@ After=postfix.service
 
 [Service]
 Type=oneshot
+# asterisk (owner of /var/www/db/email.db), never root; the journal (log.mail_source=journal)
+# through systemd-journal, /var/log/mail.log (root:adm 0640, log.mail_source=file) through adm
+User=asterisk
+Group=asterisk
+SupplementaryGroups=systemd-journal adm
 ExecStart=/usr/bin/php -q /usr/share/tlania/email/postfix_stats.php

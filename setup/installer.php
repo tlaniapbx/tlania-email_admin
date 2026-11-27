@@ -60,7 +60,11 @@ function emailInstall($dbDir)
 
 function emailOpenSqlite($path)
 {
-    $db = new PDO('sqlite:'.$path);
+    // sin SQLITE_OPEN_CREATE: email.db la crea tlania-dbprocess, nunca este instalador
+    // Pdo\Sqlite::* desde PHP 8.4 (PDO::SQLITE_* obsoletas desde 8.5)
+    $db = new PDO('sqlite:'.$path, NULL, NULL, (defined('Pdo\\Sqlite::ATTR_OPEN_FLAGS')
+        ? array(constant('Pdo\\Sqlite::ATTR_OPEN_FLAGS') => constant('Pdo\\Sqlite::OPEN_READWRITE'))
+        : array(constant('PDO::SQLITE_ATTR_OPEN_FLAGS') => constant('PDO::SQLITE_OPEN_READWRITE'))));
     $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     return $db;
 }

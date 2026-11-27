@@ -5,6 +5,8 @@
  * elimina los mensajes con más de DAYS (1-365) días de la carpeta Spam de cada cuenta,
  * como el admin de Cyrus por IMAP.
  * Uso: deleteSpam.php DAYS
+ * Root porque la contraseña del admin de Cyrus está en /etc/tlania.conf (root:root 0600);
+ * email.db solo se abre si ya existe y no está vacía (email_db(): nunca la crea).
  * Instalado con dueño root como /usr/share/tlania/email/deleteSpam.php.
  */
 

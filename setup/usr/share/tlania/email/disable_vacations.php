@@ -22,6 +22,8 @@
  * comenzó el período, lo elimina (restaurando el script antispam cuando la
  * cuenta tiene uno) y finaliza las vacaciones en email.db cuando expiraron.
  * Mismas reglas que el módulo vacations; solo bibliotecas propiedad de root.
+ * Root porque la contraseña del admin de Cyrus está en /etc/tlania.conf (root:root 0600);
+ * email.db solo se abre si ya existe y no está vacía (email_db(): nunca la crea).
  * Instalado con dueño root como /usr/share/tlania/email/disable_vacations.php.
  */
 

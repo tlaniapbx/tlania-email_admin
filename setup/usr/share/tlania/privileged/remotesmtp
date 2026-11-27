@@ -307,7 +307,15 @@ function rs_apply($bEnableRemote, $sRelay, $iPort, $sUser, $sPass, $bTLS)
     $bAuth = ($sUser !== '' && $sPass !== '');
 
     try {
-        $conn = new PDO('sqlite:'.rs_path('email_db'));
+        // Nunca crea email.db: solo una base existente y no vacía, sin SQLITE_OPEN_CREATE
+        $path = rs_path('email_db');
+        clearstatcache(TRUE, $path);
+        if (!is_file($path) || filesize($path) == 0)
+            throw new PDOException("$path is missing or empty (tlania-dbprocess creates it); not creating it");
+        // Pdo\Sqlite::* desde PHP 8.4 (PDO::SQLITE_* obsoletas desde 8.5)
+        $conn = new PDO('sqlite:'.$path, NULL, NULL, (defined('Pdo\\Sqlite::ATTR_OPEN_FLAGS')
+            ? array(constant('Pdo\\Sqlite::ATTR_OPEN_FLAGS') => constant('Pdo\\Sqlite::OPEN_READWRITE'))
+            : array(constant('PDO::SQLITE_ATTR_OPEN_FLAGS') => constant('PDO::SQLITE_OPEN_READWRITE'))));
         $conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $conn->beginTransaction();
         // Las propiedades conservan sus nombres retrocompatibles
