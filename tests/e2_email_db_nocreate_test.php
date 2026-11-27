@@ -103,7 +103,19 @@ check($rc === 1 && strpos($err, "$dbf is missing or empty") !== FALSE, 'remotesm
 $unit = file_get_contents("$ROOT/debian/tlania-email-admin.tlania-postfix-stats.service");
 check(preg_match('/^User=asterisk$/m', $unit) === 1 && preg_match('/^Group=asterisk$/m', $unit) === 1,
     'tlania-postfix-stats.service runs as asterisk, not root');
-check(preg_match('/^SupplementaryGroups=systemd-journal adm$/m', $unit) === 1,
-    'tlania-postfix-stats.service reads the journal and /var/log/mail.log through systemd-journal and adm');
+check(preg_match('/^SupplementaryGroups=systemd-journal$/m', $unit) === 1 && !preg_match('/^SupplementaryGroups=.*\badm\b/m', $unit),
+    'tlania-postfix-stats.service reads the journal through systemd-journal only (no adm: the other logs stay closed)');
+check(preg_match('/^#.*\bdrop-in\b/m', $unit) === 1 && preg_match('/^#\s*SupplementaryGroups=adm$/m', $unit) === 1,
+    'tlania-postfix-stats.service documents the adm drop-in for log.mail_source=file with rsyslog');
+$posUnit = strpos($unit, '[Unit]');
+$posService = strpos($unit, '[Service]');
+$posCond = strpos($unit, "\nConditionFileNotEmpty=/var/www/db/email.db\n");
+check($posCond !== FALSE && $posUnit < $posCond && $posCond < $posService,
+    'tlania-postfix-stats.service skips (condition in [Unit], not a failure) while email.db is missing or empty');
+foreach (array('NoNewPrivileges=yes', 'ProtectSystem=strict', 'ReadWritePaths=/var/www/db', 'PrivateTmp=yes',
+        'ProtectHome=yes', 'CapabilityBoundingSet=', 'RestrictAddressFamilies=AF_UNIX') as $d) {
+    $pos = strpos($unit, "\n$d\n");
+    check($pos !== FALSE && $pos > $posService, "tlania-postfix-stats.service hardening in [Service]: $d");
+}
 
 finish();

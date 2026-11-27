@@ -1,3 +1,19 @@
+tlania-email-admin (5.0.0.35) trixie; urgency=medium
+
+  * tlania-postfix-stats.service: the supplementary group adm is dropped
+    (systemd-journal alone reads the journal on Debian 13; adm also reads the
+    Apache, fail2ban, Prosody, Roundcube and Tlania PHP logs, and
+    auth.log/syslog with rsyslog). An administrator using
+    log.mail_source=file with rsyslog adds it with a drop-in, as the unit
+    comment shows. ConditionFileNotEmpty=/var/www/db/email.db: a timer run
+    before tlania-dbprocess created email.db is skipped instead of leaving the
+    unit failed and the system degraded. Sandbox: NoNewPrivileges,
+    ProtectSystem=strict with ReadWritePaths=/var/www/db, PrivateTmp,
+    ProtectHome, an empty CapabilityBoundingSet and
+    RestrictAddressFamilies=AF_UNIX.
+
+ -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Fri, 27 Nov 2026 12:53:46 +0000
+
 tlania-email-admin (5.0.0.34) trixie; urgency=medium
 
   * email.db is never created by the root jobs and helpers. email_db()

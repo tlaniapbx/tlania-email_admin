@@ -1,12 +1,28 @@
 [Unit]
 Description=Tlania email statistics (SMTP connections of the last hours for Email -> Statistics)
 After=postfix.service
+# tlania-dbprocess creates email.db; until then the timer's run is skipped, not failed
+ConditionFileNotEmpty=/var/www/db/email.db
 
 [Service]
 Type=oneshot
-# asterisk (owner of /var/www/db/email.db), never root; the journal (log.mail_source=journal)
-# through systemd-journal, /var/log/mail.log (root:adm 0640, log.mail_source=file) through adm
+# asterisk (owner of /var/www/db/email.db), never root; the journal (log.mail_source=journal,
+# the default) through systemd-journal. adm is left out: on Debian it also reads the Apache,
+# fail2ban, Prosody, Roundcube and Tlania PHP logs, and auth.log/syslog with rsyslog.
+# An administrator who sets log.mail_source=file with rsyslog (/var/log/mail.log is
+# root:adm 0640) adds the group with a drop-in, systemctl edit tlania-postfix-stats.service:
+#   [Service]
+#   SupplementaryGroups=adm
 User=asterisk
 Group=asterisk
-SupplementaryGroups=systemd-journal adm
+SupplementaryGroups=systemd-journal
+# sandbox: journalctl reads /var/log/journal and /run/log/journal; sqlite writes email.db
+# and its -journal in /var/www/db
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/www/db
+PrivateTmp=yes
+ProtectHome=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
 ExecStart=/usr/bin/php -q /usr/share/tlania/email/postfix_stats.php

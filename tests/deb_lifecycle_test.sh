@@ -87,11 +87,44 @@ check "no-create: disable_vacations as root names the missing database" 'grep -q
 /usr/bin/php -q /usr/share/tlania/email/disable_vacations.php > "$T/nocreate.out" 2>&1; rc=$?
 check "no-create: a 0-byte email.db is refused and left empty" '[ "$rc" -ne 0 ] && [ ! -s "$EDB" ] && grep -q "is missing or empty" "$T/nocreate.out"'
 rm -f "$EDB"; mv "$T/email.db.keep" "$EDB"
-check "no-create: the unit groups exist (SupplementaryGroups=systemd-journal adm)" 'getent group systemd-journal >/dev/null && getent group adm >/dev/null'
-runuser -u asterisk -g asterisk -G systemd-journal -G adm -- /usr/bin/php -q /usr/share/tlania/email/postfix_stats.php > "$T/nocreate.out" 2>&1; rc=$?
-check "no-create: postfix_stats as the unit user (asterisk): exit 0 ($(head -c 300 "$T/nocreate.out"))" '[ "$rc" -eq 0 ]'
-check "no-create: postfix_stats as asterisk stores the hourly row" '[ "$(sqlite3 "$EDB" "select count(*) from statistics where type = 0")" -ge 1 ]'
-check "no-create: email.db keeps its owner ($edb_owner)" '[ "$(stat -c %U:%G "$EDB")" = "$edb_owner" ] && [ ! -e "$EDB-journal" ]'
+# The installed statistics unit itself: started with systemctl when systemd runs (the lab
+# images); in the CI container (no systemd) its User, Group, SupplementaryGroups,
+# ConditionFileNotEmpty, NoNewPrivileges, CapabilityBoundingSet and ExecStart are read from
+# the installed unit and applied with setpriv (the mount and socket sandboxing needs systemd).
+UNIT=tlania-postfix-stats.service; UNITF=/usr/lib/systemd/system/$UNIT
+ukey() { sed -n "s/^$1=//p" "$UNITF" | tail -1; }
+run_unit() { # -> $T/unit.out; prints "success", "skipped" (condition) or "failed <detail>"
+    if [ -d /run/systemd/system ]; then
+        systemctl reset-failed "$UNIT" 2>/dev/null
+        systemctl start "$UNIT" > "$T/unit.out" 2>&1
+        local res cond state
+        res=$(systemctl show -P Result "$UNIT"); cond=$(systemctl show -P ConditionResult "$UNIT")
+        state=$(systemctl show -P ActiveState "$UNIT")
+        journalctl -u "$UNIT" -n 20 --no-pager >> "$T/unit.out" 2>&1
+        if [ "$cond" = no ] && [ "$state" != failed ]; then echo skipped
+        elif [ "$res" = success ] && [ "$state" != failed ]; then echo success
+        else echo "failed result=$res state=$state"; fi
+        return
+    fi
+    local cond; cond=$(ukey ConditionFileNotEmpty)
+    if [ -n "$cond" ] && [ ! -s "$cond" ]; then : > "$T/unit.out"; echo skipped; return; fi
+    local caps=""; grep -qx 'CapabilityBoundingSet=' "$UNITF" && caps="--bounding-set=-all --inh-caps=-all"
+    local nnp=""; [ "$(ukey NoNewPrivileges)" = yes ] && nnp=--no-new-privs
+    # shellcheck disable=SC2046,SC2086  # ExecStart and the options are word lists
+    if setpriv --reuid="$(ukey User)" --regid="$(ukey Group)" --groups="$(ukey SupplementaryGroups | tr ' ' ,)" \
+        $nnp $caps -- $(ukey ExecStart) > "$T/unit.out" 2>&1; then echo success; else echo "failed rc=$?"; fi
+}
+check "unit: runs as asterisk, journal through systemd-journal only (no adm)" \
+    '[ "$(ukey User)" = asterisk ] && [ "$(ukey Group)" = asterisk ] && [ "$(ukey SupplementaryGroups)" = systemd-journal ] && getent group systemd-journal >/dev/null'
+mv "$EDB" "$T/email.db.keep"
+r=$(run_unit)
+check "unit: email.db missing: skipped by its condition, not failed ($r)" '[ "$r" = skipped ] && [ ! -e "$EDB" ]'
+mv "$T/email.db.keep" "$EDB"
+runuser -u asterisk -- sqlite3 "$EDB" "delete from statistics where type = 0"
+r=$(run_unit)
+check "unit: email.db present: the job succeeds ($r; $(head -c 300 "$T/unit.out"))" '[ "$r" = success ]'
+check "unit: the job stores the hourly row (type 0)" '[ "$(sqlite3 "$EDB" "select count(*) from statistics where type = 0")" -ge 1 ]'
+check "unit: email.db keeps its owner ($edb_owner)" '[ "$(stat -c %U:%G "$EDB")" = "$edb_owner" ] && [ ! -e "$EDB-journal" ]'
 check "record = installed version" '[ "$(cat "$STATE/$P.version" 2>/dev/null)" = "$ver" ]'
 check "webmail drop-in enabled" '[ -L /etc/apache2/conf-enabled/zz-tlania-webmail.conf ]'
 # FX-88: the Roundcube log directory the PHP pool user (asterisk) writes, from the tmpfiles.d
