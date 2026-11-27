@@ -22,6 +22,10 @@ $PAGES = array(
     // email accounts and domains, and the messages of the shared email library they show
     array('scan' => 'modules/{email_accounts,email_domains}', 'catalogs' => array('{SCAN}')),
     array('scan' => 'setup/paloSantoEmail.class.php', 'catalogs' => array('modules/email_accounts')),
+    // antispam, mailing lists, relay, statistics, remote SMTP and vacations pages
+    array('scan' => 'modules/{antispam,email_list,email_relay,email_stats,remote_smtp,vacations}', 'catalogs' => array('{SCAN}')),
+    // webmail plugin of the user list page (framework userlist loads the plugin catalog)
+    array('scan' => 'modules/userlist/plugins/*/', 'catalogs' => array('{SCAN}')),
 );
 
 $fails = 0; $skips = 0; $checked = 0;

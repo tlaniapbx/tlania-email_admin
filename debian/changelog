@@ -1,3 +1,11 @@
+tlania-email-admin (5.0.0.33) trixie; urgency=medium
+
+  * Spanish label for the vacations "Save Message" button. The antispam,
+    mailing list, relay, statistics, remote SMTP and vacations pages and the
+    user list webmail plugin join tests/lang_es_coverage_test.php.
+
+ -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Fri, 27 Nov 2026 09:27:14 +0000
+
 tlania-email-admin (5.0.0.32) trixie; urgency=medium
 
   * FX-112: SpamAssassin makes no network query by default. New conffile

@@ -68,5 +68,6 @@ $arrLangModule=array(
 "Could not connect to the ManageSieve service" => "No se pudo conectar al servicio ManageSieve",
 "The subject must be one line of text of at most 255 characters" => "El asunto debe ser una línea de texto de máximo 255 caracteres",
 "The body must be text of at most 8192 bytes without control characters" => "El cuerpo debe ser texto de máximo 8192 bytes sin caracteres de control",
+"Save Message" => "Guardar mensaje",
 );
 ?>
