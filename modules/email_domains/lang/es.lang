@@ -37,5 +37,6 @@ $arrLangModule=array(
 "Please before to delete a domain delete all email lists asociated to " => "Por favor antes de eliminar un dominio elimine todas las listas de correo asociadas a ",
 "Please before to delete a domain delete all email accounts asociated to " => "Por favor antes de eliminar un dominio elimine todas las cuentas de correo asociadas a ",
 "Invalid or expired form token, please try again" => "El formulario es inválido o expiró, intente de nuevo",
+"Domain not found by ID" => "No se encontró el dominio con ese ID",
 );
 ?>

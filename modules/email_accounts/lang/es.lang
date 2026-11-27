@@ -82,5 +82,12 @@ $arrLangModule=array(
 "Username is not valid" => "El nombre de usuario no es válido",
 "Quota is not valid" => "La cuota no es válida",
 "Failed to login to IMAP" => "No se pudo iniciar sesión en IMAP",
+"The MailBox was reconstructed succefully" => "El buzón se reconstruyó correctamente",
+"Error applying changes" => "Error al aplicar los cambios",
+"A Error has ocurred when tryed to obtain emails accounts data. " => "Ocurrió un error al obtener los datos de las cuentas de correo. ",
+"There aren't emails accounts associted with the domain" => "No hay cuentas de correo asociadas con el dominio",
+"Could not obtain used disc space" => "No se pudo obtener el espacio de disco usado",
+"Size is not set" => "El tamaño no está definido",
+"Password could not be changed" => "No se pudo cambiar la contraseña",
 );
 ?>

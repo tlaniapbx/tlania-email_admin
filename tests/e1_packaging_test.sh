@@ -135,8 +135,8 @@ deb_check "stats timer and service in /usr/lib/systemd/system, no stats cron" \
     'has /usr/lib/systemd/system/tlania-postfix-stats.timer && has /usr/lib/systemd/system/tlania-postfix-stats.service && ! grep -q "cron.d/postfix_stats" "$T/list"'
 deb_check "postinst enables and starts the stats timer (debhelper)" 'grep -q "tlania-postfix-stats.timer" "$T/ctl/postinst"'
 deb_check "no runtime cron shipped (vacations, checkSpamFolder)" '! grep -Eq "cron.d/(vacations|checkSpamFolder)" "$T/list"'
-deb_check "conffiles: the webmail drop-in and its logrotate file only" \
-    '[ "$(sort "$T/ctl/conffiles" | xargs)" = "/etc/apache2/conf-available/zz-tlania-webmail.conf /etc/logrotate.d/tlania-webmail" ]'
+deb_check "conffiles: the webmail drop-in, its logrotate file and the SpamAssassin network-tests file (FX-112) only" \
+    '[ "$(sort "$T/ctl/conffiles" | xargs)" = "/etc/apache2/conf-available/zz-tlania-webmail.conf /etc/logrotate.d/tlania-webmail /etc/spamassassin/tlania-network-tests.cf" ]'
 # FX-88: the Roundcube log directory the PHP pool user can write, created by tmpfiles.d
 deb_check "FX-88 tmpfiles.d/tlania-email-admin.conf 0644: /var/log/tlania-webmail asterisk:www-data 2770" \
     '[ "$(mode /usr/lib/tmpfiles.d/tlania-email-admin.conf)" = -rw-r--r-- ] && grep -qx "d /var/log/tlania-webmail 2770 asterisk www-data -" "$T/root/usr/lib/tmpfiles.d/tlania-email-admin.conf"'

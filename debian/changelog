@@ -1,3 +1,24 @@
+tlania-email-admin (5.0.0.32) trixie; urgency=medium
+
+  * FX-112: SpamAssassin makes no network query by default. New conffile
+    /etc/spamassassin/tlania-network-tests.cf (sorts after local.cf) sets
+    "dns_available no" and "skip_rbl_checks 1" and keeps Razor/Pyzor off:
+    spamd no longer queries third-party DNS blocklists (fresh.fmb.la was
+    seen in the T19.3 egress rehearsal); local rules, Bayes and the
+    auto-whitelist still score. The file explains how to turn the network
+    tests on. New test tests/e2_spam_network_tests_off_test.sh.
+
+ -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Fri, 27 Nov 2026 07:29:30 +0000
+
+tlania-email-admin (5.0.0.31) trixie; urgency=medium
+
+  * Spanish translations for 8 messages of the email accounts and domains
+    pages. New test tests/lang_es_coverage_test.php fails when a string
+    these pages (or paloSantoEmail.class.php) pass to _tr() has no Spanish
+    entry.
+
+ -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Fri, 27 Nov 2026 07:17:22 +0000
+
 tlania-email-admin (5.0.0.30) trixie; urgency=medium
 
   * FX-96: the webmail no longer logs "php-zip extension is required for
