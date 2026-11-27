@@ -1,3 +1,17 @@
+tlania-email-admin (5.0.0.36) trixie; urgency=medium
+
+  * Tests and CI make no third-party DNS query (from-zero egress check):
+    tests/e2_spam_network_tests_off_test.sh runs its SpamAssassin probes
+    through the unreachable resolver 127.0.0.1:9, so the control probe
+    (without tlania-network-tests.cf) still shows queries launched but none
+    leaves the system; .github/ci/deps installs spamassassin before the built
+    package and without spamd: on a builder with systemd the spamd postinst
+    starts spamd, whose start-up scan of a test message queried the DNS
+    blocklist (compiling.spamassassin.taint.org.fresh.fmb.la) while the
+    conffile tlania-network-tests.cf was still unpacked as .dpkg-new.
+
+ -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Fri, 27 Nov 2026 13:35:47 +0000
+
 tlania-email-admin (5.0.0.35) trixie; urgency=medium
 
   * tlania-postfix-stats.service: the supplementary group adm is dropped

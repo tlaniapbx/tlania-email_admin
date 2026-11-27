@@ -6,3 +6,11 @@ php8.4-sqlite3  # PHP tests (email.db fixtures)
 php8.4-mbstring # PHP tests of the web modules
 sqlite3         # tests/deb_lifecycle_test.sh (menu rows, email.db)
 iproute2        # tests/e1_maps_offline_test.sh (ip link in a private network namespace)
+# tests/e2_spam_network_tests_off_test.sh (FX-112, real SpamAssassin). Installed here, before
+# the built package, WITHOUT spamd: on a builder with systemd (the from-zero lab) the spamd
+# postinst starts spamd, whose start-up scan of a test message queries the third-party DNS
+# blocklist (compiling.spamassassin.taint.org.fresh.fmb.la) before the conffile
+# tlania-network-tests.cf is configured (still .dpkg-new). Already installed, spamassassin is not
+# reinstalled with its Recommends (spamd) when the built package (Recommends: spamassassin) goes in.
+spamassassin
+spamd-
