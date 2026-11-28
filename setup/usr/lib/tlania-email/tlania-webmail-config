@@ -48,6 +48,9 @@
 #   while ucf would replace them without a prompt (missing, or unchanged since ucf wrote them):
 #   a file changed by hand is kept. A dbconfig file an administrator pointed at another
 #   database (type set, not mysql roundcubedb/roundcube) is left as it is.
+#   roundcube/internal/skip-preseed is reset to false after the file is written, so the next
+#   configure of roundcube-core reads it into debconf (B1: a fresh install in one apt run). The
+#   password reaches no command line (B2).
 #
 # Sin Roundcube instalado no hace nada. Cuando MariaDB no está en ejecución
 # (construcción de imágenes, antes de firstboot) la parte de base de datos se encola para firstboot.
@@ -62,7 +65,7 @@
 #
 # Sobrescrituras para pruebas (entorno): PHP, PHP_FPM_CONFD, RC_DIR, RC_ETC, TLANIA_RC_LOG, RC_CONFIG_DIR, TLANIA_RC_TEMP, TLANIA_RC_ETC, TLANIA_CONF, MARIADB,
 # SPOOL_DIR, USERMOD, SYSTEMCTL, TLANIA_WEBMAIL_USER, F2B_ETC, DBC_CONF, DBC_INCLUDE, DBC_GENINC,
-# UCF, UCFR, UCF_HASHFILE; TLANIA_PLATFORM_FILE only
+# UCF, UCFR, UCF_HASHFILE, DEBCONF_SET_SELECTIONS; TLANIA_PLATFORM_FILE only
 # when not running as root.
 set -u
 
@@ -114,6 +117,7 @@ DBC_GENINC=${DBC_GENINC:-/usr/sbin/dbconfig-generate-include}
 UCF=${UCF:-/usr/bin/ucf}
 UCFR=${UCFR:-/usr/bin/ucfr}
 UCF_HASHFILE=${UCF_HASHFILE:-/var/lib/ucf/hashfile}
+DEBCONF_SET_SELECTIONS=${DEBCONF_SET_SELECTIONS:-/usr/bin/debconf-set-selections}
 
 if [ ! -f "$RC_DIR/index.php" ]; then
     echo "tlania-webmail-config: roundcubemail is not installed, nothing to do"
@@ -307,11 +311,31 @@ ucf_install() {
     return 0
 }
 
+# RC-UPG B1: in one apt run that installs Roundcube and this package (netinstall, a manual
+# install) apt configures this package first; the config script of roundcube-core
+# (dbconfig-common, dbconfig-install false) has already set roundcube/internal/skip-preseed true,
+# which makes its postinst take the (empty) debconf answers instead of the file written here and
+# write dbc_dbtype='' back (/usr/share/dbconfig-common/dpkg/config, dbc_preseed_package_debconf
+# in dpkg/common). Resetting it to false (its value outside a configure run) makes
+# dbconfig-common preseed debconf from the file, as on every later configure. Only for the file
+# of this script (mysql, dbc_install/upgrade/remove false): dbconfig-common then never creates,
+# upgrades or drops the database. Through stdin, without a password; debconf locked or absent:
+# reported, the file stays and the trigger of this package rewrites it.
+dbc_preseed_from_file() {
+    [ "$(dbc_value dbc_dbtype)" = mysql ] && [ "$(dbc_value dbc_install)" = false ] \
+        && [ "$(dbc_value dbc_upgrade)" = false ] && [ "$(dbc_value dbc_remove)" = false ] || return 0
+    [ -x "$DEBCONF_SET_SELECTIONS" ] || return 0
+    echo "roundcube-core roundcube/internal/skip-preseed boolean false" \
+        | "$DEBCONF_SET_SELECTIONS" >/dev/null 2>&1 \
+        || echo "tlania-webmail-config: debconf-set-selections failed: roundcube/internal/skip-preseed not reset" >&2
+    return 0
+}
+
 # RC-UPG: record roundcubedb for dbconfig-common and regenerate debian-db.php from it, so a
 # configure of roundcube-core (Debian update, reinstall) finds a database driver.
 setup_dbconfig() {
     [ -d "$(dirname "$DBC_CONF")" ] || [ -x "$DBC_GENINC" ] || return 0   # no dbconfig-common
-    local type tmp line
+    local type tmp
     if [ -L "$DBC_CONF" ] || [ -L "$DBC_INCLUDE" ]; then
         echo "tlania-webmail-config: $DBC_CONF or $DBC_INCLUDE is a symbolic link: not used" >&2
         return 1
@@ -329,11 +353,17 @@ setup_dbconfig() {
     {
         # the file dbconfig-common wrote (its comments, order and other settings) with ours
         # replaced in place; a setting it lacks is appended (values: hex, names, no | or ')
+        # (RC-UPG B2: the settings, with the password, reach awk on stdin, never on its command
+        # line, which ps and /proc/<pid>/cmdline show to every user)
         if [ -f "$DBC_CONF" ]; then
-            sed "$(dbc_settings | sed 's/^\([a-z_]*\)=\(.*\)$/s|^\1=.*$|\1=\2|/')" "$DBC_CONF"
-            dbc_settings | while IFS= read -r line; do
-                grep -q "^${line%%=*}=" "$DBC_CONF" || printf '%s\n' "$line"
-            done
+            dbc_settings | awk '
+                NR == FNR { k = $0; sub(/=.*/, "", k); order[++n] = k; val[k] = $0; next }
+                match($0, /^[a-z_]+=/) && (substr($0, 1, RLENGTH - 1) in val) {
+                    k = substr($0, 1, RLENGTH - 1); print val[k]; seen[k] = 1; next
+                }
+                { print }
+                END { for (i = 1; i <= n; i++) if (!(order[i] in seen)) print val[order[i]] }
+            ' - "$DBC_CONF"
         else
             echo "# written by tlania-webmail-config (tlania-email_admin): the Tlania webmail database"
             dbc_settings
@@ -342,6 +372,7 @@ setup_dbconfig() {
     # dbconfig-common's mode: root 0600 (the password)
     chown root:root "$tmp" 2>/dev/null; chmod 0600 "$tmp"
     ucf_install "$tmp" "$DBC_CONF" || return 1
+    dbc_preseed_from_file
     [ -x "$DBC_GENINC" ] || return 0
     # debian-db.php (the include of roundcube-core) generated from the recorded settings, with the
     # owner and mode of the file in place, else those of roundcube-core's postinst (root:<web

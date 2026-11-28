@@ -74,13 +74,15 @@ grep -v "  \$2\$" "$S/ucf/hashfile" > "$S/ucf/h.new"; echo "\$(md5sum < "\$2" | 
 mv "$S/ucf/h.new" "$S/ucf/hashfile"
 EOF
 printf '#!/bin/bash\necho "ucfr $*" >> %q\n' "$S/calls.log" > "$S/bin/ucfr"
+# RC-UPG B1: debconf-set-selections, fake: logs its argv and each line it reads on stdin
+printf '#!/bin/bash\necho "debconf-set-selections $*" >> %q\nwhile IFS= read -r l; do echo "debconf: $l" >> %q; done\n' "$S/calls.log" "$S/calls.log" > "$S/bin/debconf-set-selections"
 printf '#!/bin/bash\necho "usermod $*" >> %q\n' "$S/calls.log" > "$S/bin/usermod"
 printf '#!/bin/bash\necho "systemctl $*" >> %q\n' "$S/calls.log" > "$S/bin/systemctl"
 chmod +x "$S/bin/"*
 run() { RC_DIR=$S/rc RC_ETC=$S/etc RC_CONFIG_DIR=$S/rcconf TLANIA_RC_ETC=$S/trc TLANIA_CONF=$S/tlania.conf MARIADB=$S/bin/mariadb SPOOL_DIR=$S/spool \
         PHP=$S/bin/php PHP_FPM_CONFD=$S/fpmconfd USERMOD=$S/bin/usermod SYSTEMCTL=$S/bin/systemctl F2B_ETC=$S/f2b TLANIA_RC_LOG=$S/rclog TLANIA_RC_TEMP=$S/rctemp TLANIA_WEBMAIL_USER=nosuchuser-webmail \
         DBC_CONF=$S/dbc/roundcube.conf DBC_INCLUDE=$S/etc/debian-db.php DBC_GENINC=$S/bin/dbconfig-generate-include \
-        UCF=$S/bin/ucf UCFR=$S/bin/ucfr UCF_HASHFILE=$S/ucf/hashfile \
+        UCF=$S/bin/ucf UCFR=$S/bin/ucfr UCF_HASHFILE=$S/ucf/hashfile DEBCONF_SET_SELECTIONS=${DCS:-$S/bin/debconf-set-selections} \
         TLANIA_PLATFORM_FILE=${PF:-$PF_DEB} bash "$SCRIPT" "$@"; }
 C=$S/trc/config.inc.php
 
@@ -249,7 +251,8 @@ check "no EL unit names" sh -c "! grep -Eq 'httpd\.service|php-fpm\.service|-G a
 cp "$C" "$S/c.sec1"
 : > "$S/calls.log"
 rm -f "$J"   # FX-79: an unchanged jail is not rewritten (no reload); start without one
-PF=$PF_EL10 run >/dev/null 2>&1
+# (EL10 has no debconf: DCS names a missing debconf-set-selections)
+DCS=$S/no-debconf-set-selections PF=$PF_EL10 run >/dev/null 2>&1
 check "EL10 data: same commands as el10-final" test "$(cat "$S/calls.log")" = "systemctl try-reload-or-restart fail2ban.service
 usermod -a -G apache nosuchuser-webmail
 systemctl try-restart php-fpm.service
@@ -408,6 +411,16 @@ check "RC-UPG debian-db.php: php -l" php -l "$I"
 dsn=$(php -r '$config = []; require $argv[1]; extract(["dbport" => $dbport]); if ($dbport != "") $dbport = ":$dbport"; echo "$dbtype://$dbuser:$dbpass@$dbserver$dbport/$dbname";' "$I" 2>&1)
 check "RC-UPG the distribution DSN is the webmail database ($(echo "$dsn" | sed "s/$pw/<pw>/"))" test "$dsn" = "mysql://roundcube:$pw@localhost:3306/roundcubedb"
 check "RC-UPG no temporary file left" sh -c "! ls -A '$S/dbc' '$S/etc' | grep -q '^\\.'"
+# RC-UPG B1: a fresh install in one apt run configures this package before roundcube-core; the
+# config script of roundcube-core (dbconfig-common, dbconfig-install false) left
+# roundcube/internal/skip-preseed true, so its postinst would take the empty debconf answers over
+# the file written here and write dbc_dbtype='' back. Reset: dbconfig-common preseeds debconf
+# from the file on its next run, as on any later configure.
+SKIP_LINE='debconf: roundcube-core roundcube/internal/skip-preseed boolean false'
+check "RC-UPG B1 fresh: roundcube/internal/skip-preseed reset to false through stdin" grep -qxF "$SKIP_LINE" "$S/calls.log"
+check "RC-UPG B1 fresh: debconf-set-selections gets no arguments (stdin only)" grep -qx 'debconf-set-selections ' "$S/calls.log"
+check "RC-UPG B1 fresh: no other debconf answer set (never dbconfig-install/upgrade/remove)" \
+    sh -c "[ \$(grep -c '^debconf: ' '$S/calls.log') -eq 1 ]"
 # idempotent: nothing rewritten when nothing changed
 : > "$S/calls.log"; run >/dev/null 2>&1
 check "RC-UPG second run: no ucf call" sh -c "! grep -q '^ucf' '$S/calls.log'"
@@ -439,16 +452,39 @@ check "RC-UPG existing system: settings replaced in place, comments and other se
     sh -c "head -n 1 '$D' | grep -q 'maintainer scripts of roundcube' && sed -n 6p '$D' | grep -qx \"dbc_dbtype='mysql'\" && grep -qx \"dbc_dbadmin=''\" '$D' && [ \$(grep -c '^dbc_' '$D') -eq 15 ]"
 check "RC-UPG existing system: dbconfig file names roundcubedb" grep -qx "dbc_dbname='roundcubedb'" "$D"
 check "RC-UPG existing system: debian-db.php regenerated" grep -qx "\$dbtype='mysql';" "$I"
+check "RC-UPG B1 existing system: skip-preseed reset" grep -qxF "$SKIP_LINE" "$S/calls.log"
+# RC-UPG B2: the webmail password never reaches a command line (ps, /proc/<pid>/cmdline): every
+# external command the script runs goes through a logging shim first in PATH; the dbconfig file
+# present (empty type) takes the rewrite path that merges the settings into it
+mkdir -p "$S/shim"; : > "$S/argv.log"
+for c in sed awk mawk gawk grep cat cp mv rm mkdir mktemp chmod chown cmp md5sum od tr head tail \
+         dirname basename readlink ls stat id printf echo env sh bash xargs cut sort uniq install touch; do
+    real=$(type -P "$c") || continue
+    printf '#!/bin/bash\nprintf "%%s\\n" "%s $*" >> %q\nexec %q "$@"\n' "$c" "$S/argv.log" "$real" > "$S/shim/$c"
+    chmod +x "$S/shim/$c"
+done
+cat > "$D" <<'DBC'
+dbc_install='false'
+dbc_dbtype=''
+dbc_dbname='roundcube'
+DBC
+echo "$(md5sum < "$D" | cut -d' ' -f1)  $D" > "$S/ucf/hashfile"
+out=$(PATH=$S/shim:$PATH run 2>&1); rc=$?
+check "RC-UPG B2 shim run: exit 0, dbconfig file rewritten ($out)" sh -c "[ $rc -eq 0 ] && grep -qx \"dbc_dbpass='$pw'\" '$D'"
+check "RC-UPG B2 the shims saw the script's commands (sed, mktemp)" sh -c "grep -q '^sed ' '$S/argv.log' && grep -q '^mktemp ' '$S/argv.log'"
+check "RC-UPG B2 the webmail password is in no command's argv" sh -c "[ -n '$pw' ] && ! grep -qF '$pw' '$S/argv.log'"
 # a dbconfig file changed by hand (not what ucf last wrote): kept, never a ucf prompt
 printf "# local\ndbc_install='false'\ndbc_dbtype=''\n" > "$D"; cp "$D" "$S/d.hand"; : > "$S/calls.log"
 out=$(run 2>&1); rc=$?
 check "RC-UPG dbconfig file changed by hand: kept, reported, ucf not run ($out)" \
     sh -c "[ $rc -eq 0 ] && cmp -s '$D' '$S/d.hand' && ! grep -q '^ucf .* $D\$' '$S/calls.log'"
+check "RC-UPG B1 dbconfig file changed by hand (no mysql type): debconf left alone" sh -c "! grep -q '^debconf' '$S/calls.log'"
 # a dbconfig file pointing roundcube at another database (the administrator's): left as it is
 printf "dbc_install='true'\ndbc_dbtype='pgsql'\ndbc_dbname='roundcube'\ndbc_dbuser='roundcube'\n" > "$D"; cp "$D" "$S/d.other"
-echo "$(md5sum < "$D" | cut -d' ' -f1)  $D" > "$S/ucf/hashfile"
+echo "$(md5sum < "$D" | cut -d' ' -f1)  $D" > "$S/ucf/hashfile"; : > "$S/calls.log"
 out=$(run 2>&1)
 check "RC-UPG dbconfig file of another database: left as it is ($out)" cmp -s "$D" "$S/d.other"
+check "RC-UPG B1 dbconfig file of another database: debconf left alone" sh -c "! grep -q '^debconf' '$S/calls.log'"
 # a customized Tlania config (marker removed): the administrator owns the database settings
 rm -f "$D"; cp "$C" "$S/c.saved"; sed -i '/Tlania webmail: written by/d' "$C"
 run >/dev/null 2>&1

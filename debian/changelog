@@ -1,3 +1,26 @@
+tlania-email-admin (5.0.0.38) trixie; urgency=medium
+
+  * RC-UPG follow-up: a fresh install of Roundcube and tlania-email-admin in
+    one apt run (netinstall, manual installs; roundcube/dbconfig-install
+    false, MariaDB running) no longer breaks the next roundcube-core update.
+    apt configures tlania-email-admin first, and the config script of
+    roundcube-core had left roundcube/internal/skip-preseed true, so its
+    postinst took the empty debconf answers over
+    /etc/dbconfig-common/roundcube.conf and wrote dbc_dbtype='' back.
+    tlania-webmail-config now resets that flag to false (stdin of
+    debconf-set-selections, no password) after writing its dbconfig file, so
+    dbconfig-common preseeds debconf from the file; only for its own file
+    (mysql, dbc_install/upgrade/remove false), never another database's.
+  * The webmail database password no longer appears on a command line: the
+    dbconfig settings are merged into an existing roundcube.conf by awk
+    reading them on stdin instead of a sed program in argv.
+  * Tests: debconf call and argv logging shim in
+    tests/e1_webmail_config_test.sh; lab script
+    tests/lab/roundcube_onerun_upgrade_lab.sh (one apt run, then
+    1.6.20 -> 1.6.22).
+
+ -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Sat, 28 Nov 2026 03:57:40 +0000
+
 tlania-email-admin (5.0.0.37) trixie; urgency=medium
 
   * A Debian update or reinstall of roundcube-core no longer fails its postinst
