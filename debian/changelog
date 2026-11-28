@@ -19,7 +19,7 @@ tlania-email-admin (5.0.0.38) trixie; urgency=medium
     tests/lab/roundcube_onerun_upgrade_lab.sh (one apt run, then
     1.6.20 -> 1.6.22).
 
- -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Sat, 28 Nov 2026 03:57:40 +0000
+ -- Evert Daniel Romero Garrido <tlaniapbx@gmail.com>  Sat, 28 Nov 2026 03:57:40 +0000
 
 tlania-email-admin (5.0.0.37) trixie; urgency=medium
 
@@ -38,7 +38,7 @@ tlania-email-admin (5.0.0.37) trixie; urgency=medium
     database is kept. Done whether MariaDB runs or not, so the package upgrade
     repairs a system already half-configured (then dpkg --configure -a).
 
- -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Sat, 28 Nov 2026 03:10:29 +0000
+ -- Evert Daniel Romero Garrido <tlaniapbx@gmail.com>  Sat, 28 Nov 2026 03:10:29 +0000
 
 tlania-email-admin (5.0.0.36) trixie; urgency=medium
 
@@ -52,7 +52,7 @@ tlania-email-admin (5.0.0.36) trixie; urgency=medium
     blocklist (compiling.spamassassin.taint.org.fresh.fmb.la) while the
     conffile tlania-network-tests.cf was still unpacked as .dpkg-new.
 
- -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Fri, 27 Nov 2026 13:35:47 +0000
+ -- Evert Daniel Romero Garrido <tlaniapbx@gmail.com>  Fri, 27 Nov 2026 13:35:47 +0000
 
 tlania-email-admin (5.0.0.35) trixie; urgency=medium
 
@@ -68,7 +68,7 @@ tlania-email-admin (5.0.0.35) trixie; urgency=medium
     ProtectHome, an empty CapabilityBoundingSet and
     RestrictAddressFamilies=AF_UNIX.
 
- -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Fri, 27 Nov 2026 12:53:46 +0000
+ -- Evert Daniel Romero Garrido <tlaniapbx@gmail.com>  Fri, 27 Nov 2026 12:53:46 +0000
 
 tlania-email-admin (5.0.0.34) trixie; urgency=medium
 
@@ -87,7 +87,7 @@ tlania-email-admin (5.0.0.34) trixie; urgency=medium
   * New test tests/e2_email_db_nocreate_test.php; deb_lifecycle_test.sh
     runs the jobs as root without email.db and the statistics as asterisk.
 
- -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Fri, 27 Nov 2026 12:13:42 +0000
+ -- Evert Daniel Romero Garrido <tlaniapbx@gmail.com>  Fri, 27 Nov 2026 12:13:42 +0000
 
 tlania-email-admin (5.0.0.33) trixie; urgency=medium
 
@@ -95,7 +95,7 @@ tlania-email-admin (5.0.0.33) trixie; urgency=medium
     mailing list, relay, statistics, remote SMTP and vacations pages and the
     user list webmail plugin join tests/lang_es_coverage_test.php.
 
- -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Fri, 27 Nov 2026 09:27:14 +0000
+ -- Evert Daniel Romero Garrido <tlaniapbx@gmail.com>  Fri, 27 Nov 2026 09:27:14 +0000
 
 tlania-email-admin (5.0.0.32) trixie; urgency=medium
 
@@ -107,7 +107,7 @@ tlania-email-admin (5.0.0.32) trixie; urgency=medium
     auto-whitelist still score. The file explains how to turn the network
     tests on. New test tests/e2_spam_network_tests_off_test.sh.
 
- -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Fri, 27 Nov 2026 07:29:30 +0000
+ -- Evert Daniel Romero Garrido <tlaniapbx@gmail.com>  Fri, 27 Nov 2026 07:29:30 +0000
 
 tlania-email-admin (5.0.0.31) trixie; urgency=medium
 
@@ -116,7 +116,7 @@ tlania-email-admin (5.0.0.31) trixie; urgency=medium
     these pages (or paloSantoEmail.class.php) pass to _tr() has no Spanish
     entry.
 
- -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Fri, 27 Nov 2026 07:17:22 +0000
+ -- Evert Daniel Romero Garrido <tlaniapbx@gmail.com>  Fri, 27 Nov 2026 07:17:22 +0000
 
 tlania-email-admin (5.0.0.30) trixie; urgency=medium
 
@@ -137,7 +137,7 @@ tlania-email-admin (5.0.0.30) trixie; urgency=medium
       follows the extension. A trigger on /etc/php/8.4/fpm/conf.d was not
       used: every PHP extension package activates it.
 
- -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Mon, 23 Nov 2026 19:00:00 +0000
+ -- Evert Daniel Romero Garrido <tlaniapbx@gmail.com>  Mon, 23 Nov 2026 19:00:00 +0000
 
 tlania-email-admin (5.0.0.29) trixie; urgency=medium
 
@@ -154,7 +154,7 @@ tlania-email-admin (5.0.0.29) trixie; urgency=medium
       directory when it is missing and never uses a symbolic link. Purge
       deletes /var/lib/tlania-webmail.
 
- -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Mon, 23 Nov 2026 18:00:00 +0000
+ -- Evert Daniel Romero Garrido <tlaniapbx@gmail.com>  Mon, 23 Nov 2026 18:00:00 +0000
 
 tlania-email-admin (5.0.0.28) trixie; urgency=medium
 
@@ -178,7 +178,7 @@ tlania-email-admin (5.0.0.28) trixie; urgency=medium
       still logged and other pages of the pool keep E_ALL. Apache's
       php_admin_value has no effect with PHP-FPM.
 
- -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Mon, 23 Nov 2026 17:00:00 +0000
+ -- Evert Daniel Romero Garrido <tlaniapbx@gmail.com>  Mon, 23 Nov 2026 17:00:00 +0000
 
 tlania-email-admin (5.0.0.27) trixie; urgency=medium
 
@@ -187,7 +187,7 @@ tlania-email-admin (5.0.0.27) trixie; urgency=medium
     script uses); a first line that merely contains the marker is a jail
     changed by hand and is kept.
 
- -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Mon, 23 Nov 2026 16:00:00 +0000
+ -- Evert Daniel Romero Garrido <tlaniapbx@gmail.com>  Mon, 23 Nov 2026 16:00:00 +0000
 
 tlania-email-admin (5.0.0.26) trixie; urgency=medium
 
@@ -199,7 +199,7 @@ tlania-email-admin (5.0.0.26) trixie; urgency=medium
     file in jail.d, mode 0644, mv -T) and only when its content changed, and
     only then is a running fail2ban reloaded.
 
- -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Mon, 23 Nov 2026 15:00:00 +0000
+ -- Evert Daniel Romero Garrido <tlaniapbx@gmail.com>  Mon, 23 Nov 2026 15:00:00 +0000
 
 tlania-email-admin (5.0.0.25) trixie; urgency=medium
 
@@ -209,7 +209,7 @@ tlania-email-admin (5.0.0.25) trixie; urgency=medium
     fail2ban. A symbolic link or a jail an administrator replaced is kept and
     reported.
 
- -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Mon, 23 Nov 2026 13:00:00 +0000
+ -- Evert Daniel Romero Garrido <tlaniapbx@gmail.com>  Mon, 23 Nov 2026 13:00:00 +0000
 
 tlania-email-admin (5.0.0.24) trixie; urgency=medium
 
@@ -222,14 +222,14 @@ tlania-email-admin (5.0.0.24) trixie; urgency=medium
     (zz-postfixmaps_email.sh, new mode "tlania-email-config maps", which also
     reloads a running Postfix).
 
- -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Mon, 23 Nov 2026 12:00:00 +0000
+ -- Evert Daniel Romero Garrido <tlaniapbx@gmail.com>  Mon, 23 Nov 2026 12:00:00 +0000
 
 tlania-email-admin (5.0.0.23) trixie; urgency=medium
 
   * Maintainer is the official project identity (FX-51); Homepage, Vcs and
     Source fields point at github.com/tlaniapbx.
 
- -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Mon, 23 Nov 2026 07:30:00 +0000
+ -- Evert Daniel Romero Garrido <tlaniapbx@gmail.com>  Mon, 23 Nov 2026 07:30:00 +0000
 
 tlania-email-admin (5.0.0.22) trixie; urgency=medium
 
@@ -241,7 +241,7 @@ tlania-email-admin (5.0.0.22) trixie; urgency=medium
     alone. The lifecycle test checks what the package leaves (mode and
     override) without re-running tlania-email-config.
 
- -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Mon, 23 Nov 2026 07:00:00 +0000
+ -- Evert Daniel Romero Garrido <tlaniapbx@gmail.com>  Mon, 23 Nov 2026 07:00:00 +0000
 
 tlania-email-admin (5.0.0.21) trixie; urgency=medium
 
@@ -252,7 +252,7 @@ tlania-email-admin (5.0.0.21) trixie; urgency=medium
     (a Recommends of the framework) is unpacked; a symlinked spool is
     refused, never written through.
 
- -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Mon, 23 Nov 2026 01:50:00 +0000
+ -- Evert Daniel Romero Garrido <tlaniapbx@gmail.com>  Mon, 23 Nov 2026 01:50:00 +0000
 
 tlania-email-admin (5.0.0.20) trixie; urgency=medium
 
@@ -260,7 +260,7 @@ tlania-email-admin (5.0.0.20) trixie; urgency=medium
     with the platform certificate (allowstarttls yes, imapd/pop3d TLS
     services, cyrus in ssl-cert, Depends ssl-cert).
 
- -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Mon, 23 Nov 2026 01:30:00 +0000
+ -- Evert Daniel Romero Garrido <tlaniapbx@gmail.com>  Mon, 23 Nov 2026 01:30:00 +0000
 
 tlania-email-admin (5.0.0.19) trixie; urgency=medium
 
@@ -271,7 +271,7 @@ tlania-email-admin (5.0.0.19) trixie; urgency=medium
     not installed) made cyrmaster fail ("cannot find executable for service
     'nntp'"); the unit is now skipped there and started by this postinst.
 
- -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Sun, 22 Nov 2026 23:30:00 +0000
+ -- Evert Daniel Romero Garrido <tlaniapbx@gmail.com>  Sun, 22 Nov 2026 23:30:00 +0000
 
 tlania-email-admin (5.0.0.18) trixie; urgency=medium
 
@@ -304,4 +304,4 @@ tlania-email-admin (5.0.0.18) trixie; urgency=medium
     and Postfix units: cyrus-imapd has already failed with the stock
     cyrus.conf when this package configures it.
 
- -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Sun, 22 Nov 2026 12:00:00 +0000
+ -- Evert Daniel Romero Garrido <tlaniapbx@gmail.com>  Sun, 22 Nov 2026 12:00:00 +0000

@@ -1,7 +1,7 @@
 Source: tlania-email-admin
 Section: mail
 Priority: optional
-Maintainer: Evert Daniel Romero Garrido <taniapbx@gmail.com>
+Maintainer: Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
 Build-Depends: debhelper-compat (= 13),
                dh-sequence-installsysusers
 Standards-Version: 4.7.2
