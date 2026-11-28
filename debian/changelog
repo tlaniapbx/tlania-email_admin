@@ -1,3 +1,22 @@
+tlania-email-admin (5.0.0.37) trixie; urgency=medium
+
+  * A Debian update or reinstall of roundcube-core no longer fails its postinst
+    (rc1 T19.3, RC-UPG): with roundcube/dbconfig-install false preseeded by the
+    product, dbconfig-common kept an empty database type in
+    /etc/dbconfig-common/roundcube.conf, roundcube-core's postinst regenerated
+    /etc/roundcube/debian-db.php from it and ran bin/update.sh on the
+    distribution config only: "ERROR: Configuration error. Unsupported database
+    driver:" left dpkg half-configured and every later apt-get exited 100.
+    tlania-webmail-config now records roundcubedb there (dbc_install,
+    dbc_upgrade and dbc_remove false; mysql, roundcube@localhost, the webmail
+    password; root 0600) and regenerates debian-db.php with
+    dbconfig-generate-include, both through ucf and only while ucf would
+    replace them without a prompt; a file changed by hand or naming another
+    database is kept. Done whether MariaDB runs or not, so the package upgrade
+    repairs a system already half-configured (then dpkg --configure -a).
+
+ -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Sat, 28 Nov 2026 03:10:29 +0000
+
 tlania-email-admin (5.0.0.36) trixie; urgency=medium
 
   * Tests and CI make no third-party DNS query (from-zero egress check):

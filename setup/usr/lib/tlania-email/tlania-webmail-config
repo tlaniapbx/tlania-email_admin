@@ -35,6 +35,20 @@
 #   Notice. The www-data job roundcube-gc reads this config and deletes old files there (group
 #   www-data, rwx). The distribution directory is left as it is.
 #
+# - RC-UPG: the same database is recorded for dbconfig-common (DBC_CONF,
+#   /etc/dbconfig-common/roundcube.conf, root 0600) and the distribution include DBC_INCLUDE
+#   (<dir.roundcube_etc>/debian-db.php) is regenerated from it with dbconfig-generate-include.
+#   The product preseeds roundcube/dbconfig-install false (the database is ours), so
+#   dbconfig-common kept an empty database type there; every configure of roundcube-core (any
+#   Debian update, a reinstall) regenerates debian-db.php from that file and runs bin/update.sh,
+#   which reads only the distribution config (no RCUBE_CONFIG_PATH): "Unsupported database
+#   driver:" failed the postinst and left dpkg half-configured. dbc_install, dbc_upgrade and
+#   dbc_remove stay false: dbconfig-common never creates, upgrades (this script runs updatedb.sh)
+#   or drops roundcubedb. Both files go through ucf, like dbconfig-common writes them, and only
+#   while ucf would replace them without a prompt (missing, or unchanged since ucf wrote them):
+#   a file changed by hand is kept. A dbconfig file an administrator pointed at another
+#   database (type set, not mysql roundcubedb/roundcube) is left as it is.
+#
 # Sin Roundcube instalado no hace nada. Cuando MariaDB no está en ejecución
 # (construcción de imágenes, antes de firstboot) la parte de base de datos se encola para firstboot.
 # Idempotente. Lo ejecuta root desde el %post de tlania-email_admin y su
@@ -47,7 +61,8 @@
 #   changed by hand is kept; ours is replaced atomically and only when it changed.
 #
 # Sobrescrituras para pruebas (entorno): PHP, PHP_FPM_CONFD, RC_DIR, RC_ETC, TLANIA_RC_LOG, RC_CONFIG_DIR, TLANIA_RC_TEMP, TLANIA_RC_ETC, TLANIA_CONF, MARIADB,
-# SPOOL_DIR, USERMOD, SYSTEMCTL, TLANIA_WEBMAIL_USER, F2B_ETC; TLANIA_PLATFORM_FILE only
+# SPOOL_DIR, USERMOD, SYSTEMCTL, TLANIA_WEBMAIL_USER, F2B_ETC, DBC_CONF, DBC_INCLUDE, DBC_GENINC,
+# UCF, UCFR, UCF_HASHFILE; TLANIA_PLATFORM_FILE only
 # when not running as root.
 set -u
 
@@ -92,6 +107,13 @@ MARKER='Tlania webmail: written by tlania-webmail-config'
 OLD_MARKER='Issabel webmail: written by issabel-webmail-config'
 DB=roundcubedb
 DBUSER=roundcube
+# RC-UPG: dbconfig-common's record of the roundcube database and the include generated from it
+DBC_CONF=${DBC_CONF:-/etc/dbconfig-common/roundcube.conf}
+DBC_INCLUDE=${DBC_INCLUDE:-$RC_ETC/debian-db.php}
+DBC_GENINC=${DBC_GENINC:-/usr/sbin/dbconfig-generate-include}
+UCF=${UCF:-/usr/bin/ucf}
+UCFR=${UCFR:-/usr/bin/ucfr}
+UCF_HASHFILE=${UCF_HASHFILE:-/var/lib/ucf/hashfile}
 
 if [ ! -f "$RC_DIR/index.php" ]; then
     echo "tlania-webmail-config: roundcubemail is not installed, nothing to do"
@@ -233,6 +255,109 @@ setup_database() {
     return 0
 }
 
+# RC-UPG: value of a dbc_* setting in the dbconfig-common file (read, never sourced)
+dbc_value() {
+    sed -n "s/^$1='\([^']*\)'\$/\1/p" "$DBC_CONF" 2>/dev/null | tail -n 1
+}
+
+# RC-UPG: the settings dbconfig-common keeps for roundcubedb. Port 3306: what dbconfig-common
+# itself writes for mysql (it fills an empty port with the default), so its next write of the
+# file is identical and ucf records no change.
+dbc_settings() {
+    cat <<EOF
+dbc_install='false'
+dbc_upgrade='false'
+dbc_remove='false'
+dbc_dbtype='mysql'
+dbc_dbuser='$DBUSER'
+dbc_dbpass='$dbpass'
+dbc_dbserver='localhost'
+dbc_dbport='3306'
+dbc_dbname='$DB'
+EOF
+}
+
+# RC-UPG: install a generated file ($1, removed) as $2 through ucf, the way dbconfig-common
+# writes both files, so its next write of the same content records no change. Only a file ucf
+# would replace without asking is written: missing, or unchanged since ucf last wrote it (its
+# md5sum in the ucf hashfile). A file changed by hand (or not registered with ucf) is kept:
+# ucf would prompt, and this script runs from package scripts without a terminal.
+ucf_install() {
+    local new=$1 dest=$2 rec rc
+    if [ -f "$dest" ] && cmp -s "$new" "$dest"; then
+        rm -f "$new"; return 0
+    fi
+    if [ ! -x "$UCF" ]; then
+        mv -f "$new" "$dest" || { rm -f "$new"; return 1; }
+        return 0
+    fi
+    if [ -e "$dest" ]; then
+        rec=$(awk -v f="$dest" '$2 == f { s = $1 } END { print s }' "$UCF_HASHFILE" 2>/dev/null)
+        if [ -z "$rec" ] || [ "$rec" != "$(md5sum < "$dest" | awk '{print $1}')" ]; then
+            rm -f "$new"
+            echo "tlania-webmail-config: $dest was changed by hand: kept"
+            return 0
+        fi
+    fi
+    # UCF_FORCE_CONFFMISS: a registered file that was deleted is created again, without a prompt
+    UCF_FORCE_CONFFMISS=1 "$UCF" "$new" "$dest" </dev/null >/dev/null 2>&1; rc=$?
+    rm -f "$new"
+    [ $rc -eq 0 ] || return 1
+    [ -x "$UCFR" ] && "$UCFR" roundcube "$dest" >/dev/null 2>&1
+    return 0
+}
+
+# RC-UPG: record roundcubedb for dbconfig-common and regenerate debian-db.php from it, so a
+# configure of roundcube-core (Debian update, reinstall) finds a database driver.
+setup_dbconfig() {
+    [ -d "$(dirname "$DBC_CONF")" ] || [ -x "$DBC_GENINC" ] || return 0   # no dbconfig-common
+    local type tmp line
+    if [ -L "$DBC_CONF" ] || [ -L "$DBC_INCLUDE" ]; then
+        echo "tlania-webmail-config: $DBC_CONF or $DBC_INCLUDE is a symbolic link: not used" >&2
+        return 1
+    fi
+    if [ -e "$DBC_CONF" ]; then
+        type=$(dbc_value dbc_dbtype)
+        if [ -n "$type" ] && { [ "$type" != mysql ] || [ "$(dbc_value dbc_dbname)" != "$DB" ] \
+                || [ "$(dbc_value dbc_dbuser)" != "$DBUSER" ]; }; then
+            echo "tlania-webmail-config: $DBC_CONF names another database: left as it is"
+            return 0
+        fi
+    fi
+    [ -d "$(dirname "$DBC_CONF")" ] || mkdir -m 0755 "$(dirname "$DBC_CONF")" || return 1
+    tmp=$(umask 077; mktemp "$(dirname "$DBC_CONF")/.roundcube.conf.XXXXXX") || return 1
+    {
+        # the file dbconfig-common wrote (its comments, order and other settings) with ours
+        # replaced in place; a setting it lacks is appended (values: hex, names, no | or ')
+        if [ -f "$DBC_CONF" ]; then
+            sed "$(dbc_settings | sed 's/^\([a-z_]*\)=\(.*\)$/s|^\1=.*$|\1=\2|/')" "$DBC_CONF"
+            dbc_settings | while IFS= read -r line; do
+                grep -q "^${line%%=*}=" "$DBC_CONF" || printf '%s\n' "$line"
+            done
+        else
+            echo "# written by tlania-webmail-config (tlania-email_admin): the Tlania webmail database"
+            dbc_settings
+        fi
+    } > "$tmp" || { rm -f "$tmp"; return 1; }
+    # dbconfig-common's mode: root 0600 (the password)
+    chown root:root "$tmp" 2>/dev/null; chmod 0600 "$tmp"
+    ucf_install "$tmp" "$DBC_CONF" || return 1
+    [ -x "$DBC_GENINC" ] || return 0
+    # debian-db.php (the include of roundcube-core) generated from the recorded settings, with the
+    # owner and mode of the file in place, else those of roundcube-core's postinst (root:<web
+    # group> 0640)
+    tmp=$(umask 077; mktemp "$(dirname "$DBC_INCLUDE")/.debian-db.php.XXXXXX") || return 1
+    if ! "$DBC_GENINC" -a -f php "$DBC_CONF" > "$tmp" 2>/dev/null; then
+        rm -f "$tmp"; return 1
+    fi
+    if [ -f "$DBC_INCLUDE" ]; then
+        chown --reference="$DBC_INCLUDE" "$tmp" 2>/dev/null; chmod --reference="$DBC_INCLUDE" "$tmp"
+    else
+        chown "root:$WEB_GROUP" "$tmp" 2>/dev/null; chmod 0640 "$tmp"
+    fi
+    ucf_install "$tmp" "$DBC_INCLUDE"
+}
+
 # A directory of the web user (FX-88: the Roundcube logs; FX-89: its temp_dir). The tmpfiles.d
 # entries of the package create them (asterisk:www-data 2770); here only when one is missing (an
 # override, no tmpfiles run). Their parents are root's, so creating them is safe; an existing
@@ -307,6 +432,8 @@ EOF
 rc=0
 if [ $managed -eq 1 ]; then
     write_config || rc=1
+    # RC-UPG: no database access needed: done before firstboot too (MariaDB down)
+    setup_dbconfig || rc=1
 fi
 if setup_web_dir "$TLANIA_RC_LOG"; then
     setup_fail2ban || rc=1

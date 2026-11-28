@@ -56,11 +56,31 @@ case "\$*" in *ZipArchive*) ls "\$PHP_INI_SCAN_DIR"/*zip.ini >/dev/null 2>&1; ex
 exit 2
 EOF
 mkdir -p "$S/fpmconfd"
+# RC-UPG: dbconfig-common's tools, fake: dbconfig-generate-include prints the php include of
+# the settings file (as the real one with -a -f php <file>); ucf installs $1 as $2 and records
+# its md5sum in the hashfile, ucfr registers the file (both log their calls)
+mkdir -p "$S/dbc" "$S/ucf"; : > "$S/ucf/hashfile"
+cat > "$S/bin/dbconfig-generate-include" <<'EOF'
+#!/bin/bash
+[ "$1 $2 $3" = "-a -f php" ] || exit 1
+( . "$4"; printf "<?php\n\$dbuser='%s';\n\$dbpass='%s';\n\$basepath='%s';\n\$dbname='%s';\n\$dbserver='%s';\n\$dbport='%s';\n\$dbtype='%s';\n" \
+    "$dbc_dbuser" "$dbc_dbpass" "$dbc_basepath" "$dbc_dbname" "$dbc_dbserver" "$dbc_dbport" "$dbc_dbtype" )
+EOF
+cat > "$S/bin/ucf" <<EOF
+#!/bin/bash
+echo "ucf \$*" >> "$S/calls.log"
+cp -p "\$1" "\$2" || exit 1
+grep -v "  \$2\$" "$S/ucf/hashfile" > "$S/ucf/h.new"; echo "\$(md5sum < "\$2" | cut -d' ' -f1)  \$2" >> "$S/ucf/h.new"
+mv "$S/ucf/h.new" "$S/ucf/hashfile"
+EOF
+printf '#!/bin/bash\necho "ucfr $*" >> %q\n' "$S/calls.log" > "$S/bin/ucfr"
 printf '#!/bin/bash\necho "usermod $*" >> %q\n' "$S/calls.log" > "$S/bin/usermod"
 printf '#!/bin/bash\necho "systemctl $*" >> %q\n' "$S/calls.log" > "$S/bin/systemctl"
 chmod +x "$S/bin/"*
 run() { RC_DIR=$S/rc RC_ETC=$S/etc RC_CONFIG_DIR=$S/rcconf TLANIA_RC_ETC=$S/trc TLANIA_CONF=$S/tlania.conf MARIADB=$S/bin/mariadb SPOOL_DIR=$S/spool \
         PHP=$S/bin/php PHP_FPM_CONFD=$S/fpmconfd USERMOD=$S/bin/usermod SYSTEMCTL=$S/bin/systemctl F2B_ETC=$S/f2b TLANIA_RC_LOG=$S/rclog TLANIA_RC_TEMP=$S/rctemp TLANIA_WEBMAIL_USER=nosuchuser-webmail \
+        DBC_CONF=$S/dbc/roundcube.conf DBC_INCLUDE=$S/etc/debian-db.php DBC_GENINC=$S/bin/dbconfig-generate-include \
+        UCF=$S/bin/ucf UCFR=$S/bin/ucfr UCF_HASHFILE=$S/ucf/hashfile \
         TLANIA_PLATFORM_FILE=${PF:-$PF_DEB} bash "$SCRIPT" "$@"; }
 C=$S/trc/config.inc.php
 
@@ -69,7 +89,7 @@ out=$(run 2>&1); rc=$?
 check "MariaDB down: exit 0 ($out)" test $rc -eq 0
 check "Tlania settings written to their own file (TLANIA_RC_ETC)" grep -q 'Tlania webmail: written by tlania-webmail-config' "$C"
 check "R6: the ucf-managed distribution config.inc.php is never written" cmp -s "$S/etc/config.inc.php" "$S/dist.orig"
-check "no file of this helper in the distribution directory" sh -c "[ \"\$(ls -A '$S/etc')\" = config.inc.php ]"
+check "no file of this helper in the distribution directory (RC-UPG: only dbconfig's include)" sh -c "[ \"\$(ls -A '$S/etc' | xargs)\" = 'config.inc.php debian-db.php' ]"
 pw=$(sed -n "s|^\$config\['db_dsnw'\] = 'mysql://roundcube:\([0-9a-f]\{32\}\)@localhost/roundcubedb';$|\1|p" "$C")
 check "DSN: roundcube user, random 32-hex password, database roundcubedb" test -n "$pw"
 check "IMAP is the local Cyrus" grep -qx "\$config\['imap_host'\] = 'localhost:143';" "$C"
@@ -357,6 +377,100 @@ check "spool path is a symlink: nothing written through it, reported" sh -c "[ $
 rm -f "$S/spool"; rmdir "$S/spool-target"; mkdir "$S/spool"
 [ $db_was_up -eq 1 ] && touch "$S/db_up"
 mv -f "$S/c.saved" "$C"
+
+# 4c. RC-UPG (rc1 T19.3): the product preseeds roundcube/dbconfig-install false, so dbconfig-common
+# kept an empty database type in /etc/dbconfig-common/roundcube.conf. Every configure of
+# roundcube-core (a Debian update 1.6.21 -> 1.6.22, a reinstall) regenerates debian-db.php from it
+# and runs bin/update.sh on the distribution config only: "ERROR: Configuration error. Unsupported
+# database driver:" failed the postinst and every later apt-get exited 100. The webmail database
+# is recorded there (and in debian-db.php) so update.sh finds the same database.
+D=$S/dbc/roundcube.conf; I=$S/etc/debian-db.php
+check "RC-UPG MariaDB down (section 1): dbconfig file written before firstboot" grep -qx "dbc_dbtype='mysql'" "$D"
+# a fresh install (the Tlania file above is customized by now: no database step)
+mv "$C" "$S/c.rcupg"
+rm -f "$D" "$I"; : > "$S/ucf/hashfile"; : > "$S/calls.log"
+out=$(run 2>&1); rc=$?
+check "RC-UPG fresh: exit 0 ($out)" test $rc -eq 0
+pw=$(sed -n "s|^\$config\['db_dsnw'\] = 'mysql://roundcube:\([0-9a-f]\{32\}\)@localhost/roundcubedb';$|\1|p" "$C")
+for kv in "dbc_install='false'" "dbc_upgrade='false'" "dbc_remove='false'" "dbc_dbtype='mysql'" \
+          "dbc_dbname='roundcubedb'" "dbc_dbuser='roundcube'" "dbc_dbpass='$pw'" "dbc_dbserver='localhost'" "dbc_dbport='3306'"; do
+    check "RC-UPG fresh: dbconfig file has $(echo "$kv" | sed "s/$pw/<webmail password>/")" grep -qxF "$kv" "$D"
+done
+check "RC-UPG the password is the one of the webmail DSN" test -n "$pw"
+check "RC-UPG dbconfig file root-only: mode 0600" test "$(stat -c %a "$D")" = 600
+check "RC-UPG both files installed through ucf and registered for roundcube" \
+    sh -c "grep -q 'ucf .* $D\$' '$S/calls.log' && grep -q 'ucf .* $I\$' '$S/calls.log' && grep -qx 'ucfr roundcube $D' '$S/calls.log' && grep -qx 'ucfr roundcube $I' '$S/calls.log'"
+check "RC-UPG debian-db.php names mysql roundcubedb, user roundcube, the same password" \
+    sh -c "grep -qx \"\\\$dbtype='mysql';\" '$I' && grep -qx \"\\\$dbname='roundcubedb';\" '$I' && grep -qx \"\\\$dbuser='roundcube';\" '$I' && grep -qx \"\\\$dbpass='$pw';\" '$I'"
+check "RC-UPG debian-db.php mode 0640 (roundcube-core's)" test "$(stat -c %a "$I")" = 640
+check "RC-UPG debian-db.php: php -l" php -l "$I"
+# debian-db-roundcube.php (roundcube-core) turns the include into the DSN update.sh uses
+dsn=$(php -r '$config = []; require $argv[1]; extract(["dbport" => $dbport]); if ($dbport != "") $dbport = ":$dbport"; echo "$dbtype://$dbuser:$dbpass@$dbserver$dbport/$dbname";' "$I" 2>&1)
+check "RC-UPG the distribution DSN is the webmail database ($(echo "$dsn" | sed "s/$pw/<pw>/"))" test "$dsn" = "mysql://roundcube:$pw@localhost:3306/roundcubedb"
+check "RC-UPG no temporary file left" sh -c "! ls -A '$S/dbc' '$S/etc' | grep -q '^\\.'"
+# idempotent: nothing rewritten when nothing changed
+: > "$S/calls.log"; run >/dev/null 2>&1
+check "RC-UPG second run: no ucf call" sh -c "! grep -q '^ucf' '$S/calls.log'"
+# an existing system: the file dbconfig-common wrote at install (empty type), registered with ucf
+cat > "$D" <<'DBC'
+# automatically generated by the maintainer scripts of roundcube
+# for more information please read the dbconfig-common documentation.
+dbc_install='false'
+dbc_upgrade='true'
+dbc_remove='true'
+dbc_dbtype=''
+dbc_dbuser=''
+dbc_dbpass=''
+dbc_dballow=''
+dbc_dbserver='localhost'
+dbc_dbport=''
+dbc_dbname='roundcube'
+dbc_dbadmin=''
+dbc_basepath=''
+dbc_ssl=''
+dbc_authmethod_admin=''
+dbc_authmethod_user=''
+DBC
+chmod 0600 "$D"; echo "$(md5sum < "$D" | cut -d' ' -f1)  $D" > "$S/ucf/hashfile"
+printf "<?php\n\$dbuser='';\n\$dbtype='';\n" > "$I"; echo "$(md5sum < "$I" | cut -d' ' -f1)  $I" >> "$S/ucf/hashfile"
+out=$(run 2>&1); rc=$?
+check "RC-UPG existing system (empty type): exit 0 ($out)" test $rc -eq 0
+check "RC-UPG existing system: settings replaced in place, comments and other settings kept" \
+    sh -c "head -n 1 '$D' | grep -q 'maintainer scripts of roundcube' && sed -n 6p '$D' | grep -qx \"dbc_dbtype='mysql'\" && grep -qx \"dbc_dbadmin=''\" '$D' && [ \$(grep -c '^dbc_' '$D') -eq 15 ]"
+check "RC-UPG existing system: dbconfig file names roundcubedb" grep -qx "dbc_dbname='roundcubedb'" "$D"
+check "RC-UPG existing system: debian-db.php regenerated" grep -qx "\$dbtype='mysql';" "$I"
+# a dbconfig file changed by hand (not what ucf last wrote): kept, never a ucf prompt
+printf "# local\ndbc_install='false'\ndbc_dbtype=''\n" > "$D"; cp "$D" "$S/d.hand"; : > "$S/calls.log"
+out=$(run 2>&1); rc=$?
+check "RC-UPG dbconfig file changed by hand: kept, reported, ucf not run ($out)" \
+    sh -c "[ $rc -eq 0 ] && cmp -s '$D' '$S/d.hand' && ! grep -q '^ucf .* $D\$' '$S/calls.log'"
+# a dbconfig file pointing roundcube at another database (the administrator's): left as it is
+printf "dbc_install='true'\ndbc_dbtype='pgsql'\ndbc_dbname='roundcube'\ndbc_dbuser='roundcube'\n" > "$D"; cp "$D" "$S/d.other"
+echo "$(md5sum < "$D" | cut -d' ' -f1)  $D" > "$S/ucf/hashfile"
+out=$(run 2>&1)
+check "RC-UPG dbconfig file of another database: left as it is ($out)" cmp -s "$D" "$S/d.other"
+# a customized Tlania config (marker removed): the administrator owns the database settings
+rm -f "$D"; cp "$C" "$S/c.saved"; sed -i '/Tlania webmail: written by/d' "$C"
+run >/dev/null 2>&1
+check "RC-UPG customized Tlania config: no dbconfig file written" test ! -e "$D"
+mv -f "$S/c.saved" "$C"
+# symbolic links are never written through
+ln -s "$S/d.other" "$D"
+out=$(run 2>&1); rc=$?
+printf "dbc_install='true'\ndbc_dbtype='pgsql'\ndbc_dbname='roundcube'\ndbc_dbuser='roundcube'\n" > "$S/d.expected"
+check "RC-UPG dbconfig file is a symbolic link: not used, reported" sh -c "[ $rc -ne 0 ] && cmp -s '$S/d.other' '$S/d.expected'"
+rm -f "$D"
+# the real dbconfig-generate-include (dbconfig-common, installed with roundcube-core) reads the
+# file as written here
+if [ -x /usr/sbin/dbconfig-generate-include ]; then
+    run >/dev/null 2>&1
+    /usr/sbin/dbconfig-generate-include -a -f php "$D" > "$S/real-include.php" 2>/dev/null
+    check "RC-UPG real dbconfig-generate-include: mysql roundcubedb" \
+        sh -c "grep -qx \"\\\$dbtype='mysql';\" '$S/real-include.php' && grep -qx \"\\\$dbname='roundcubedb';\" '$S/real-include.php'"
+else
+    echo "SKIP: RC-UPG real dbconfig-generate-include (dbconfig-common not installed)"
+fi
+mv -f "$S/c.rcupg" "$C"
 
 # 5. sin la acción del firewall de Tlania no se escribe ningún jail (fail2ban lo haría fallar)
 rm -f "$S/f2b/jail.d/tlania-webmail.conf" "$S/f2b/action.d/nftables-tlania.conf"
