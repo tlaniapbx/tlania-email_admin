@@ -12,6 +12,7 @@ from the files themselves; "not stated" means the bundled file does not say it.
 ## Notes for review
 
 - The GPL version of sieve-php and cyradm-php.lib is not stated in their headers, so combination with GPL-2.0-only code cannot be asserted either way; this is an open review item in `tlania-distro/reports/license-audit/` (CI-008). Nothing was relicensed.
+- **Legal review flag:** both libraries above are flagged for legal review. No PHP-3.0 or Apache-2.0 component is bundled in this repository (checked); `LICENSES/` holds only the texts the repository uses.
 
 ## Cross-check
 

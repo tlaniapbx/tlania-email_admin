@@ -19,4 +19,12 @@ THIRD_PARTY.md.
 Acknowledgements:
 This component builds on the work of the Issabel Foundation, PaloSanto Solutions, Elastix, FreePBX and Asterisk contributors, and bundles third-party components by their authors: sieve-php (Dan Ellis; The SquirrelMail Project Team); cyradm-php.lib (Gernot Stocker; Luc de Louw) (see THIRD_PARTY.md).
 
+Components with a GPL grant of unspecified version (flagged for legal review, not decided):
+sieve-php (setup/usr/share/tlania/libs/email/sieve-php.lib.php), whose header says "Released
+under the GNU General Public License" without a version, and cyradm-php.lib
+(setup/usr/share/tlania/libs/email/cyradm.php), whose header says only "GPL". Their license is
+NOASSERTION on the version; combination with the GPL-2.0-only files of this package cannot be
+asserted either way (THIRD_PARTY.md). No PHP-3.0 or Apache-2.0 component is bundled in this
+repository (checked), so LICENSES/ holds only the texts the repository actually uses.
+
 Tlania PBX is an independent open source project based on Issabel 5. It is not affiliated with, sponsored by or endorsed by Issabel Foundation, PaloSanto Solutions, FreePBX, Sangoma, Debian or the other upstream projects.
