@@ -6,7 +6,12 @@ from the files themselves; "not stated" means the bundled file does not say it.
 
 | Component | Version | License | Path |
 |---|---|---|---|
-| sieve-php (Dan Ellis; hmac_md5 by the SquirrelMail Project Team) | 0.1.0, ported (Issabel) | GPL (header) | `setup/usr/share/tlania/libs/email/sieve-php.lib.php` |
+| sieve-php (Dan Ellis; hmac_md5 by the SquirrelMail Project Team) | 0.1.0, ported to PHP 8.5 by Tlania (file created by Tlania on 2026-11-15; original notice kept) | GPL, version not stated: the header says "Released under the GNU General Public License" (NOASSERTION on the version) | `setup/usr/share/tlania/libs/email/sieve-php.lib.php` |
+| cyradm-php.lib (Gernot Stocker, 2000; changes by Luc de Louw) | 2.0.0, rewritten for Tlania as `cyradm.php` | GPL, version not stated: the header says only "GPL" (NOASSERTION on the version) | `setup/usr/share/tlania/libs/email/cyradm.php` |
+
+## Notes for review
+
+- The GPL version of sieve-php and cyradm-php.lib is not stated in their headers, so combination with GPL-2.0-only code cannot be asserted either way; this is an open review item in `tlania-distro/reports/license-audit/` (CI-008). Nothing was relicensed.
 
 ## Cross-check
 
