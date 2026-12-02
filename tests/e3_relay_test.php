@@ -21,7 +21,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /*
- * helper relayconfig (S3 S5): cada red se comprueba con el validador
+ * helper relayconfig: cada red se comprueba con el validador
  * anclado compartido antes de escribir nada; network_table se escribe
  * con root 0644 mediante un archivo temporal y un rename; mynetworks se define con
  * argv de "postconf -e"; postfix se recarga con argv de systemctl.

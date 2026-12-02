@@ -62,9 +62,9 @@ class paloSantoAntispam {
     }
 
     /**
-     * SpamAssassin es una dependencia débil: TRUE cuando spamd (bin.spamd of the platform
-     * layer) está instalado. Las pruebas sobrescriben la ruta con
-     * $GLOBALS['EMAIL_ADMIN_PATHS']['spamd']. Platform data that cannot be read: FALSE.
+     * SpamAssassin es una dependencia débil: TRUE cuando spamd (bin.spamd de la capa de
+     * plataforma) está instalado. Las pruebas sobrescriben la ruta con
+     * $GLOBALS['EMAIL_ADMIN_PATHS']['spamd']. Datos de plataforma que no se pueden leer: FALSE.
      */
     function isSpamAssassinAvailable()
     {
@@ -101,7 +101,7 @@ class paloSantoAntispam {
         if (is_readable($this->fileLocal) && ($fh = @fopen($this->fileLocal, "r"))) {
             while (($line_file = fgets($fh, 4096)) !== FALSE) {
                 $arrReg = $arrReg2 = NULL;
-                //line to valid:required_hits 5
+                //línea a validar: required_hits 5
                 if (preg_match("/^[[:space:]]*required_hits[[:space:]]+([[:digit:]]{0,2})/", $line_file, $arrReg)) {
                     $data['level'] = $arrReg[1];
                 }

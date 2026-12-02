@@ -150,7 +150,7 @@ register_shutdown_function(function () use ($scratch) {
     rmdir($scratch);
 });
 
-/* Bibliotecas propiedad de root: copia del repositorio cuando existen los archivos de W2, si no stubs. */
+/* Bibliotecas propiedad de root: copia del repositorio cuando existen los archivos, si no stubs. */
 $libdir = "$repo/setup/usr/share/tlania/libs/email";
 if (!is_file("$libdir/emailValidate.php")) {
     $libdir = "$scratch/libs-email";
@@ -178,15 +178,15 @@ foreach (array('libs/paloSantoDB.class.php', 'libs/misc.lib.php', 'libs/paloSant
     'libs/paloSantoForm.class.php', 'libs/paloSantoConfig.class.php', 'libs/paloSantoACL.class.php',
     'libs/paloSantoGraphImage.lib.php', 'configs/email.conf.php', 'libs/cyradm.php') as $f)
     file_put_contents("$stubs/$f", "<?php\n");
-// La copia web de paloEmail vive en email_accounts/libs (spec W1); en el
+// La copia web de paloEmail vive en email_accounts/libs; en el
 // árbol base es setup/paloSantoEmail.class.php instalado en libs/.
 file_put_contents("$stubs/modules/email_accounts/libs/paloSantoEmail.class.php",
     "<?php\nrequire_once ".var_export("$repo/setup/paloSantoEmail.class.php", TRUE).";\n");
 file_put_contents("$stubs/libs/paloSantoEmail.class.php",
     "<?php\nrequire_once ".var_export("$repo/setup/paloSantoEmail.class.php", TRUE).";\n");
-/* Platform layer: the web stub libs/TlaniaPlatform.class.php of tlania-framework loads the
- * root-owned class; here it loads the sibling checkout of tlania-config_helpers (read-only)
- * with the Debian data file. Tests inject $GLOBALS['TLANIA_PLATFORM'] per case. */
+/* Capa de plataforma: el stub web libs/TlaniaPlatform.class.php de tlania-framework carga la clase
+ * propiedad de root; aquí carga la copia hermana de tlania-config_helpers (solo lectura)
+ * con el archivo de datos de Debian. Las pruebas inyectan $GLOBALS['TLANIA_PLATFORM'] en cada caso. */
 $cfgh = getenv('TLANIA_CONFIG_HELPERS') ? rtrim(getenv('TLANIA_CONFIG_HELPERS'), '/') : dirname(dirname(__DIR__)).'/tlania-config_helpers';
 $PLATFORM_CLASS = "$cfgh/platform/TlaniaPlatform.class.php";
 $PLATFORM_DEBIAN = "$cfgh/platform/platform.d/debian13.conf";

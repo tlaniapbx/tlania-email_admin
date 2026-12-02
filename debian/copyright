@@ -2,11 +2,11 @@ Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: tlania-email-admin
 Upstream-Contact: Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
 Source: https://github.com/tlaniapbx/tlania-email_admin
-Comment: Generated from LICENSE, NOTICE and THIRD_PARTY.md of the repository (R10).
- License of the component: GPL-2.0-only AND GPL-3.0-or-later.
- Files with the Elastix "GPL Version 2" header are GPL-2.0-only; files with the
- "version 3 ... or any later version" header are GPL-3.0-or-later. Nothing was
- relicensed: every file keeps its original license and copyright header.
+Comment: Generado a partir de LICENSE, NOTICE y THIRD_PARTY.md del repositorio.
+ Licencia del componente: GPL-2.0-only AND GPL-3.0-or-later.
+ Los archivos con el encabezado "GPL Version 2" de Elastix son GPL-2.0-only; los archivos con el
+ encabezado "version 3 ... or any later version" son GPL-3.0-or-later. No se
+ relicenció nada: cada archivo conserva su licencia y su encabezado de copyright originales.
  Tlania is distributed with packages of Debian 13. Tlania is not Debian and is not
  endorsed by the Debian project.
 
@@ -21,18 +21,18 @@ Copyright: 2001-2003 Dan Ellis <danellis@rushmore.com>
            1999-2003 The SquirrelMail Project Team
            2026 Evert Daniel Romero Garrido
 License: GPL-2.0-only
-Comment: sieve-php 0.1.0, ported downstream (THIRD_PARTY.md). The header says "Released
- under the GNU General Public License" without a version; it is distributed under the
- GPL version 2 of the rest of the Elastix code.
+Comment: sieve-php 0.1.0, adaptado posteriormente (THIRD_PARTY.md). El encabezado dice "Released
+ under the GNU General Public License" sin indicar versión; se distribuye bajo la
+ GPL versión 2 del resto del código de Elastix.
 
 Files: setup/usr/share/tlania/libs/email/cyradm.php
 Copyright: 2000 Gernot Stocker <muecketb@sbox.tu-graz.ac.at>
            Luc de Louw (changes)
            2026 Evert Daniel Romero Garrido
 License: GPL-2.0-only
-Comment: cyradm-php.lib 2.0.0, rewritten for Tlania (THIRD_PARTY.md). The header says
- only "GPL" without a version; the License field above follows the rest of the package
- and the original version is pending review.
+Comment: cyradm-php.lib 2.0.0, reescrito para Tlania (THIRD_PARTY.md). El encabezado dice
+ solo "GPL" sin versión; el campo License anterior sigue al resto del paquete
+ y la versión original está pendiente de revisión.
 
 License: GPL-2.0-only
  This program is free software; you can redistribute it and/or modify it

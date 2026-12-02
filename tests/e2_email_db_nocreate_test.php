@@ -21,14 +21,14 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /*
- * email.db is never created by the root jobs and helpers: opening a missing sqlite
- * database creates an empty file, and a root job that did so before tlania-dbprocess created
- * email.db would leave a 0-byte root-owned file in asterisk's /var/www/db (the race fixed in
- * tlania-framework 5.0.0.53 for the sampler cron). email_db() and the remotesmtp helper open
- * only an existing, non-empty database, without SQLITE_OPEN_CREATE, and fail with a clear
- * error; postfix_stats.php, deleteSpam.php and disable_vacations.php report it and exit 1.
- * The statistics unit runs as asterisk (journal and mail log through its groups).
- * Run: php tests/e2_email_db_nocreate_test.php   (exit 1 on any failure)
+ * email.db nunca lo crean los trabajos ni los auxiliares de root: abrir una base de datos sqlite
+ * ausente crea un archivo vacío, y un trabajo de root que lo hiciera antes de que tlania-dbprocess creara
+ * email.db dejaría un archivo de 0 bytes propiedad de root en /var/www/db de asterisk (la condición de carrera corregida en
+ * tlania-framework 5.0.0.53 para el cron del muestreador). email_db() y el auxiliar remotesmtp abren
+ * solo una base de datos existente y no vacía, sin SQLITE_OPEN_CREATE, y fallan con un
+ * error claro; postfix_stats.php, deleteSpam.php y disable_vacations.php lo informan y terminan con 1.
+ * La unidad de estadísticas se ejecuta como asterisk (journal y bitácora de correo mediante sus grupos).
+ * Ejecutar: php tests/e2_email_db_nocreate_test.php   (termina con 1 ante cualquier fallo)
  */
 require __DIR__.'/e2_testlib.inc.php';
 
@@ -55,7 +55,7 @@ function paths()
     );
 }
 
-/* a probe that calls email_db() and prints the number of accounts */
+/* una sonda que llama a email_db() e imprime el número de cuentas */
 file_put_contents("$tmp/probe.php", "<?php\nrequire_once \$GLOBALS['TLANIA_PRIV_PATHS']['email_lib_dir'].'/emailHelper.php';\n".
     "function probe_main(\$argv) {\n    try { echo email_db()->query('SELECT COUNT(*) FROM accountuser')->fetchColumn(), \"\\n\"; return 0; }\n".
     "    catch (PDOException \$e) { fwrite(STDERR, 'ERR: '.\$e->getMessage().\"\\n\"); return 1; }\n}\n");
@@ -81,7 +81,7 @@ foreach ($jobs as $name => $j) {
     check(net_log() === '', "$name: no IMAP/ManageSieve session without the database");
 }
 
-// ---------------------------------------------------------- 0-byte email.db (an old leftover)
+// ---------------------------------------------------------- email.db de 0 bytes (un resto antiguo)
 foreach ($jobs as $name => $j) {
     file_put_contents($dbf, '');
     fixtures(array());
@@ -120,7 +120,7 @@ clearstatcache();
 check(!file_exists($dbf), 'remotesmtp: a missing email.db is not created');
 check($rc === 1 && strpos($err, "$dbf is missing or empty") !== FALSE, 'remotesmtp: clear error ('.trim($err).')');
 
-// ---------------------------------------------------------- the statistics unit
+// ---------------------------------------------------------- la unidad de estadísticas
 $unit = file_get_contents("$ROOT/debian/tlania-email-admin.tlania-postfix-stats.service");
 check(preg_match('/^User=asterisk$/m', $unit) === 1 && preg_match('/^Group=asterisk$/m', $unit) === 1,
     'tlania-postfix-stats.service runs as asterisk, not root');

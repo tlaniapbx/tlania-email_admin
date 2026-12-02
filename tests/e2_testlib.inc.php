@@ -41,9 +41,9 @@ $SCRIPTS = "$ROOT/setup/usr/share/tlania/email";
 $failures = 0;
 $passes = 0;
 
-// Platform layer (read-only, tlania-config_helpers): the sibling checkout, or TLANIA_CONFIG_HELPERS.
-// Helpers run with the Debian data file unless a case passes another one (EL10 fixture: the
-// behaviour of el10-final, kept as the "previous behaviour" pin).
+// Capa de plataforma (solo lectura, tlania-config_helpers): la copia hermana, o TLANIA_CONFIG_HELPERS.
+// Los auxiliares se ejecutan con el archivo de datos de Debian a menos que un caso pase otro (dato de EL10: el
+// comportamiento de el10-final, conservado como referencia del "comportamiento anterior").
 $CFGH = getenv('TLANIA_CONFIG_HELPERS') ? rtrim(getenv('TLANIA_CONFIG_HELPERS'), '/') : dirname(dirname(__DIR__)).'/tlania-config_helpers';
 $PLATFORM_CLASS = "$CFGH/platform/TlaniaPlatform.class.php";
 $PLATFORM_DEBIAN = "$CFGH/platform/platform.d/debian13.conf";

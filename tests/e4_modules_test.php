@@ -298,7 +298,7 @@ if ($part == 'antispam') {
         $a->isActiveSpamFilter();
         check('EL10 platform data: spamassassin.service as before', count($GLOBALS['run_log']) == 1
             && $GLOBALS['run_log'][0][0] === array('/usr/bin/systemctl', 'is-active', '--quiet', 'spamassassin.service'));
-        // a platform key that cannot be read: not available, nothing run
+        // una clave de plataforma que no se puede leer: no disponible, no se ejecuta nada
         $GLOBALS['TLANIA_PLATFORM'] = array();
         $GLOBALS['TLANIA_PLATFORM_FILE'] = $GLOBALS['scratch'].'/missing.conf';
         reset_state();

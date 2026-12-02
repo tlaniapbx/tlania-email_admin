@@ -1,21 +1,21 @@
-# Tlania settings for the distribution imapd.conf (file.imapd_conf of the platform layer),
-# applied in place by tlania-email-config as keyed edits: the first
-# "<key>:" line is replaced, later duplicates are removed, a missing key is
-# appended. Everything else stays as cyrus-imapd ships it (paths, TLS files,
-# /run/cyrus sockets).
+# Configuración de Tlania para el imapd.conf de la distribución (file.imapd_conf de la capa de plataforma),
+# aplicada en el lugar por tlania-email-config como ediciones por clave: se reemplaza la primera
+# línea "<clave>:", se eliminan los duplicados posteriores y se agrega una clave ausente al
+# final. Todo lo demás permanece como lo distribuye cyrus-imapd (rutas, archivos TLS,
+# sockets de /run/cyrus).
 #
-# Format: <mode> <key>: <value>
-#   always   set on every install and upgrade (the Tlania helpers depend on it)
-#   initial  set on first install; on upgrade only when the key is unset
-#   delete   remove the key (deprecated spelling of a key set above)
+# Formato: <modo> <clave>: <valor>
+#   always   se establece en cada instalación y actualización (los auxiliares de Tlania dependen de ello)
+#   initial  se establece en la primera instalación; al actualizar solo cuando la clave no está definida
+#   delete   elimina la clave (grafía obsoleta de una clave establecida arriba)
 #
-# Accounts live in the SASL database file.sasldb of the platform layer (saslpasswd2),
-# read directly by Cyrus through the sasldb auxprop plugin: saslauthd is not used.
-# tlania-email-config sets sasl_sasldb_path to that path on every run (always).
+# Las cuentas residen en la base de datos SASL file.sasldb de la capa de plataforma (saslpasswd2),
+# que Cyrus lee directamente mediante el complemento auxprop de sasldb: no se usa saslauthd.
+# tlania-email-config establece sasl_sasldb_path en esa ruta en cada ejecución (always).
 always  admins: cyrus
 always  virtdomains: yes
-# The SASL realm of the cyrus@example.com admin account in sasldb2: without
-# it Cyrus uses the hostname as realm and the admin login fails.
+# El realm SASL de la cuenta de administración cyrus@example.com en sasldb2: sin
+# él Cyrus usa el nombre del host como realm y el inicio de sesión del administrador falla.
 always  servername: example.com
 always  unixhierarchysep: yes
 always  sasl_pwcheck_method: auxprop
@@ -27,8 +27,8 @@ initial hashimapspool: true
 initial altnamespace: yes
 initial autocreate_quota: 10000
 initial autocreate_post: no
-# Same name as the folder spamconfig creates and the antispam sieve script
-# files into ("Spam"): only used if Cyrus ever autocreates a mailbox
+# El mismo nombre que la carpeta que crea spamconfig y en la que el script sieve antispam
+# archiva ("Spam"): solo se usa si Cyrus llega a crear automáticamente un buzón
 initial autocreate_inbox_folders: Spam
 initial autocreate_subscribe_folders: Spam
 initial anysievefolder: yes

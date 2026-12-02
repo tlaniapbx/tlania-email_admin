@@ -1,11 +1,11 @@
 # tlania-email-admin system users (systemd-sysusers, dh_installsysusers --name=tlania-email)
-# spamfilter: runs /usr/lib/tlania-email/spamfilter.sh (spamc) from the postfix
-# master.cf content filter written by the spamconfig helper.
+# spamfilter: ejecuta /usr/lib/tlania-email/spamfilter.sh (spamc) desde el filtro de contenido
+# de master.cf de postfix que escribe el auxiliar spamconfig.
 u spamfilter - "Tlania spam filter" / /usr/sbin/nologin
-# postfix delivers to Cyrus lmtpd through /run/cyrus/socket (cyrus:mail 0750).
+# postfix entrega a lmtpd de Cyrus mediante /run/cyrus/socket (cyrus:mail 0750).
 m postfix mail
-# submission smtpd (user postfix) reads the SASL database, root:sasl 0640 on Debian.
+# el smtpd de submission (usuario postfix) lee la base de datos SASL, root:sasl 0640 en Debian.
 m postfix sasl
-# Cyrus (imapd, pop3d: STARTTLS, imaps, pop3s) reads the platform TLS key file.tls_key,
-# root:ssl-cert 0640 (group.tls_key; T18.5 D3).
+# Cyrus (imapd, pop3d: STARTTLS, imaps, pop3s) lee el archivo de llave TLS de la plataforma file.tls_key,
+# root:ssl-cert 0640 (group.tls_key).
 m cyrus ssl-cert

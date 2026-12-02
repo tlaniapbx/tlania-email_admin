@@ -21,7 +21,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /*
- * helper remotesmtp (S3 S4 S5): valores validados con reglas ancladas, la
+ * helper remotesmtp: valores validados con reglas ancladas, la
  * contraseña solo por stdin, main.cf modificado con argv de "postconf -e", credenciales
  * SASL en sasl/passwd (0600) + "postmap lmdb:", postfix recargado
  * con argv de systemctl, base de datos revertida ante un fallo.

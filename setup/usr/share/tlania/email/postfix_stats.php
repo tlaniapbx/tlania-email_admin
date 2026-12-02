@@ -45,13 +45,13 @@
  *   type 2  suma de las filas type 0 desde mediados/fin de mes, a las 00:xx del
  *           día 1 y 16 (se conserva 380 días; las filas type 0 más antiguas se eliminan)
  *
- * Source chosen by log.mail_source of the platform layer (D31):
- *   file     the rsyslog mail log (file.mail_log) and its uncompressed rotations
- *            (maillog-YYYYMMDD, maillog.N), read line by line (bounded memory), with the
- *            traditional "Mmm dd HH:MM:SS" or the RFC 3339 timestamps;
- *   journal  the systemd journal of unit.postfix (trixie: postfix.service runs the master;
- *            postfix@-.service stays inactive, measured), only the target hour:
- *            journalctl --output=short-iso through an argv call, read line by line.
+ * Fuente elegida por log.mail_source de la capa de plataforma:
+ *   file     la bitácora de correo de rsyslog (file.mail_log) y sus rotaciones sin comprimir
+ *            (maillog-YYYYMMDD, maillog.N), leídas línea por línea (memoria acotada), con las marcas de tiempo
+ *            tradicionales "Mmm dd HH:MM:SS" o las de RFC 3339;
+ *   journal  el journal de systemd de unit.postfix (trixie: postfix.service ejecuta el maestro;
+ *            postfix@-.service permanece inactivo, medido), solo la hora objetivo:
+ *            journalctl --output=short-iso mediante una llamada con argv, leída línea por línea.
  * Instalado con dueño root como /usr/share/tlania/email/postfix_stats.php.
  */
 
@@ -169,8 +169,8 @@ function ps_count_connections($file, $from, $to)
 }
 
 /**
- * SMTP connections logged in [$from, $to) by the postfix unit, read from
- * journalctl line by line; NULL (reason on stderr) when journalctl fails.
+ * Conexiones SMTP registradas en [$from, $to) por la unidad postfix, leídas de
+ * journalctl línea por línea; NULL (con el motivo en stderr) cuando journalctl falla.
  */
 function ps_count_journal($from, $to)
 {

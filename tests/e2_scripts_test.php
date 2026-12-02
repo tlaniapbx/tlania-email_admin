@@ -189,8 +189,8 @@ $tot = $db->query("SELECT total FROM statistics WHERE type=0")->fetchColumn();
 check($rc === 0 && (int)$tot === 200001, "large log counted ($tot)");
 check(preg_match('/peak_memory=(\d+)/', $out, $m) && (int)$m[1] < 8 * 1024 * 1024, 'peak memory under 8 MiB for a 13 MB log'.(isset($m[1]) ? " ({$m[1]})" : ''));
 
-// log.mail_source=journal (Debian platform data, D31): the same events recorded by journalctl
-// --output=short-iso give the same counters; file.mail_log is not read
+// log.mail_source=journal (datos de la plataforma Debian): los mismos eventos registrados por journalctl
+// --output=short-iso dan los mismos contadores; file.mail_log no se lee
 $extra = array('preload' => __DIR__.'/e2_testlib.inc.php');
 $db->exec('DELETE FROM statistics');
 $journal = "2026-11-15T09:59:59-05:00 pbx postfix/smtpd[1]: connect from a[192.0.2.1]\n".
@@ -214,7 +214,7 @@ $db->exec('DELETE FROM statistics');
 fixtures(array($jkey => array('rc' => 1, 'err' => 'Failed to open journal')));
 list($rc, $out, $err) = run_file("$SCRIPTS/postfix_stats.php", 'ps_main', array(), $jp, '', $extra);
 check($rc === 1 && $db->query("SELECT COUNT(*) FROM statistics")->fetchColumn() == 0, 'journal: journalctl error, nothing stored, exit 1');
-// an unknown source is refused before anything runs
+// una fuente desconocida se rechaza antes de que se ejecute nada
 fixtures(array());
 list($rc, $out, $err) = run_file("$SCRIPTS/postfix_stats.php", 'ps_main', array(), $jp, '', $extra + array('platform' => array('log.mail_source' => 'syslog')));
 check($rc === 1 && count(calls()) == 0 && strpos($err, 'log.mail_source') !== FALSE, 'unknown log.mail_source: exit 1, nothing run');

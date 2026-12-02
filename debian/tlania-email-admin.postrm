@@ -1,20 +1,20 @@
 #!/bin/sh
-# postrm of tlania-email-admin (R4, R5, D40). remove keeps mailboxes, the sasldb and the
-# Postfix and Cyrus configuration; it deletes only the cron files the vacation and antispam
-# helpers wrote at run time (their scripts are gone). purge asks the framework pass to delete
-# email.db (db.info) and the module record, gives /etc/imapd.conf and /etc/cyrus.conf back
-# to cyrus-common (the edited copies of this package are deleted and the diversions removed)
-# and deletes the backups tlania-email-config made (*.tlania-orig) and the webmail logs
-# (/var/log/tlania-webmail, FX-88) and its temp directory (/var/lib/tlania-webmail, FX-89).
-# Never deleted: the
-# mailboxes (/var/spool/cyrus, /var/lib/cyrus), the sasldb, main.cf, master.cf and the
-# Postfix maps (virtual, network_table), which hold the mail data of the administrator.
-# Nothing else is assumed installed here (R4): literal paths and units.
+# postrm de tlania-email-admin. remove conserva los buzones, la sasldb y la
+# configuración de Postfix y Cyrus; elimina solo los archivos cron que los auxiliares de vacaciones y antispam
+# escribieron en tiempo de ejecución (sus scripts ya no existen). purge solicita a la fase del framework eliminar
+# email.db (db.info) y el registro del módulo, devuelve /etc/imapd.conf y /etc/cyrus.conf
+# a cyrus-common (las copias editadas de este paquete se eliminan y se retiran los desvíos)
+# y elimina los respaldos que hizo tlania-email-config (*.tlania-orig) y las bitácoras del webmail
+# (/var/log/tlania-webmail) y su directorio temporal (/var/lib/tlania-webmail).
+# Nunca se eliminan: los
+# buzones (/var/spool/cyrus, /var/lib/cyrus), la sasldb, main.cf, master.cf y los
+# mapas de Postfix (virtual, network_table), que contienen los datos de correo del administrador.
+# No se asume que haya nada más instalado aquí: solo rutas literales y unidades.
 set -e
 
 PKG=tlania-email-admin
-# FX-80: the first line tlania-webmail-config writes in its fail2ban jail, compared whole (the
-# script is gone at purge: tests/deb_lifecycle_test.sh checks both stay the same line)
+# la primera línea que tlania-webmail-config escribe en su jail de fail2ban, comparada completa (el
+# script ya no existe al purgar: tests/deb_lifecycle_test.sh verifica que ambas sigan siendo la misma línea)
 JAIL_MARKER='# Tlania webmail: written by tlania-webmail-config (tlania-email_admin).'
 
 case "$1" in
@@ -22,23 +22,23 @@ case "$1" in
         rm -f /etc/cron.d/vacations /etc/cron.d/checkSpamFolder.cron
         ;;
     purge)
-        # every diversion of this package: "diversion of <file> to <file>.cyrus-common by <pkg>"
+        # cada desvío de este paquete: "diversion of <file> to <file>.cyrus-common by <pkg>"
         dpkg-divert --list "*" | awk -v p="$PKG" '$1 == "diversion" && $NF == p { print $3 }' |
             while read -r file; do
                 rm -f "$file"
                 dpkg-divert --package "$PKG" --rename --remove "$file" >/dev/null
             done
-        # Roundcube settings written by tlania-webmail-config (the roundcubedb database goes
-        # with the module databases only if the administrator drops it)
+        # Configuración de Roundcube escrita por tlania-webmail-config (la base de datos roundcubedb se elimina
+        # junto con las bases de datos del módulo solo si el administrador la elimina)
         rm -f /etc/tlania/roundcube/config.inc.php
         rmdir /etc/tlania/roundcube 2>/dev/null || true
-        # FX-88: the Roundcube logs of the webmail (tmpfiles.d entry of this package)
+        # las bitácoras de Roundcube del webmail (entrada tmpfiles.d de este paquete)
         rm -rf /var/log/tlania-webmail
-        # FX-89: the Roundcube temp directory of the webmail (uploads; tmpfiles.d entry)
+        # el directorio temporal de Roundcube del webmail (cargas; entrada tmpfiles.d)
         rm -rf /var/lib/tlania-webmail
-        # FX-78: the fail2ban jail tlania-webmail-config wrote, only while its first line is
-        # the marker of that script (the whole line, FX-80); a symlink or a file an administrator
-        # replaced is kept
+        # el jail de fail2ban que escribió tlania-webmail-config, solo mientras su primera línea sea
+        # el marcador de ese script (la línea completa); un enlace simbólico o un archivo que un administrador
+        # reemplazó se conserva
         jail=/etc/fail2ban/jail.d/tlania-webmail.conf
         if [ -L "$jail" ]; then
             echo "$PKG: $jail is a symbolic link: kept" >&2
@@ -62,7 +62,7 @@ case "$1" in
             . /usr/share/apache2/apache2-maintscript-helper
             apache2_invoke disconf zz-tlania-webmail || true
         fi
-        # T15.2b: purge request for the tlania-framework pass (D40: data only on purge)
+        # solicitud de purga para la fase del framework tlania-framework (los datos se eliminan solo al purgar)
         if [ -d /var/lib/tlania/modules ]; then
             : > /var/lib/tlania/modules/$PKG.purge
             if command -v dpkg-trigger >/dev/null; then

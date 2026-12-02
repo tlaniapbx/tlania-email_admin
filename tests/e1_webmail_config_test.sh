@@ -28,8 +28,8 @@ fails=0
 fail() { echo "FAIL: $*"; fails=$((fails + 1)); }
 check() { local d=$1; shift; if "$@" >/dev/null 2>&1; then pass "$d"; else fail "$d"; fi; }
 
-# Platform layer (read-only): sibling checkout of tlania-config_helpers; the script runs from a
-# copy whose /usr/share/tlania/platform.sh points at it (Sandbox pattern).
+# Capa de plataforma (solo lectura): copia hermana de tlania-config_helpers; el script se ejecuta desde una
+# copia cuyo /usr/share/tlania/platform.sh apunta a ella (patrón de entorno aislado).
 CFGH=${TLANIA_CONFIG_HELPERS:-$REPO/../tlania-config_helpers}
 LAYER_SH=$CFGH/platform/platform.sh
 PF_DEB=$CFGH/platform/platform.d/debian13.conf
@@ -48,7 +48,7 @@ touch "$S/f2b/action.d/nftables-tlania.conf" "$S/f2b/filter.d/roundcube-auth.con
 echo '<?php' > "$S/rc/index.php"
 echo 'CREATE TABLE users (user_id int);' > "$S/rc/SQL/mysql.initial.sql"
 printf '#!/bin/bash\necho "$* RCUBE_CONFIG_PATH=$RCUBE_CONFIG_PATH" >> %q\n' "$S/updatedb.log" > "$S/rc/bin/updatedb.sh"; chmod +x "$S/rc/bin/updatedb.sh"
-# distribution configuration: roundcube-core manages it with ucf (R6), never written here
+# configuración de la distribución: roundcube-core la administra con ucf, nunca se escribe aquí
 cat > "$S/etc/config.inc.php" <<'EOF'
 <?php
 $config = [];
@@ -66,7 +66,7 @@ echo "ARGS: \$* PWD=\$MYSQL_PWD" >> "$S/mariadb.log"
 case "\$*" in *"SHOW TABLES"*) [ -f "$S/has_users" ] && echo users; exit 0;; *"SELECT 1"*) echo 1; exit 0;; esac
 cat >> "$S/mariadb.log"
 EOF
-# php falso (FX-96): ZipArchive "se carga" solo cuando el directorio de .ini del pool
+# php falso: ZipArchive "se carga" solo cuando el directorio de .ini del pool
 # (PHP_INI_SCAN_DIR = dir.php_fpm_confd) habilita zip, como php8.4-zip (conf.d/20-zip.ini)
 cat > "$S/bin/php" <<EOF
 #!/bin/bash
@@ -75,9 +75,9 @@ case "\$*" in *ZipArchive*) ls "\$PHP_INI_SCAN_DIR"/*zip.ini >/dev/null 2>&1; ex
 exit 2
 EOF
 mkdir -p "$S/fpmconfd"
-# RC-UPG: dbconfig-common's tools, fake: dbconfig-generate-include prints the php include of
-# the settings file (as the real one with -a -f php <file>); ucf installs $1 as $2 and records
-# its md5sum in the hashfile, ucfr registers the file (both log their calls)
+# herramientas de dbconfig-common, falsas: dbconfig-generate-include imprime el include de php del
+# archivo de ajustes (como el real con -a -f php <archivo>); ucf instala $1 como $2 y registra
+# su md5sum en el hashfile, ucfr registra el archivo (ambos registran sus llamadas)
 mkdir -p "$S/dbc" "$S/ucf"; : > "$S/ucf/hashfile"
 cat > "$S/bin/dbconfig-generate-include" <<'EOF'
 #!/bin/bash
@@ -93,7 +93,7 @@ grep -v "  \$2\$" "$S/ucf/hashfile" > "$S/ucf/h.new"; echo "\$(md5sum < "\$2" | 
 mv "$S/ucf/h.new" "$S/ucf/hashfile"
 EOF
 printf '#!/bin/bash\necho "ucfr $*" >> %q\n' "$S/calls.log" > "$S/bin/ucfr"
-# RC-UPG B1: debconf-set-selections, fake: logs its argv and each line it reads on stdin
+# debconf-set-selections, falso: registra su argv y cada línea que lee por stdin
 printf '#!/bin/bash\necho "debconf-set-selections $*" >> %q\nwhile IFS= read -r l; do echo "debconf: $l" >> %q; done\n' "$S/calls.log" "$S/calls.log" > "$S/bin/debconf-set-selections"
 printf '#!/bin/bash\necho "usermod $*" >> %q\n' "$S/calls.log" > "$S/bin/usermod"
 printf '#!/bin/bash\necho "systemctl $*" >> %q\n' "$S/calls.log" > "$S/bin/systemctl"
@@ -129,11 +129,11 @@ check "jail enabled, 5 retries, localhost ignored" sh -c "grep -qx 'enabled = 1'
 check "login log exists before fail2ban reads it" test -f "$S/rclog/userlogins.log"
 check "fail2ban reloaded" grep -q "systemctl try-reload-or-restart fail2ban.service" "$S/calls.log"
 check "jail mode 0644" test "$(stat -c %a "$J")" = 644
-# FX-88: every request to /mail/ wrote 4 PHP Warnings + 1 Deprecated to the pool log
-# (/var/log/tlania-php/error.log): plugins enabled without roundcube-plugins, a log_dir the pool
-# user asterisk cannot write (/var/log/roundcube is www-data:adm 0750), and the PHP 8.4
-# deprecation of session_set_save_handler() in Debian's Roundcube 1.6.
-# (a) only the plugins whose file is installed are enabled (none in this fake tree yet)
+# cada petición a /mail/ escribía 4 advertencias de PHP + 1 aviso de obsolescencia en la bitácora del pool
+# (/var/log/tlania-php/error.log): complementos habilitados sin roundcube-plugins, un log_dir en el que el usuario
+# del pool asterisk no puede escribir (/var/log/roundcube es www-data:adm 0750) y la
+# obsolescencia en PHP 8.4 de session_set_save_handler() en el Roundcube 1.6 de Debian.
+# (a) solo se habilitan los complementos cuyo archivo está instalado (todavía ninguno en este árbol falso)
 check "FX-88 no plugin installed: no plugin enabled" grep -qx "\$config\['plugins'\] = array();" "$C"
 mkdir -p "$S/rc/plugins/archive" "$S/rc/plugins/zipdownload"
 echo '<?php' > "$S/rc/plugins/archive/archive.php"
@@ -141,8 +141,8 @@ run >/dev/null 2>&1
 check "FX-88 archive installed: only archive enabled" grep -qx "\$config\['plugins'\] = array('archive');" "$C"
 echo '<?php' > "$S/rc/plugins/zipdownload/zipdownload.php"
 run >/dev/null 2>&1
-# FX-96: zipdownload needs ZipArchive (php8.4-zip); without it Roundcube logs "php-zip extension
-# is required for the zipdownload plugin" to errors.log on every request
+# zipdownload necesita ZipArchive (php8.4-zip); sin él Roundcube registra "php-zip extension
+# is required for the zipdownload plugin" en errors.log en cada petición
 check "FX-96 zipdownload installed, zip extension missing: zipdownload not enabled" grep -qx "\$config\['plugins'\] = array('archive');" "$C"
 check "FX-96 the zip probe runs PHP with the pool's ini directory" grep -q "ZipArchive.* SCAN=$S/fpmconfd\$" "$S/php.log"
 echo 'extension=zip.so' > "$S/fpmconfd/20-zip.ini"
@@ -159,7 +159,7 @@ echo '<?php' > "$S/rc/plugins/archive/archive.php"
 echo 'extension=zip.so' > "$S/fpmconfd/20-zip.ini"
 run >/dev/null 2>&1
 check "FX-96 zip back: archive and zipdownload enabled" grep -qx "\$config\['plugins'\] = array('archive', 'zipdownload');" "$C"
-# the probe code of the script runs in the real PHP: exit 0 (ZipArchive) or 1, never a parse error
+# el código de sondeo del script se ejecuta en el PHP real: exit 0 (ZipArchive) o 1, nunca un error de análisis
 probe=$(sed -n "s/^ZIP_PROBE='\(.*\)'\$/\1/p" "$REPO/setup/usr/lib/tlania-email/tlania-webmail-config")
 php -n -r "$probe" >/dev/null 2>&1; r=$?
 check "FX-96 the zip probe of the script is valid PHP (exit $r)" sh -c "[ -n \"\$1\" ] && [ $r -le 1 ]" _ "$probe"
@@ -167,7 +167,7 @@ check "FX-96 Recommends php8.4-zip next to roundcube-plugins" \
     sh -c "sed -n '/^Recommends:/,/^[A-Z]/p' '$REPO/debian/control' | grep -qE '(^|[ ,])php8.4-zip(,|\$)'"
 check "FX-96 trigger: php8.4-zip installed or removed reruns the webmail config" \
     grep -qx 'interest-noawait /usr/share/php8.4-zip' "$REPO/debian/tlania-email-admin.triggers"
-# (b) Roundcube logs to the Tlania log directory, the one the fail2ban jail reads
+# (b) Roundcube escribe en el directorio de bitácoras de Tlania, el que lee el jail de fail2ban
 check "FX-88 log_dir is the Tlania webmail log directory" grep -qx "\$config\['log_dir'\] = '$S/rclog/';" "$C"
 check "FX-88 the jail reads the log_dir of the config" grep -qx "logpath = $S/rclog/userlogins.log" "$J"
 rm -rf "$S/rclog"
@@ -178,7 +178,7 @@ check "FX-88 missing log directory: login log created for the jail" test -f "$S/
 # warnings and errors still are
 check "FX-88 the config drops E_DEPRECATED only (runtime, per request)" \
     php -r 'error_reporting(E_ALL); $config = []; include $argv[1]; exit(error_reporting() === (E_ALL & ~E_DEPRECATED) ? 0 : 1);' "$C"
-# the package side: default log directory, its tmpfiles entry, logrotate and the Recommends
+# el lado del paquete: directorio de bitácoras predeterminado, su entrada de tmpfiles, logrotate y las recomendaciones (Recommends)
 DEF_LOG=$(sed -n 's/^TLANIA_RC_LOG=\${TLANIA_RC_LOG:-\(.*\)}$/\1/p' "$REPO/setup/usr/lib/tlania-email/tlania-webmail-config")
 TMPF=$REPO/debian/tlania-email-admin.tmpfiles
 check "FX-88 default log directory /var/log/tlania-webmail (never /var/log/roundcube)" test "$DEF_LOG" = /var/log/tlania-webmail
@@ -191,10 +191,10 @@ check "FX-88 logrotate: the Tlania webmail logs, rotated as asterisk:www-data" \
 check "FX-88 logrotate file shipped" grep -qE '^setup/etc/logrotate.d/tlania-webmail +etc/logrotate.d$' "$REPO/debian/tlania-email-admin.install"
 check "FX-88 Recommends roundcube-plugins next to roundcube" \
     sh -c "sed -n '/^Recommends:/,/^[A-Z]/p' '$REPO/debian/control' | grep -qE '(^|[ ,])roundcube-plugins(,|\$)'"
-# FX-89: attachments are uploaded to Roundcube's temp_dir. The distribution one,
-# /var/lib/roundcube/temp, is www-data:www-data 0750 and the PHP pool runs as asterisk: an upload
-# fell back to the system temp directory with a PHP Notice. The Tlania config names a directory
-# the pool user owns and the www-data Roundcube jobs (roundcube-gc) can clean.
+# los adjuntos se cargan en el temp_dir de Roundcube. El de la distribución,
+# /var/lib/roundcube/temp, es www-data:www-data 0750 y el pool de PHP se ejecuta como asterisk: una carga
+# recurría al directorio temporal del sistema con un aviso (Notice) de PHP. La configuración de Tlania nombra un directorio
+# del que es dueño el usuario del pool y que los trabajos de Roundcube de www-data (roundcube-gc) pueden limpiar.
 check "FX-89 temp_dir is the Tlania webmail temp directory" grep -qx "\$config\['temp_dir'\] = '$S/rctemp/';" "$C"
 check "FX-89 config with temp_dir: php -l" php -l "$C"
 check "FX-89 temp_dir read by PHP is the Tlania one" \
@@ -221,21 +221,21 @@ check "FX-89 tmpfiles: temp directory asterisk:www-data 2770, no age (roundcube-
     grep -qx "d $DEF_TEMP 2770 asterisk www-data -" "$TMPF"
 check "FX-89 purge deletes /var/lib/tlania-webmail" \
     sh -c "sed -n '/^    purge)/,/;;/p' '$REPO/debian/tlania-email-admin.postrm' | grep -qx '        rm -rf /var/lib/tlania-webmail'"
-# (the package files and the shipped tree; comments may name it, build output is not looked at)
+# (los archivos del paquete y el árbol distribuido; los comentarios pueden nombrarlo, la salida de la construcción no se examina)
 check "FX-89 the distribution temp directory is never changed by the package (only comments name it)" \
     sh -c "! { grep -hv '^[[:space:]]*#' '$REPO'/debian/tlania-email-admin.* '$REPO/debian/control'; grep -rhv '^[[:space:]]*#' '$REPO/setup'; } | grep -q '/var/lib/roundcube/temp'"
-# FX-79: the jail is written only while it is ours (first line is the marker), never through
-# a symlink, atomically (temp file in jail.d, mv -T) and only when its content changed;
-# fail2ban is reloaded only when the jail was written
+# el jail se escribe solo mientras sea nuestro (la primera línea es el marcador), nunca a través de
+# un enlace simbólico, de forma atómica (archivo temporal en jail.d, mv -T) y solo cuando su contenido cambió;
+# fail2ban se recarga solo cuando se escribió el jail
 cp "$J" "$S/jail.ours"
 F2B_RELOAD="systemctl try-reload-or-restart fail2ban.service"
-# unchanged: no write, no reload
+# sin cambios: no se escribe ni se recarga
 ino=$(stat -c %i "$J"); : > "$S/calls.log"
 out=$(run 2>&1)
 check "FX-79 unchanged jail: not rewritten (same inode)" test "$(stat -c %i "$J")" = "$ino"
 check "FX-79 unchanged jail: content kept" cmp -s "$J" "$S/jail.ours"
 check "FX-79 unchanged jail: fail2ban not reloaded" sh -c "! grep -qxF '$F2B_RELOAD' '$S/calls.log'"
-# ours but outdated: replaced atomically (new inode), mode 0644, no temp file left, reloaded
+# nuestro pero desactualizado: se reemplaza de forma atómica (inodo nuevo), modo 0644, sin archivo temporal sobrante, se recarga
 sed -i 's/^maxretry = 5$/maxretry = 50/' "$J"; chmod 0600 "$J"
 ino=$(stat -c %i "$J"); : > "$S/calls.log"
 out=$(run 2>&1)
@@ -244,7 +244,7 @@ check "FX-79 outdated jail of ours: replaced by rename (new inode)" test "$(stat
 check "FX-79 outdated jail of ours: mode 0644" test "$(stat -c %a "$J")" = 644
 check "FX-79 outdated jail of ours: no temp file left in jail.d" test "$(ls -A "$S/f2b/jail.d")" = tlania-webmail.conf
 check "FX-79 outdated jail of ours: fail2ban reloaded" grep -qxF "$F2B_RELOAD" "$S/calls.log"
-# changed by hand (first line is not the marker): kept byte for byte, reported, no reload
+# modificado a mano (la primera línea no es el marcador): se conserva byte por byte, se informa, sin recarga
 { echo '# local tuning'; sed 's/^maxretry = 5$/maxretry = 3/' "$S/jail.ours"; } > "$J"
 cp "$J" "$S/jail.hand"; : > "$S/calls.log"
 out=$(run 2>&1); rc=$?
@@ -252,7 +252,7 @@ check "FX-79 hand-edited jail: kept ($out)" cmp -s "$J" "$S/jail.hand"
 check "FX-79 hand-edited jail: reported" sh -c "printf '%s' \"\$1\" | grep -q 'tlania-webmail.conf.*by hand'" _ "$out"
 check "FX-79 hand-edited jail: exit 0" test $rc -eq 0
 check "FX-79 hand-edited jail: fail2ban not reloaded" sh -c "! grep -qxF '$F2B_RELOAD' '$S/calls.log'"
-# a symbolic link (even to a file of ours): never written through, kept, reported
+# un enlace simbólico (incluso a un archivo nuestro): nunca se escribe a través de él, se conserva, se informa
 rm -f "$J"; cp "$S/jail.ours" "$S/jail.target"; sed -i 's/^maxretry = 5$/maxretry = 7/' "$S/jail.target"
 cp "$S/jail.target" "$S/jail.target.orig"; ln -s "$S/jail.target" "$J"; : > "$S/calls.log"
 out=$(run 2>&1); rc=$?
@@ -266,17 +266,17 @@ check "web user joins the web group (group.web www-data)" grep -qx "usermod -a -
 check "PHP-FPM restarted (unit.php_fpm)" grep -qx "systemctl try-restart php8.4-fpm.service" "$S/calls.log"
 check "Apache reloaded (unit.apache)" grep -qx "systemctl try-reload-or-restart apache2.service" "$S/calls.log"
 check "no EL unit names" sh -c "! grep -Eq 'httpd\.service|php-fpm\.service|-G apache ' '$S/calls.log'"
-# EL10 platform data: the el10-final commands
+# datos de plataforma de EL10: los comandos de el10-final
 cp "$C" "$S/c.sec1"
 : > "$S/calls.log"
-rm -f "$J"   # FX-79: an unchanged jail is not rewritten (no reload); start without one
-# (EL10 has no debconf: DCS names a missing debconf-set-selections)
+rm -f "$J"   # un jail sin cambios no se reescribe (sin recarga); se inicia sin uno
+# (EL10 no tiene debconf: DCS nombra un debconf-set-selections ausente)
 DCS=$S/no-debconf-set-selections PF=$PF_EL10 run >/dev/null 2>&1
 check "EL10 data: same commands as el10-final" test "$(cat "$S/calls.log")" = "systemctl try-reload-or-restart fail2ban.service
 usermod -a -G apache nosuchuser-webmail
 systemctl try-restart php-fpm.service
 systemctl try-reload-or-restart httpd.service"
-# without SELinux tools (Debian): same exit code, nothing on stderr (T14.6 pin)
+# sin herramientas de SELinux (Debian): el mismo código de salida, nada en stderr
 mkdir -p "$S/nose"
 for t in /usr/bin/* /bin/*; do
     b=$(basename "$t")
@@ -286,8 +286,8 @@ done
 rm -f "$C"
 err=$(PATH=$S/nose run 2>&1 >/dev/null); rc=$?
 check "no SELinux tools: exit 0, no stderr ($err)" sh -c "[ $rc -eq 0 ] && [ -z '$err' ] && grep -q 'Tlania webmail' '$C'"
-# Roundcube directories from the platform layer (dir.roundcube_share/etc) when not overridden;
-# FX-88: the logs go to the Tlania log directory (TLANIA_RC_LOG), never dir.roundcube_log
+# Directorios de Roundcube desde la capa de plataforma (dir.roundcube_share/etc) cuando no se sustituyen;
+# las bitácoras van al directorio de bitácoras de Tlania (TLANIA_RC_LOG), nunca a dir.roundcube_log
 sed -e "s|^dir.roundcube_share=.*|dir.roundcube_share=$S/rc|" -e "s|^dir.roundcube_etc=.*|dir.roundcube_etc=$S/etc|" \
     -e "s|^dir.roundcube_log=.*|dir.roundcube_log=$S/rclog-dist|" "$PF_DEB" > "$S/pf-rc.conf"
 rm -f "$C"
@@ -297,7 +297,7 @@ check "Roundcube dirs from the platform layer: Tlania config written" grep -q 'T
 check "Roundcube dirs from the platform layer: dir.roundcube_etc config untouched" cmp -s "$S/etc/config.inc.php" "$S/dist.orig"
 check "FX-88 the jail reads the Tlania log directory, not dir.roundcube_log" grep -qx "logpath = $S/rclog/userlogins.log" "$S/f2b/jail.d/tlania-webmail.conf"
 check "FX-88 nothing created in dir.roundcube_log" test ! -e "$S/rclog-dist"
-# a platform key that cannot be read: exit 2, nothing done
+# una clave de plataforma que no se puede leer: sale con 2, no se hace nada
 grep -v '^group.web=' "$PF_DEB" > "$S/pf-nogroup.conf"
 cp "$C" "$S/c.before"; : > "$S/calls.log"
 out=$(PF=$S/pf-nogroup.conf run 2>&1); rc=$?
@@ -317,7 +317,7 @@ check "creates roundcubedb utf8mb4" grep -q "CREATE DATABASE IF NOT EXISTS round
 check "creates/updates roundcube@localhost with the config password" grep -q "ALTER USER 'roundcube'@'localhost' IDENTIFIED BY '$pw';" "$S/mariadb.log"
 check "grants only roundcubedb" grep -q "GRANT ALL PRIVILEGES ON roundcubedb.\* TO 'roundcube'@'localhost';" "$S/mariadb.log"
 check "initial schema loaded into roundcubedb" grep -q "CREATE TABLE users" "$S/mariadb.log"
-# root-safety rule 5 (L34): the client that loads a SQL file runs with --sandbox (no \! shell)
+# regla de seguridad de root: el cliente que carga un archivo SQL se ejecuta con --sandbox (sin shell \!)
 check "initial schema loaded with mariadb --sandbox" grep -q "^ARGS: -uroot --sandbox roundcubedb " "$S/mariadb.log"
 check "firstboot job removed" test ! -e "$S/spool/roundcubedb_webmail.sh"
 
@@ -345,9 +345,9 @@ check "old package config: product name Tlania Webmail" grep -qx "\$config\['pro
 check "old package config: database password kept" grep -q "mysql://roundcube:$OLDPW@localhost/roundcubedb" "$C"
 check "old package config: database user keeps its password" grep -q "ALTER USER 'roundcube'@'localhost' IDENTIFIED BY '$OLDPW';" "$S/mariadb.log"
 
-# 3c. upgrade from a build that wrote its settings into the distribution config.inc.php
-# (before the RCUBE_CONFIG_PATH drop-in): the Tlania file is missing, the old marked file is
-# read once so the database password is kept (gentle-ai finding R4-upgrade-config-migration)
+# 3c. actualización desde una construcción que escribía sus ajustes en el config.inc.php de la distribución
+# (antes del complemento (drop-in) RCUBE_CONFIG_PATH): falta el archivo de Tlania, el archivo antiguo con marcador se
+# lee una vez para conservar la contraseña de la base de datos
 LEGPW=fedcba9876543210fedcba9876543210
 rm -f "$C"; cp "$S/etc/config.inc.php" "$S/dist.keep"
 cat > "$S/etc/config.inc.php" <<EOF
@@ -361,8 +361,8 @@ check "legacy marked distribution config: Tlania file written ($out)" grep -q 'T
 check "legacy marked distribution config: database password kept" grep -q "mysql://roundcube:$LEGPW@localhost/roundcubedb" "$C"
 check "legacy marked distribution config: database user keeps its password" grep -q "ALTER USER 'roundcube'@'localhost' IDENTIFIED BY '$LEGPW';" "$S/mariadb.log"
 check "legacy marked distribution config: distribution file still not written (R6)" cmp -s "$S/etc/config.inc.php" "$S/leg.orig"
-# 3d. the distribution config.inc.php was customized by hand for roundcubedb (no marker) and
-# no Tlania file exists: nothing is overridden, the database user is not touched
+# 3d. el config.inc.php de la distribución se personalizó a mano para roundcubedb (sin marcador) y
+# no existe un archivo de Tlania: no se sustituye nada, no se toca el usuario de base de datos
 rm -f "$C"
 printf '<?php\n$config["db_dsnw"] = "mysql://roundcube:%s@localhost/roundcubedb";\n$config["skin"] = "mine";\n' "$LEGPW" > "$S/etc/config.inc.php"
 cp "$S/etc/config.inc.php" "$S/leg2.orig"; : > "$S/mariadb.log"
@@ -377,17 +377,17 @@ printf '<?php\n$config["db_dsnw"] = "mysql://me:secret@db/rc";\n' > "$C"
 run >/dev/null 2>&1
 check "hand-made config untouched" grep -q 'mysql://me:secret@db/rc' "$C"
 # una configuración personalizada (marcador eliminado, como permite su encabezado) sigue funcionando:
-# el usuario de base de datos roundcube y su contraseña no se tocan (hallazgo de la revisión)
+# el usuario de base de datos roundcube y su contraseña no se tocan
 printf '<?php\n$config["db_dsnw"] = "mysql://roundcube:%s@localhost/roundcubedb";\n' "$pw" > "$C"; : > "$S/mariadb.log"
 run >/dev/null 2>&1
 check "customized config: database user password not changed" sh -c "! grep -q 'ALTER USER' '$S/mariadb.log'"
 check "customized config: file untouched" grep -q "roundcube:$pw@localhost" "$C"
 
-# 4b. T18.5 follow-up: the spool directory belongs to tlania-firstboot (a Recommends of the
-# framework, not a Depends). Configured before tlania-firstboot is unpacked (same apt run) or
-# without it, the job was dropped ("database not configured") and the webmail database was never
-# set up. The directory is created like firstboot's .dirs (and like tlania-dbprocess does).
-mv "$C" "$S/c.saved"   # a fresh install (the file above is customized: no database step)
+# 4b. el directorio del spool pertenece a tlania-firstboot (una recomendación (Recommends) del
+# framework, no una dependencia (Depends)). Configurado antes de desempaquetar tlania-firstboot (misma ejecución de apt) o
+# sin él, el trabajo se descartaba ("database not configured") y la base de datos del webmail nunca se
+# configuraba. El directorio se crea como el .dirs de firstboot (y como lo hace tlania-dbprocess).
+mv "$C" "$S/c.saved"   # una instalación nueva (el archivo anterior está personalizado: sin paso de base de datos)
 rm -rf "$S/spool"; db_was_up=0; [ -f "$S/db_up" ] && db_was_up=1; rm -f "$S/db_up"
 out=$(run 2>&1); rc=$?
 check "no spool directory, MariaDB down: exit 0 ($out)" test $rc -eq 0
@@ -400,15 +400,15 @@ rm -f "$S/spool"; rmdir "$S/spool-target"; mkdir "$S/spool"
 [ $db_was_up -eq 1 ] && touch "$S/db_up"
 mv -f "$S/c.saved" "$C"
 
-# 4c. RC-UPG (rc1 T19.3): the product preseeds roundcube/dbconfig-install false, so dbconfig-common
-# kept an empty database type in /etc/dbconfig-common/roundcube.conf. Every configure of
-# roundcube-core (a Debian update 1.6.21 -> 1.6.22, a reinstall) regenerates debian-db.php from it
-# and runs bin/update.sh on the distribution config only: "ERROR: Configuration error. Unsupported
-# database driver:" failed the postinst and every later apt-get exited 100. The webmail database
-# is recorded there (and in debian-db.php) so update.sh finds the same database.
+# 4c. el producto preconfigura roundcube/dbconfig-install en false, por lo que dbconfig-common
+# conservaba un tipo de base de datos vacío en /etc/dbconfig-common/roundcube.conf. Cada configure de
+# roundcube-core (una actualización de Debian 1.6.21 -> 1.6.22, una reinstalación) regenera debian-db.php a partir de él
+# y ejecuta bin/update.sh solo sobre la configuración de la distribución: "ERROR: Configuration error. Unsupported
+# database driver:" hacía fallar el postinst y todo apt-get posterior terminaba con 100. La base de datos del webmail
+# se registra allí (y en debian-db.php) para que update.sh encuentre la misma base de datos.
 D=$S/dbc/roundcube.conf; I=$S/etc/debian-db.php
 check "RC-UPG MariaDB down (section 1): dbconfig file written before firstboot" grep -qx "dbc_dbtype='mysql'" "$D"
-# a fresh install (the Tlania file above is customized by now: no database step)
+# una instalación nueva (el archivo de Tlania anterior ya está personalizado: sin paso de base de datos)
 mv "$C" "$S/c.rcupg"
 rm -f "$D" "$I"; : > "$S/ucf/hashfile"; : > "$S/calls.log"
 out=$(run 2>&1); rc=$?
@@ -426,24 +426,24 @@ check "RC-UPG debian-db.php names mysql roundcubedb, user roundcube, the same pa
     sh -c "grep -qx \"\\\$dbtype='mysql';\" '$I' && grep -qx \"\\\$dbname='roundcubedb';\" '$I' && grep -qx \"\\\$dbuser='roundcube';\" '$I' && grep -qx \"\\\$dbpass='$pw';\" '$I'"
 check "RC-UPG debian-db.php mode 0640 (roundcube-core's)" test "$(stat -c %a "$I")" = 640
 check "RC-UPG debian-db.php: php -l" php -l "$I"
-# debian-db-roundcube.php (roundcube-core) turns the include into the DSN update.sh uses
+# debian-db-roundcube.php (roundcube-core) convierte el include en el DSN que usa update.sh
 dsn=$(php -r '$config = []; require $argv[1]; extract(["dbport" => $dbport]); if ($dbport != "") $dbport = ":$dbport"; echo "$dbtype://$dbuser:$dbpass@$dbserver$dbport/$dbname";' "$I" 2>&1)
 check "RC-UPG the distribution DSN is the webmail database ($(echo "$dsn" | sed "s/$pw/<pw>/"))" test "$dsn" = "mysql://roundcube:$pw@localhost:3306/roundcubedb"
 check "RC-UPG no temporary file left" sh -c "! ls -A '$S/dbc' '$S/etc' | grep -q '^\\.'"
-# RC-UPG B1: a fresh install in one apt run configures this package before roundcube-core; the
-# config script of roundcube-core (dbconfig-common, dbconfig-install false) left
-# roundcube/internal/skip-preseed true, so its postinst would take the empty debconf answers over
-# the file written here and write dbc_dbtype='' back. Reset: dbconfig-common preseeds debconf
-# from the file on its next run, as on any later configure.
+# una instalación nueva en una sola ejecución de apt configura este paquete antes que roundcube-core; el
+# script de configuración de roundcube-core (dbconfig-common, dbconfig-install false) dejó
+# roundcube/internal/skip-preseed en true, por lo que su postinst tomaría las respuestas vacías de debconf en lugar de
+# el archivo escrito aquí y reescribiría dbc_dbtype=''. Restablecimiento: dbconfig-common preconfigura debconf
+# desde el archivo en su siguiente ejecución, como en cualquier configure posterior.
 SKIP_LINE='debconf: roundcube-core roundcube/internal/skip-preseed boolean false'
 check "RC-UPG B1 fresh: roundcube/internal/skip-preseed reset to false through stdin" grep -qxF "$SKIP_LINE" "$S/calls.log"
 check "RC-UPG B1 fresh: debconf-set-selections gets no arguments (stdin only)" grep -qx 'debconf-set-selections ' "$S/calls.log"
 check "RC-UPG B1 fresh: no other debconf answer set (never dbconfig-install/upgrade/remove)" \
     sh -c "[ \$(grep -c '^debconf: ' '$S/calls.log') -eq 1 ]"
-# idempotent: nothing rewritten when nothing changed
+# idempotente: no se reescribe nada cuando nada cambió
 : > "$S/calls.log"; run >/dev/null 2>&1
 check "RC-UPG second run: no ucf call" sh -c "! grep -q '^ucf' '$S/calls.log'"
-# an existing system: the file dbconfig-common wrote at install (empty type), registered with ucf
+# un sistema existente: el archivo que dbconfig-common escribió al instalar (tipo vacío), registrado en ucf
 cat > "$D" <<'DBC'
 # automatically generated by the maintainer scripts of roundcube
 # for more information please read the dbconfig-common documentation.
@@ -472,9 +472,9 @@ check "RC-UPG existing system: settings replaced in place, comments and other se
 check "RC-UPG existing system: dbconfig file names roundcubedb" grep -qx "dbc_dbname='roundcubedb'" "$D"
 check "RC-UPG existing system: debian-db.php regenerated" grep -qx "\$dbtype='mysql';" "$I"
 check "RC-UPG B1 existing system: skip-preseed reset" grep -qxF "$SKIP_LINE" "$S/calls.log"
-# RC-UPG B2: the webmail password never reaches a command line (ps, /proc/<pid>/cmdline): every
-# external command the script runs goes through a logging shim first in PATH; the dbconfig file
-# present (empty type) takes the rewrite path that merges the settings into it
+# la contraseña del webmail nunca llega a una línea de comandos (ps, /proc/<pid>/cmdline): cada
+# comando externo que ejecuta el script pasa antes por una simulación con registro al inicio del PATH; el archivo de dbconfig
+# presente (tipo vacío) toma la ruta de reescritura que fusiona los ajustes en él
 mkdir -p "$S/shim"; : > "$S/argv.log"
 for c in sed awk mawk gawk grep cat cp mv rm mkdir mktemp chmod chown cmp md5sum od tr head tail \
          dirname basename readlink ls stat id printf echo env sh bash xargs cut sort uniq install touch; do
@@ -492,31 +492,31 @@ out=$(PATH=$S/shim:$PATH run 2>&1); rc=$?
 check "RC-UPG B2 shim run: exit 0, dbconfig file rewritten ($out)" sh -c "[ $rc -eq 0 ] && grep -qx \"dbc_dbpass='$pw'\" '$D'"
 check "RC-UPG B2 the shims saw the script's commands (sed, mktemp)" sh -c "grep -q '^sed ' '$S/argv.log' && grep -q '^mktemp ' '$S/argv.log'"
 check "RC-UPG B2 the webmail password is in no command's argv" sh -c "[ -n '$pw' ] && ! grep -qF '$pw' '$S/argv.log'"
-# a dbconfig file changed by hand (not what ucf last wrote): kept, never a ucf prompt
+# un archivo de dbconfig modificado a mano (no lo que ucf escribió por última vez): se conserva, nunca una pregunta de ucf
 printf "# local\ndbc_install='false'\ndbc_dbtype=''\n" > "$D"; cp "$D" "$S/d.hand"; : > "$S/calls.log"
 out=$(run 2>&1); rc=$?
 check "RC-UPG dbconfig file changed by hand: kept, reported, ucf not run ($out)" \
     sh -c "[ $rc -eq 0 ] && cmp -s '$D' '$S/d.hand' && ! grep -q '^ucf .* $D\$' '$S/calls.log'"
 check "RC-UPG B1 dbconfig file changed by hand (no mysql type): debconf left alone" sh -c "! grep -q '^debconf' '$S/calls.log'"
-# a dbconfig file pointing roundcube at another database (the administrator's): left as it is
+# un archivo de dbconfig que apunta roundcube a otra base de datos (la del administrador): se deja como está
 printf "dbc_install='true'\ndbc_dbtype='pgsql'\ndbc_dbname='roundcube'\ndbc_dbuser='roundcube'\n" > "$D"; cp "$D" "$S/d.other"
 echo "$(md5sum < "$D" | cut -d' ' -f1)  $D" > "$S/ucf/hashfile"; : > "$S/calls.log"
 out=$(run 2>&1)
 check "RC-UPG dbconfig file of another database: left as it is ($out)" cmp -s "$D" "$S/d.other"
 check "RC-UPG B1 dbconfig file of another database: debconf left alone" sh -c "! grep -q '^debconf' '$S/calls.log'"
-# a customized Tlania config (marker removed): the administrator owns the database settings
+# una configuración de Tlania personalizada (marcador eliminado): el administrador es dueño de los ajustes de la base de datos
 rm -f "$D"; cp "$C" "$S/c.saved"; sed -i '/Tlania webmail: written by/d' "$C"
 run >/dev/null 2>&1
 check "RC-UPG customized Tlania config: no dbconfig file written" test ! -e "$D"
 mv -f "$S/c.saved" "$C"
-# symbolic links are never written through
+# los enlaces simbólicos nunca se escriben a través de ellos
 ln -s "$S/d.other" "$D"
 out=$(run 2>&1); rc=$?
 printf "dbc_install='true'\ndbc_dbtype='pgsql'\ndbc_dbname='roundcube'\ndbc_dbuser='roundcube'\n" > "$S/d.expected"
 check "RC-UPG dbconfig file is a symbolic link: not used, reported" sh -c "[ $rc -ne 0 ] && cmp -s '$S/d.other' '$S/d.expected'"
 rm -f "$D"
-# the real dbconfig-generate-include (dbconfig-common, installed with roundcube-core) reads the
-# file as written here
+# el dbconfig-generate-include real (dbconfig-common, instalado con roundcube-core) lee el
+# archivo tal como se escribe aquí
 if [ -x /usr/sbin/dbconfig-generate-include ]; then
     run >/dev/null 2>&1
     /usr/sbin/dbconfig-generate-include -a -f php "$D" > "$S/real-include.php" 2>/dev/null

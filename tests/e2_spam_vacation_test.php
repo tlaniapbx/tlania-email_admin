@@ -25,7 +25,7 @@
  * postconf/systemctl simulados y falsos IMAP/ManageSieve que responden automáticamente: edición
  * de local.cf por clave (texto de encabezado hostil rechazado), master.cf solo mediante
  * postconf -M/-P, archivos cron con contenido fijo escritos con temp+rename,
- * spamassassin ausente -> salida 2 (D5), scripts sieve con texto escapado.
+ * spamassassin ausente -> salida 2, scripts sieve con texto escapado.
  * Ejecutar: php tests/e2_spam_vacation_test.php   (salida 1 ante cualquier fallo)
  */
 require __DIR__.'/e2_testlib.inc.php';
@@ -77,7 +77,7 @@ function run_sp(array $argv, array $paths, array $extra = array())
     global $spam;
     return run_file($spam, 'spam_main', $argv, $paths, '', $extra + array('preload' => __DIR__.'/e2_testlib.inc.php'));
 }
-/* the EL10 platform data (el10-final values): pins the previous behaviour */
+/* los datos de plataforma de EL10 (valores de el10-final): fijan el comportamiento anterior */
 function el10()
 {
     global $PLATFORM_EL10;
@@ -119,7 +119,7 @@ list($rc, $out, $err) = run_sp(array('--setlevelheader', '--requiredhits', '4', 
 check($rc === 0 && file_get_contents("$tmp/local.cf") === "report_safe 0\n#required_hits 3\nrequired_hits 4\nrewrite_header Subject *SPAM*\n",
     'missing keys appended, comments untouched');
 
-// spamd path from the platform layer (bin.spamd) when the helper has no override
+// ruta de spamd desde la capa de plataforma (bin.spamd) cuando el auxiliar no tiene sustitución
 $p = spaths();
 unset($p['spamd']);
 fixtures(array());
@@ -204,7 +204,7 @@ check($rc === 0 && in_array('systemctl disable --now spamd.service', call_argvs(
 check(in_array('postconf -PX smtp/inet/content_filter', call_argvs()), 'disable removes smtp/inet content_filter (postconf -PX)');
 check(in_array('systemctl try-reload-or-restart postfix.service', call_argvs()), 'disable reloads postfix');
 
-// units come from the platform layer: unit.postfix, unit.spamd
+// las unidades provienen de la capa de plataforma: unit.postfix, unit.spamd
 fixtures(array());
 list($rc, $out, $err) = run_sp(array('--disablespamfilter'), spaths(),
     array('platform' => array('unit.postfix' => 'postfix-x', 'unit.spamd' => 'spamd-x')));
@@ -222,7 +222,7 @@ list($rc, $out, $err) = run_sp(array('--enablespamfilter', '--deleteperiod', '14
 $a = call_argvs();
 check($rc === 0 && in_array('systemctl enable spamassassin.service', $a) && in_array('systemctl restart spamassassin.service', $a),
     'EL10 platform data: enable starts spamassassin.service as before');
-// a missing platform key is named, exit 1, nothing run
+// una clave de plataforma ausente se nombra, sale con 1, no se ejecuta nada
 fixtures(array());
 $bad = "$tmp/platform-nospamd.conf";
 file_put_contents($bad, preg_replace('/^unit\.spamd=.*$/m', '', file_get_contents($PLATFORM_DEBIAN)));

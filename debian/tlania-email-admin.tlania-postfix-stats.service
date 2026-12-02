@@ -1,23 +1,23 @@
 [Unit]
 Description=Tlania email statistics (SMTP connections of the last hours for Email -> Statistics)
 After=postfix.service
-# tlania-dbprocess creates email.db; until then the timer's run is skipped, not failed
+# tlania-dbprocess crea email.db; hasta entonces la ejecución del temporizador se omite, no falla
 ConditionFileNotEmpty=/var/www/db/email.db
 
 [Service]
 Type=oneshot
-# asterisk (owner of /var/www/db/email.db), never root; the journal (log.mail_source=journal,
-# the default) through systemd-journal. adm is left out: on Debian it also reads the Apache,
-# fail2ban, Prosody, Roundcube and Tlania PHP logs, and auth.log/syslog with rsyslog.
-# An administrator who sets log.mail_source=file with rsyslog (/var/log/mail.log is
-# root:adm 0640) adds the group with a drop-in, systemctl edit tlania-postfix-stats.service:
+# asterisk (propietario de /var/www/db/email.db), nunca root; el journal (log.mail_source=journal,
+# el valor predeterminado) mediante systemd-journal. adm se deja fuera: en Debian también lee las bitácoras de Apache,
+# fail2ban, Prosody, Roundcube y PHP de Tlania, y auth.log/syslog con rsyslog.
+# Un administrador que establezca log.mail_source=file con rsyslog (/var/log/mail.log es
+# root:adm 0640) agrega el grupo con un complemento (drop-in), systemctl edit tlania-postfix-stats.service:
 #   [Service]
 #   SupplementaryGroups=adm
 User=asterisk
 Group=asterisk
 SupplementaryGroups=systemd-journal
-# sandbox: journalctl reads /var/log/journal and /run/log/journal; sqlite writes email.db
-# and its -journal in /var/www/db
+# sandbox: journalctl lee /var/log/journal y /run/log/journal; sqlite escribe email.db
+# y su -journal en /var/www/db
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/var/www/db

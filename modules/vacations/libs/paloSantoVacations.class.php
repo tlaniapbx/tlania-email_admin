@@ -431,7 +431,7 @@ SCRIPT;
     {
         $output = NULL;
         try {
-            // unit.imap of the platform layer (cyrus-imapd.service)
+            // unit.imap de la capa de plataforma (cyrus-imapd.service)
             $ret = paloEmail::runCommand(
                 array(self::SYSTEMCTL, 'is-active', '--quiet', TlaniaPlatform::unit('imap')), NULL, $output);
         } catch (RuntimeException $e) {

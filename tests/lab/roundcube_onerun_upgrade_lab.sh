@@ -18,21 +18,21 @@
 #
 # SPDX-FileCopyrightText: 2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Lab check (not run by CI: the name matches none of its test patterns; it needs root, apt access
-# to the Debian 13 archives, a running MariaDB and it purges and reinstalls Roundcube).
-# RC-UPG B1: a fresh install of Roundcube and tlania-email-admin in ONE apt run (the netinstall
-# path, manual installs) with roundcube/dbconfig-install false and MariaDB running, then a Debian
-# update of roundcube-core, must succeed. In that run apt configures tlania-email-admin before
-# roundcube-core; the config script of roundcube-core (dbconfig-common) had set
-# roundcube/internal/skip-preseed true, so its first postinst took the empty debconf answers over
-# /etc/dbconfig-common/roundcube.conf and wrote dbc_dbtype='' back, and the next update failed
-# with "Unsupported database driver:".
+# Verificación de laboratorio (no la ejecuta la CI: el nombre no coincide con ninguno de sus patrones de prueba; necesita root, acceso de apt
+# a los archivos de Debian 13, una MariaDB en ejecución, y purga y reinstala Roundcube).
+# Una instalación nueva de Roundcube y tlania-email-admin en UNA sola ejecución de apt (la ruta de
+# netinstall, instalaciones manuales) con roundcube/dbconfig-install false y MariaDB en ejecución, y luego una
+# actualización de Debian de roundcube-core, debe tener éxito. En esa ejecución apt configura tlania-email-admin antes que
+# roundcube-core; el script de configuración de roundcube-core (dbconfig-common) había establecido
+# roundcube/internal/skip-preseed en true, por lo que su primer postinst tomó las respuestas vacías de debconf sobre
+# /etc/dbconfig-common/roundcube.conf y reescribió dbc_dbtype='', y la siguiente actualización falló
+# con "Unsupported database driver:".
 #
-# Usage (as root, in a disposable Debian 13 system or container such as tlania/pbx:deb13 with
-# systemd, e.g. docker run -d --privileged tlania/pbx:deb13, then docker exec):
+# Uso (como root, en un sistema o contenedor Debian 13 desechable como tlania/pbx:deb13 con
+# systemd, p. ej. docker run -d --privileged tlania/pbx:deb13, y luego docker exec):
 #   TLANIA_LAB_DESTRUCTIVE=1 bash tests/lab/roundcube_onerun_upgrade_lab.sh /path/tlania-email-admin_<ver>_all.deb
-# Versions: RC_OLD (default 1.6.20+dfsg-0+deb13u1, trixie) and RC_NEW (default
-# 1.6.22+dfsg-0+deb13u1, trixie-security). Exit 0 when every check passes.
+# Versiones: RC_OLD (por omisión 1.6.20+dfsg-0+deb13u1, trixie) y RC_NEW (por omisión
+# 1.6.22+dfsg-0+deb13u1, trixie-security). Termina con 0 cuando todas las verificaciones pasan.
 set -u
 export DEBIAN_FRONTEND=noninteractive
 pass=0; fail=0
@@ -52,14 +52,14 @@ mariadb -N -e 'SELECT 1' >/dev/null 2>&1 || { bad "MariaDB is running"; finish; 
 dbtype() { sed -n "s/^dbc_dbtype='\(.*\)'\$/\1/p" "$DBC" 2>/dev/null; }
 rcpkgs() { local v=$1; echo "roundcube=$v roundcube-core=$v roundcube-mysql=$v roundcube-plugins=$v"; }
 
-# a fresh system: no Roundcube, no tlania-email-admin, no dbconfig record (the database stays)
+# un sistema nuevo: sin Roundcube, sin tlania-email-admin, sin registro de dbconfig (la base de datos permanece)
 echo "roundcube-core roundcube/dbconfig-remove boolean false" | debconf-set-selections
 dpkg --purge --force-depends tlania-email-admin roundcube roundcube-plugins roundcube-mysql roundcube-core >>"$LOG" 2>&1
 rm -f "$DBC"
-# the product's preseed (the database belongs to tlania-webmail-config)
+# el preseed del producto (la base de datos pertenece a tlania-webmail-config)
 echo "roundcube-core roundcube/dbconfig-install boolean false" | debconf-set-selections
 
-# shellcheck disable=SC2046  # one word per package
+# shellcheck disable=SC2046  # una palabra por paquete
 apt-get install -y -q --allow-downgrades $(rcpkgs "$OLD") "$deb" >>"$LOG" 2>&1; rc=$?
 [ $rc -eq 0 ] && ok "one apt run: Roundcube $OLD and $(basename "$deb") installed" || bad "one apt run: rc=$rc (log $LOG)"
 [ "$(dbtype)" = mysql ] && ok "after the install run: dbc_dbtype='mysql'" || bad "after the install run: dbc_dbtype='$(dbtype)'"

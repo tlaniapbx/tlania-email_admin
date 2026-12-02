@@ -21,7 +21,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /*
- * Validadores de entrada compartidos para los helpers y módulos de email de Tlania (D8).
+ * Validadores de entrada compartidos para los helpers y módulos de email de Tlania.
  * Instalado con dueño root 0644 como /usr/share/tlania/libs/email/emailValidate.php
  * y cargado por esa ruta absoluta desde los helpers root, los crons root y
  * los módulos web.

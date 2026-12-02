@@ -18,22 +18,22 @@
 #
 # SPDX-FileCopyrightText: 2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
 # SPDX-License-Identifier: GPL-2.0-or-later
-# FX-67: the Postfix maps are built by an install without any active network interface.
-# The offline Debian installer configures tlania-email-admin with no interface up (not even
-# lo); postmap and postalias then stop with "fatal: could not find any active network
-# interfaces", virtual.lmdb and aliases.lmdb were never built and Postfix answered 451 for
-# the virtual domains. This test runs the real postconf/postmap/postalias of the system on a
-# scratch configuration tree (TLANIA_EMAIL_ETC) inside a new network namespace, where lo is
-# down and no interface is active:
-#   1. install builds virtual.lmdb and aliases.lmdb (postmap is repeated in a namespace whose
-#      loopback is up) and queues nothing;
-#   2. when that namespace cannot be made either, install still exits 0 and queues the
-#      first-boot retry (tlania-firstboot spool); the queued script, run with an interface,
-#      builds both maps and removes itself;
-#   3. with an interface, install builds the maps as before.
-# Runs as root (listed in .github/ci/asroot: network namespaces) on a system with postfix,
-# postfix-lmdb and the platform layer (/usr/share/tlania/platform.sh) installed. Fails, never
-# skips. TLANIA_EMAIL_CONFIG selects the script under test (default: this repository's).
+# Los mapas de Postfix se construyen en una instalación sin ninguna interfaz de red activa.
+# El instalador sin conexión de Debian configura tlania-email-admin sin ninguna interfaz activa (ni siquiera
+# lo); postmap y postalias se detienen entonces con "fatal: could not find any active network
+# interfaces", virtual.lmdb y aliases.lmdb nunca se construían y Postfix respondía 451 para
+# los dominios virtuales. Esta prueba ejecuta los postconf/postmap/postalias reales del sistema sobre un
+# árbol de configuración temporal (TLANIA_EMAIL_ETC) dentro de un nuevo espacio de nombres de red, donde lo
+# está caído y ninguna interfaz está activa:
+#   1. install construye virtual.lmdb y aliases.lmdb (postmap se repite en un espacio de nombres cuyo
+#      loopback está activo) y no deja nada en cola;
+#   2. cuando tampoco se puede crear ese espacio de nombres, install igualmente termina con 0 y deja en cola
+#      el reintento del primer arranque (spool de tlania-firstboot); el script en cola, ejecutado con una interfaz,
+#      construye ambos mapas y se elimina a sí mismo;
+#   3. con una interfaz, install construye los mapas como antes.
+# Se ejecuta como root (listado en .github/ci/asroot: espacios de nombres de red) en un sistema con postfix,
+# postfix-lmdb y la capa de plataforma (/usr/share/tlania/platform.sh) instalados. Falla, nunca
+# omite. TLANIA_EMAIL_CONFIG selecciona el script bajo prueba (por omisión, el de este repositorio).
 set -u
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 LIBDIR=$REPO/setup/usr/lib/tlania-email
@@ -58,7 +58,7 @@ trap 'rm -rf "$T"' EXIT
 . /usr/share/tlania/platform.sh
 under() { case "$2" in /etc/*) printf '%s\n' "$1/${2#/etc/}" ;; *) printf '%s\n' "$2" ;; esac; }
 
-# configuration tree: the system's main.cf and master.cf, Debian-shaped Cyrus files
+# árbol de configuración: el main.cf y master.cf del sistema, archivos de Cyrus con la forma de Debian
 make_etc() {
     local etc=$1 f
     mkdir -p "$etc/postfix"
@@ -74,8 +74,8 @@ make_etc() {
     printf 'postmaster:\troot\n' > "$etc/aliases"
 }
 
-# run <etc> <mode> online|offline [VAR=value...]: the script with the scratch tree and the real
-# Postfix tools, offline in a new network namespace (no active interface)
+# run <etc> <modo> online|offline [VAR=valor...]: el script con el árbol temporal y las herramientas reales de
+# Postfix, sin conexión en un nuevo espacio de nombres de red (sin interfaz activa)
 run() {
     local etc=$1 mode=$2 net=$3 wrap=()
     shift 3
@@ -87,7 +87,7 @@ run() {
 offline() { unshare --net -- "$@"; }
 maps_built() { [ -s "$1/postfix/virtual.lmdb" ] && [ -s "$1/aliases.lmdb" ]; }
 
-# precondition: in a new network namespace postmap cannot start (the installer's condition)
+# precondición: en un nuevo espacio de nombres de red postmap no puede iniciar (la condición del instalador)
 printf 'a@example.test b\n' > "$T/probe"
 if offline postmap "lmdb:$T/probe" 2>&1 | grep -q 'could not find any active network interfaces'; then
     pass "precondition: postmap fails with no active network interface"
@@ -95,7 +95,7 @@ else
     fail "precondition: postmap fails with no active network interface (unshare --net)"
 fi
 
-# 1. offline install
+# 1. instalación sin conexión
 E=$T/etc1; make_etc "$E"
 if run "$E" install offline > "$T/out1" 2>&1; then
     pass "offline install exits 0"
@@ -109,7 +109,7 @@ else fail "offline install: nothing queued for firstboot: $(ls "$E/spool")"; fi
 if grep -q 'active network interfaces' "$T/out1"; then fail "offline install: no interface error reported: $(cat "$T/out1")"
 else pass "offline install: no interface error reported"; fi
 
-# 2. offline install where the loopback namespace cannot be made: queued for the first boot
+# 2. instalación sin conexión donde no se puede crear el espacio de nombres de loopback: queda en cola para el primer arranque
 E=$T/etc2; make_etc "$E"
 if run "$E" install offline UNSHARE=false > "$T/out2" 2>&1; then
     pass "offline install without a namespace exits 0"
@@ -122,7 +122,7 @@ else fail "maps not built: first-boot retry queued in $E/spool: $(ls "$E/spool" 
 if grep -q 'queued for firstboot' "$T/out2"; then pass "the queued retry is reported"
 else fail "the queued retry is reported: $(cat "$T/out2")"; fi
 if [ -f "$Q" ]; then
-    # the first boot: tlania-admin-passwords runs the spool script with bash (an interface is up)
+    # el primer arranque: tlania-admin-passwords ejecuta el script del spool con bash (hay una interfaz activa)
     if env TLANIA_EMAIL_ETC="$E" TLANIA_EMAIL_SETTINGS="$LIBDIR" SPOOL_DIR="$E/spool" \
             TLANIA_EMAIL_SASLDB_OWNER=root:root DPKG_STATOVERRIDE=true POSTFIX=false \
             bash "$Q" > "$T/out3" 2>&1; then
@@ -136,7 +136,7 @@ if [ -f "$Q" ]; then
     else fail "first boot: the retry removed itself"; fi
 fi
 
-# 3. previous behaviour: with an interface the maps are built directly
+# 3. comportamiento anterior: con una interfaz los mapas se construyen directamente
 E=$T/etc3; make_etc "$E"
 if run "$E" install online > "$T/out4" 2>&1 && maps_built "$E" && [ -z "$(ls -A "$E/spool" 2>/dev/null)" ]; then
     pass "online install: maps built, nothing queued"

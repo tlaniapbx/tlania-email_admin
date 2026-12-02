@@ -1,13 +1,13 @@
-# FX-88: the Roundcube log directory of the Tlania webmail ($config['log_dir'] of
-# /etc/tlania/roundcube/config.inc.php, written by tlania-webmail-config). The PHP pool runs as
-# asterisk and cannot write the distribution /var/log/roundcube (www-data:adm 0750); the
-# roundcube-gc and roundcube-cleandb jobs run as www-data: group www-data, setgid, and errors.log
-# writable by both. Rotated by /etc/logrotate.d/tlania-webmail.
+# el directorio de bitácoras de Roundcube del webmail de Tlania ($config['log_dir'] de
+# /etc/tlania/roundcube/config.inc.php, escrito por tlania-webmail-config). El pool de PHP se ejecuta como
+# asterisk y no puede escribir en /var/log/roundcube de la distribución (www-data:adm 0750); los
+# trabajos roundcube-gc y roundcube-cleandb se ejecutan como www-data: grupo www-data, setgid, y errors.log
+# escribible por ambos. Rotado por /etc/logrotate.d/tlania-webmail.
 d /var/log/tlania-webmail 2770 asterisk www-data -
 f /var/log/tlania-webmail/errors.log 0660 asterisk www-data -
-# FX-89: Roundcube's temp_dir ($config['temp_dir'] of the same config): attachment uploads of the
-# pool user asterisk. The distribution /var/lib/roundcube/temp is www-data:www-data 0750. No age:
-# roundcube-gc (www-data, temp_dir_ttl) deletes old files through group www-data; setgid keeps
-# new files in that group.
+# temp_dir de Roundcube ($config['temp_dir'] de la misma configuración): cargas de archivos adjuntos del
+# usuario del pool asterisk. /var/lib/roundcube/temp de la distribución es www-data:www-data 0750. Sin antigüedad:
+# roundcube-gc (www-data, temp_dir_ttl) elimina los archivos antiguos mediante el grupo www-data; setgid mantiene
+# los archivos nuevos en ese grupo.
 d /var/lib/tlania-webmail 0755 root root -
 d /var/lib/tlania-webmail/temp 2770 asterisk www-data -
