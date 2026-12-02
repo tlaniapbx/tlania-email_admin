@@ -1,30 +1,34 @@
 Tlania - tlania-email_admin
-Copyright (C) 2026 Evert Daniel Romero Garrido (modernization and Tlania distribution)
+Copyright (C) 2026 Evert Daniel Romero Garrido (modernización y distribución de Tlania)
 
-This component is part of Tlania, which is derived from Issabel,
+Este componente forma parte de Tlania, que deriva de Issabel,
 Copyright (C) Issabel Foundation and contributors.
-Issabel is derived from Elastix, Copyright (C) PaloSanto Solutions S.A.
+Issabel deriva de Elastix, Copyright (C) PaloSanto Solutions S.A.
 
 Tlania is distributed with packages of Debian 13. Tlania is not Debian and is not
 endorsed by the Debian project.
 
 License: GPL-2.0-only AND GPL-3.0-or-later
-Files with the Elastix "GPL Version 2" header are GPL-2.0-only; files with the
-"version 3 ... or any later version" header are GPL-3.0-or-later.
-Nothing was relicensed: every file keeps its original license and copyright header.
-License text: LICENSE.
-Third-party components bundled in this repository and their licenses:
+Los archivos con el encabezado «GPL Version 2» de Elastix son GPL-2.0-only; los archivos con el
+encabezado «version 3 ... or any later version» son GPL-3.0-or-later.
+No se relicenció ningún archivo: cada archivo conserva su licencia y su cabecera de copyright
+originales.
+Texto de la licencia: LICENSE.
+Los componentes de terceros incluidos en este repositorio y sus licencias están en:
 THIRD_PARTY.md.
 
-Acknowledgements:
-This component builds on the work of the Issabel Foundation, PaloSanto Solutions, Elastix, FreePBX and Asterisk contributors, and bundles third-party components by their authors: sieve-php (Dan Ellis; The SquirrelMail Project Team); cyradm-php.lib (Gernot Stocker; Luc de Louw) (see THIRD_PARTY.md).
+Componentes con una concesión GPL de versión no especificada (señalados para revisión legal, no
+decididos): sieve-php (setup/usr/share/tlania/libs/email/sieve-php.lib.php), cuya cabecera dice
+«Released under the GNU General Public License» sin versión, y cyradm-php.lib
+(setup/usr/share/tlania/libs/email/cyradm.php), cuya cabecera dice solo «GPL». Su licencia es
+NOASSERTION en cuanto a la versión; la combinación con los archivos GPL-2.0-only de este paquete
+no se puede afirmar en ningún sentido (THIRD_PARTY.md). En este repositorio no se incluye ningún
+componente PHP-3.0 ni Apache-2.0 (verificado), por lo que LICENSES/ contiene solo los textos que
+el repositorio realmente usa.
 
-Components with a GPL grant of unspecified version (flagged for legal review, not decided):
-sieve-php (setup/usr/share/tlania/libs/email/sieve-php.lib.php), whose header says "Released
-under the GNU General Public License" without a version, and cyradm-php.lib
-(setup/usr/share/tlania/libs/email/cyradm.php), whose header says only "GPL". Their license is
-NOASSERTION on the version; combination with the GPL-2.0-only files of this package cannot be
-asserted either way (THIRD_PARTY.md). No PHP-3.0 or Apache-2.0 component is bundled in this
-repository (checked), so LICENSES/ holds only the texts the repository actually uses.
+Agradecimientos:
+Este componente se apoya en el trabajo de Issabel Foundation, PaloSanto Solutions S.A. (Elastix), el proyecto FreePBX y el proyecto Asterisk, y en los componentes de terceros que incluye, de sus autores: sieve-php (Dan Ellis; The SquirrelMail Project Team); cyradm-php.lib (Gernot Stocker; Luc de Louw) (ver THIRD_PARTY.md).
 
-Tlania PBX is an independent open source project based on Issabel 5. It is not affiliated with, sponsored by or endorsed by Issabel Foundation, PaloSanto Solutions, FreePBX, Sangoma, Debian or the other upstream projects.
+Tlania PBX es un proyecto independiente de código abierto basado en Issabel 5. No está afiliado
+a Issabel Foundation, PaloSanto Solutions, FreePBX, Sangoma, Debian ni a los demás proyectos de
+origen, ni es patrocinado o respaldado por ellos.

@@ -7,7 +7,7 @@
 <p align="center">
   <strong>El servidor de correo de la empresa, administrado desde la consola web.</strong><br>
   Parte de <strong>Tlania</strong> · Basado en <strong>Issabel 5</strong> · Software libre<br>
-  <strong>Versión 0.1.0-alpha.2 (alfa)</strong>
+  <strong>Versión 0.1.0-alpha.3 (alfa)</strong>
 </p>
 
 > **Versión alfa.** Tlania está en su primera etapa pública de pruebas: ya funciona de punta a
@@ -55,8 +55,8 @@ navegador y se mantiene al día con las actualizaciones del sistema.
 Tlania usa una base moderna y con soporte a largo plazo: **Debian 13**, **Asterisk 24 LTS**,
 **PHP 8.4** y **MariaDB**.
 
-Tlania sigue [Versionado Semántico](https://semver.org/lang/es/): la versión actual es una alfa
-y **1.0.0** será la primera estable; los detalles están en el README de
+Tlania sigue [Versionado Semántico](https://semver.org/lang/es/): la versión actual es una
+versión alfa y **1.0.0** será la primera versión estable. Los detalles están en el README de
 [tlania-distro](https://github.com/tlaniapbx/tlania-distro#versiones).
 
 ## Basado en Issabel 5
@@ -67,15 +67,15 @@ ahora el nombre de Tlania.
 
 ## El proyecto Tlania
 
-Correo de Tlania es una de las piezas del proyecto, que vive en [github.com/tlaniapbx](https://github.com/tlaniapbx): la consola
-web ([tlaniaPBX](https://github.com/tlaniapbx/tlaniaPBX)), los módulos (reportes, seguridad, correo, sistema y más), el motor de
-telefonía, las voces de Tania y la distribución completa con su instalador y su manual
-([tlania-distro](https://github.com/tlaniapbx/tlania-distro)).
+Correo de Tlania es una de las piezas del proyecto, que vive en
+[github.com/tlaniapbx](https://github.com/tlaniapbx): la consola web
+([tlaniaPBX](https://github.com/tlaniapbx/tlaniaPBX)), los módulos (reportes, seguridad, correo,
+sistema y más), el motor de telefonía, las voces de Tania y la distribución completa con su
+instalador y su manual ([tlania-distro](https://github.com/tlaniapbx/tlania-distro)).
 
 **Para desarrolladores:** la guía para contribuir está en [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Licencia
-----
+## Licencia
 
 Los encabezados de los archivos fuente declaran «GPL Version 2» sin cláusula de versión posterior (GPL-2.0-only); NOTICE menciona además GPL-3.0-or-later para archivos con encabezado de versión 3. Detalle en [NOTICE](NOTICE) y [COPYRIGHT.md](COPYRIGHT.md). El aviso siguiente es el texto genérico del apéndice de la licencia GPL, no la licencia de este software:
 
@@ -101,15 +101,13 @@ sus versiones y licencias, está en `THIRD_PARTY.md`.
 Tlania se distribuye con paquetes de Debian 13; Tlania no es Debian ni está respaldada por el
 proyecto Debian.
 
-Aviso sobre terceros
-----
+## Aviso sobre terceros
 
 Todos los nombres de productos y empresas son marcas comerciales™ o marcas registradas® de sus
 respectivos titulares; su uso no implica afiliación ni respaldo. ASTERISK y DAHDI son marcas
 registradas de Digium, Inc.
 
-Créditos
-----
+## Créditos
 
 Tlania está basada en [Issabel 5](https://www.issabel.org/) y es software de código abierto.
 Este repositorio conserva las licencias y los avisos de copyright del software original.
