@@ -1,6 +1,6 @@
 #!/bin/sh
-# prerm of tlania-email-admin (R4): remove disables the webmail drop-in (it stays on disk as a
-# conffile until purge); an upgrade changes nothing (D40).
+# prerm de tlania-email-admin: remove deshabilita el complemento del webmail (permanece en disco como un
+# conffile hasta purge); una actualización no cambia nada.
 set -e
 
 case "$1" in

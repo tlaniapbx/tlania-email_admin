@@ -1,16 +1,16 @@
 #!/bin/sh
-# postinst of tlania-email-admin (R4-R8; T15.4f, D26). Menus, email.db and the module installer:
-# tlania-framework trigger (module.conf, R5).
-# Mail configuration (risk item 1): /etc/imapd.conf and /etc/cyrus.conf (file.imapd_conf,
-# file.cyrus_conf) are dpkg conffiles of cyrus-common, so they are diverted to
-# <file>.cyrus-common and the copy at the original path becomes a file of this package that
-# tlania-email-config edits (R6: never a conffile of another package). main.cf and master.cf
-# are not conffiles on trixie (postconf). Mailboxes and the sasldb are never touched here.
+# postinst de tlania-email-admin. Menús, email.db y el instalador del módulo:
+# disparador (trigger) de tlania-framework (module.conf).
+# Configuración de correo: /etc/imapd.conf y /etc/cyrus.conf (file.imapd_conf,
+# file.cyrus_conf) son conffiles de dpkg de cyrus-common, por lo que se desvían a
+# <archivo>.cyrus-common y la copia en la ruta original se convierte en un archivo de este paquete que
+# tlania-email-config edita (nunca un conffile de otro paquete). main.cf y master.cf
+# no son conffiles en trixie (postconf). Los buzones y la sasldb nunca se tocan aquí.
 set -e
 
 PKG=tlania-email-admin
 
-divert_conffile() { # <path>: divert a cyrus-common conffile once and keep a working copy
+divert_conffile() { # <ruta>: desvía una sola vez un conffile de cyrus-common y conserva una copia de trabajo
     if [ "$(dpkg-divert --listpackage "$1")" != "$PKG" ]; then
         dpkg-divert --package "$PKG" --rename --divert "$1.cyrus-common" --add "$1" >/dev/null
     fi
@@ -29,8 +29,8 @@ case "$1" in
         unit_imap=$(platform_get unit.imap)
         unit_postfix=$(platform_get unit.postfix)
 
-        # spamfilter user and the postfix memberships before the units restart (debhelper
-        # runs the same command again after this script)
+        # usuario spamfilter y las membresías de postfix antes de que las unidades se reinicien (debhelper
+        # ejecuta el mismo comando de nuevo después de este script)
         systemd-sysusers ${DPKG_ROOT:+--root="$DPKG_ROOT"} tlania-email.conf
 
         if [ -e /usr/share/apache2/apache2-maintscript-helper ]; then
@@ -42,25 +42,25 @@ case "$1" in
         divert_conffile "$imapd_conf"
         divert_conffile "$cyrus_conf"
 
-        # $2 is empty on a first install: keep a backup of the original files once
+        # $2 está vacío en la primera instalación: se conserva una vez una copia de respaldo de los archivos originales
         if [ -z "$2" ]; then mode=install; else mode=upgrade; fi
         if ! /usr/lib/tlania-email/tlania-email-config "$mode"; then
             echo "tlania-email-admin: tlania-email-config $mode reported errors" >&2
         fi
 
-        # the units take the new settings. restart, not try-restart: cyrus-imapd is started by
-        # cyrus-common before this point and fails with the stock cyrus.conf (services whose
-        # binaries are not installed, 78/CONFIG), and try-restart leaves a failed unit failed.
-        # deb-systemd-invoke skips units the administrator disabled; their own packages enable them.
+        # las unidades toman la nueva configuración. restart, no try-restart: cyrus-imapd lo inicia
+        # cyrus-common antes de este punto y falla con el cyrus.conf original (servicios cuyos
+        # binarios no están instalados, 78/CONFIG), y try-restart deja fallida una unidad fallida.
+        # deb-systemd-invoke omite las unidades que el administrador deshabilitó; sus propios paquetes las habilitan.
         deb-systemd-invoke restart "$unit_imap.service" "$unit_postfix.service" >/dev/null 2>&1 || true
 
-        # Webmail: Roundcube database and configuration (nothing without roundcube)
+        # Webmail: base de datos y configuración de Roundcube (nada sin roundcube)
         /usr/lib/tlania-email/tlania-webmail-config || true
         ;;
 
     triggered)
-        # roundcube installed or upgraded after this package, or php8.4-zip installed, upgraded
-        # or removed (FX-96: the zipdownload plugin follows the zip extension)
+        # roundcube instalado o actualizado después de este paquete, o php8.4-zip instalado, actualizado
+        # o removido (el complemento zipdownload sigue a la extensión zip)
         /usr/lib/tlania-email/tlania-webmail-config || true
         ;;
 

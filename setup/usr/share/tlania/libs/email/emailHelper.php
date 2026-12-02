@@ -47,11 +47,11 @@ function email_path($key, $default)
 }
 
 /**
- * Platform value $pkey (service names, paths, users that differ between platforms),
- * read through the root-owned platform layer /usr/share/tlania/libs/TlaniaPlatform.class.php
- * (tlania-config-helpers); never loaded from the web tree. Tests preload the class and inject
- * $GLOBALS['TLANIA_PLATFORM']. A missing or unreadable key ends the program with exit 1 and
- * the reason on stderr.
+ * Valor de plataforma $pkey (nombres de servicios, rutas, usuarios que difieren entre plataformas),
+ * leído mediante la capa de plataforma propiedad de root /usr/share/tlania/libs/TlaniaPlatform.class.php
+ * (tlania-config-helpers); nunca se carga desde el árbol web. Las pruebas precargan la clase e inyectan
+ * $GLOBALS['TLANIA_PLATFORM']. Una clave ausente o ilegible termina el programa con exit 1 y
+ * el motivo en stderr.
  */
 function email_platform($pkey)
 {
@@ -66,8 +66,8 @@ function email_platform($pkey)
 }
 
 /**
- * Like email_path(): $GLOBALS['TLANIA_PRIV_PATHS'][$key] first; the default is the platform
- * value $pkey (only read when there is no override).
+ * Como email_path(): primero $GLOBALS['TLANIA_PRIV_PATHS'][$key]; el valor predeterminado es el valor
+ * de plataforma $pkey (solo se lee cuando no hay una sustitución).
  */
 function email_platform_path($key, $pkey)
 {
@@ -77,7 +77,7 @@ function email_platform_path($key, $pkey)
     return email_platform($pkey);
 }
 
-/** systemd unit of a logical service of the platform layer ("imap" -> cyrus-imapd.service). */
+/** unidad de systemd de un servicio lógico de la capa de plataforma ("imap" -> cyrus-imapd.service). */
 function email_unit($name)
 {
     return email_platform("unit.$name").'.service';
@@ -205,7 +205,7 @@ function email_write_root_file($path, $content)
 /**
  * Secreto leído de $stream (una línea; un único "\n" o "\r\n" final se
  * descarta). FALSE cuando está vacío, supera los 1024 bytes o contiene NUL,
- * CR or LF.
+ * CR o LF.
  */
 function email_read_stdin_secret($stream = NULL)
 {
@@ -313,7 +313,7 @@ function email_db()
 
 /**
  * Nombre completo de cuenta como se guarda en accountuser.username: "user@domain" con
- * dominios virtuales, "user.domain" en otro caso. Validado con las reglas D8.
+ * dominios virtuales, "user.domain" en otro caso. Validado con las reglas de emailValidate.
  */
 function email_valid_account($s, $bVirtDomains)
 {

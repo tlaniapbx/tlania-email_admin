@@ -1,7 +1,7 @@
 #!/usr/bin/make -f
-# tlania-email-admin: PHP web modules, root helpers and the Postfix/Cyrus configuration
-# scripts; nothing to compile. The repository tests run in CI (.github/ci/deb13.sh), never
-# during the package build.
+# tlania-email-admin: módulos web PHP, auxiliares de root y los scripts de configuración de
+# Postfix/Cyrus; no hay nada que compilar. Las pruebas del repositorio se ejecutan en CI (.github/ci/deb13.sh), nunca
+# durante la construcción del paquete.
 
 PKG := debian/tlania-email-admin
 INST := $(PKG)/usr/share/tlania/module_installer/tlania-email-admin
@@ -12,17 +12,17 @@ INST := $(PKG)/usr/share/tlania/module_installer/tlania-email-admin
 override_dh_auto_build override_dh_auto_test:
 	:
 
-# the sysusers file keeps its RPM name (/usr/lib/sysusers.d/tlania-email.conf)
+# el archivo sysusers conserva su nombre de RPM (/usr/lib/sysusers.d/tlania-email.conf)
 override_dh_installsysusers:
 	dh_installsysusers --name=tlania-email
 
-# the hourly statistics job: a systemd timer (debian/*.tlania-postfix-stats.{service,timer});
-# only the timer is enabled and started, the service runs when the timer fires
+# el trabajo horario de estadísticas: un temporizador de systemd (debian/*.tlania-postfix-stats.{service,timer});
+# solo el temporizador se habilita e inicia, el servicio se ejecuta cuando el temporizador se dispara
 override_dh_installsystemd:
 	dh_installsystemd --name=tlania-postfix-stats tlania-postfix-stats.timer
 
-# Renames a .install line cannot do: the web library of the email modules inside the module
-# tree, one Roundcube drop-in for two units, the cyrus-imapd drop-in (T15.5 B5)
+# Renombrados que una línea de .install no puede hacer: la biblioteca web de los módulos de correo dentro del árbol
+# de módulos, un complemento de Roundcube para dos unidades, el complemento de cyrus-imapd
 execute_after_dh_install:
 	for u in roundcube-gc roundcube-cleandb; do \
 		install -D -m 0644 setup/usr/lib/systemd/roundcube-tlania-webmail.conf \
@@ -33,8 +33,8 @@ execute_after_dh_install:
 	install -D -m 0644 setup/paloSantoEmail.class.php \
 		$(PKG)/var/www/html/modules/email_accounts/libs/paloSantoEmail.class.php
 
-# dh_fixperms keeps stray x bits on data files: only the root scripts, the helpers and the
-# configuration scripts run
+# dh_fixperms conserva bits de ejecución sobrantes en archivos de datos: solo los scripts de root, los auxiliares y los
+# scripts de configuración se ejecutan
 execute_after_dh_fixperms:
 	find $(PKG)/var/www/html/modules $(PKG)/usr/share/tlania/libs $(INST) -type f -exec chmod 0644 {} +
 	chmod 0644 $(PKG)/usr/lib/tlania-email/*.settings

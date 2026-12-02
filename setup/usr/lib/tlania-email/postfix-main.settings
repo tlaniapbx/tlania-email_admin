@@ -1,15 +1,15 @@
-# Tlania settings for the distribution /etc/postfix/main.cf, applied in place
-# with "postconf -e" by tlania-email-config (the rest of main.cf stays as
-# the postfix package ships it).
+# Configuración de Tlania para el /etc/postfix/main.cf de la distribución, aplicada en el lugar
+# con "postconf -e" por tlania-email-config (el resto de main.cf permanece como lo
+# distribuye el paquete postfix).
 #
-# Format: <mode> <parameter> = <value>
-#   always   set on every install and upgrade (the Tlania modules depend on it)
-#   initial  set on first install; on upgrade only when the parameter is unset
-#            (the administrator may change it afterwards)
+# Formato: <modo> <parámetro> = <valor>
+#   always   se establece en cada instalación y actualización (los módulos de Tlania dependen de ello)
+#   initial  se establece en la primera instalación; al actualizar solo cuando el parámetro no está definido
+#            (el administrador puede cambiarlo después)
 #
-# Maps are lmdb: (EL10 postfix has no hash:/btree:). Mail for the Tlania
-# virtual domains (virtual_mailbox_domains, kept by the email_account helper)
-# goes to Cyrus lmtpd over its EL10 socket.
+# Los mapas son lmdb: (postfix de EL10 no tiene hash:/btree:). El correo de los dominios
+# virtuales de Tlania (virtual_mailbox_domains, mantenido por el auxiliar email_account)
+# va a lmtpd de Cyrus por su socket de EL10.
 always  virtual_transport = lmtp:unix:/run/cyrus/socket/lmtp
 always  mynetworks = /etc/postfix/network_table
 always  alias_maps = lmdb:/etc/aliases

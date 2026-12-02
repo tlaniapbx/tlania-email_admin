@@ -1,18 +1,18 @@
-# Tlania: SpamAssassin network tests are OFF by default (no query leaves the server).
+# Tlania: las pruebas de red de SpamAssassin están DESACTIVADAS por omisión (ninguna consulta sale del servidor).
 #
-# Tlania makes no request to third-party services unless the administrator turns it on.
-# SpamAssassin's network tests (DNS blocklists such as Spamhaus or fresh.fmb.la, URI
-# blocklists, SPF/DKIM DNS lookups, Razor and Pyzor) send the sender, the relays and the
-# links of every message to those services. With them off, spam is still scored locally:
-# the rule set, the Bayes filter and the auto-whitelist keep working.
+# Tlania no hace ninguna solicitud a servicios de terceros a menos que el administrador lo active.
+# Las pruebas de red de SpamAssassin (listas de bloqueo DNS como Spamhaus o fresh.fmb.la, listas de bloqueo
+# de URI, consultas DNS de SPF/DKIM, Razor y Pyzor) envían el remitente, los relevos y los
+# enlaces de cada mensaje a esos servicios. Con ellas desactivadas, el correo no deseado se sigue puntuando localmente:
+# el conjunto de reglas, el filtro bayesiano y la lista blanca automática siguen funcionando.
 #
-# To turn the network tests on, edit this file (dpkg keeps your edit on upgrades): set
-# "dns_available yes" and "skip_rbl_checks 0" (and "use_razor2 1" / "use_pyzor 1" if those
-# tools are installed), then restart the filter: systemctl restart spamd
-# Some blocklists (for example Spamhaus) do not answer queries sent through public DNS
-# resolvers and limit commercial use; check their terms first.
+# Para activar las pruebas de red, edite este archivo (dpkg conserva su edición al actualizar): establezca
+# "dns_available yes" y "skip_rbl_checks 0" (y "use_razor2 1" / "use_pyzor 1" si esas
+# herramientas están instaladas) y luego reinicie el filtro: systemctl restart spamd
+# Algunas listas de bloqueo (por ejemplo Spamhaus) no responden a consultas enviadas mediante resolvedores
+# DNS públicos y limitan el uso comercial; revise primero sus términos.
 #
-# This file sorts after local.cf, so its values win over the same options in local.cf.
+# Este archivo se ordena después de local.cf, por lo que sus valores prevalecen sobre las mismas opciones de local.cf.
 
 dns_available no
 skip_rbl_checks 1

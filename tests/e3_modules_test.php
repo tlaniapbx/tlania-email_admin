@@ -21,7 +21,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /*
- * Módulos web email_relay, remote_smtp y email_list (S4 S5, D4):
+ * Módulos web email_relay, remote_smtp y email_list:
  *  - los guardados sin el token CSRF por sesión se rechazan, sin llamada al helper
  *  - valores validados con las reglas compartidas antes de la llamada al helper
  *  - forma del argv de tlania-helper; la contraseña SMTP va solo por stdin

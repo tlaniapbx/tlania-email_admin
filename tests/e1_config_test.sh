@@ -38,9 +38,9 @@ if [ ! -f "$SCRIPT" ]; then
     echo; echo "$fails check(s) failed"; exit 1
 fi
 
-# Platform layer (read-only): sibling checkout of tlania-config_helpers (Sandbox pattern: the
-# script runs from a copy whose /usr/share/tlania/platform.sh points at it). EL10 trees run with
-# the EL10 fixture data (el10-final behaviour), Debian trees with debian13.conf.
+# Capa de plataforma (solo lectura): copia hermana de tlania-config_helpers (patrón de entorno aislado: el
+# script se ejecuta desde una copia cuyo /usr/share/tlania/platform.sh apunta a ella). Los árboles EL10 se ejecutan con
+# los datos de muestra de EL10 (comportamiento el10-final), los árboles Debian con debian13.conf.
 CFGH=${TLANIA_CONFIG_HELPERS:-$REPO/../tlania-config_helpers}
 LAYER_SH=$CFGH/platform/platform.sh
 PF_DEB=$CFGH/platform/platform.d/debian13.conf
@@ -60,8 +60,8 @@ sed "s|/usr/share/tlania/platform.sh|$LAYER_SH|g" "$SCRIPT" > "$SCRATCH/tlania-e
 ORIG_SCRIPT=$SCRIPT
 SCRIPT=$SCRATCH/tlania-email-config
 
-# stub of dpkg-statoverride over $STATDB ("owner group mode path" lines): --list PATH and
-# --force-statoverride-add --update --add OWNER GROUP MODE PATH (replaces; logged to calls.log)
+# simulación de dpkg-statoverride sobre $STATDB (líneas "propietario grupo modo ruta"): --list RUTA y
+# --force-statoverride-add --update --add PROPIETARIO GRUPO MODO RUTA (reemplaza; se registra en calls.log)
 cat > "$BIN/dpkg-statoverride" <<'EOF'
 #!/bin/bash
 db=${STATDB:?}; touch "$db"
@@ -203,7 +203,7 @@ check "bash -n tlania-email-config" bash -n "$ORIG_SCRIPT"
 refute "usage error without a mode" bash "$SCRIPT"
 [ "$(bash "$SCRIPT" bogus >/dev/null 2>&1; echo $?)" = 2 ] && pass "unknown mode exits 2" || fail "unknown mode exits 2"
 
-# --- first install ---
+# --- primera instalación ---
 E=$SCRATCH/etc1
 make_etc "$E"
 ORIG_MAIN=$(cat "$E/postfix/main.cf")
@@ -312,7 +312,7 @@ check "old package backup left as it was" test "$(cat "$O/postfix/main.cf.issabe
 refute "Cyrus http service disabled by the old package stays disabled" grep -Eq '^[[:space:]]*https?[[:space:]]' "$O/cyrus.conf"
 check "Cyrus services disabled by the old package are not commented twice" test "$(grep -c '#tlania-disabled: #' "$O/cyrus.conf")" = 0
 
-# --- EL8 -> EL10: Berkeley DB (hash:) maps no longer exist: lmdb: ---
+# --- EL8 -> EL10: los mapas de Berkeley DB (hash:) ya no existen: lmdb: ---
 H=$SCRATCH/etc-el8
 make_etc "$H"
 mkdir -p "$H/postfix/sasl"
@@ -362,7 +362,7 @@ if run "$M" install >/dev/null 2>&1; then fail "missing imapd.conf exits 1"; els
 expect_pc "$M" virtual_transport "lmtp:unix:/run/cyrus/socket/lmtp"
 
 
-# --- Debian 13 (platform data debian13.conf): cyrus-common/postfix trixie file shapes ---
+# --- Debian 13 (datos de plataforma debian13.conf): formas de los archivos de cyrus-common/postfix de trixie ---
 make_etc_deb() {
     local etc=$1
     mkdir -p "$etc/postfix/sasl"
@@ -408,7 +408,7 @@ EOF
     printf 'postmaster:\troot\n' > "$etc/aliases"
     printf 'sasldb' > "$etc/sasldb2"
     chmod 0660 "$etc/sasldb2"
-    # what sasl2-bin's postinst registers on Debian 13
+    # lo que registra el postinst de sasl2-bin en Debian 13
     printf 'root sasl 660 %s\n' "$etc/sasldb2" > "$etc/statoverride"
 }
 D=$SCRATCH/etc-deb
@@ -423,12 +423,12 @@ refute "debian: Cyrus nntp service disabled (cyrus-nntpd not installed: cyrmaste
 check "debian: commented nntps line left as it was" grep -q '^	#nntps' "$D/cyrus.conf"
 refute "debian: Cyrus http (CalDAV) service disabled" grep -Eq '^[[:space:]]*https?[[:space:]]' "$D/cyrus.conf"
 check "debian: pop3 service kept" grep -Eq '^[[:space:]]*pop3[[:space:]]' "$D/cyrus.conf"
-# T18.5 D3: cyrus-common ships imapd.conf without a server certificate (tls_server_* commented
-# out), so Cyrus offered no STARTTLS on 143 and imaps/pop3s were not started: the platform
-# certificate (file.tls_cert/file.tls_key, the web server's) is used and 993/995 are enabled
+# cyrus-common distribuye imapd.conf sin certificado de servidor (tls_server_* comentados),
+# por lo que Cyrus no ofrecía STARTTLS en el 143 y imaps/pop3s no se iniciaban: se usa el
+# certificado de la plataforma (file.tls_cert/file.tls_key, el del servidor web) y se habilitan 993/995
 expect_im "$D" tls_server_cert /etc/ssl/tlania/tlania.crt
 expect_im "$D" tls_server_key /etc/ssl/tlania/tlania.key
-# Cyrus 3.10 defaults to allowstarttls: no (no STARTTLS on 143 even with a certificate)
+# Cyrus 3.10 usa allowstarttls: no por omisión (sin STARTTLS en el 143 aunque haya certificado)
 expect_im "$D" allowstarttls yes
 check "debian: the commented stock tls_server_* lines are left as comments" grep -q '^#tls_server_key: /etc/ssl/private/ssl-cert-snakeoil.key' "$D/imapd.conf"
 check "debian: Cyrus imaps service (993) enabled" grep -Eq '^[[:space:]]*imaps[[:space:]]+cmd="imapd -s -U 30" listen="imaps"' "$D/cyrus.conf"
@@ -439,8 +439,8 @@ check "debian: smtpd SASL config is file.sasl_smtpd_conf (postfix/sasl/smtpd.con
 check "debian: smtpd SASL reads the sasldb of file.sasldb" test "$(dsv "$D" sasldb_path)" = "$D/sasldb2"
 check "debian: smtpd SASL auxprop sasldb" test "$(dsv "$D" auxprop_plugin)" = sasldb
 check "debian: sasldb (file.sasldb) restricted to 0640" test "$(stat -c %a "$D/sasldb2")" = 640
-# FX-46: sasl2-bin registers "root sasl 660" for the sasldb; the override follows the enforced
-# mode (0640 root:<group.sasldb>) so a later dpkg-statoverride --update keeps the file closed
+# sasl2-bin registra "root sasl 660" para la sasldb; la excepción sigue al modo impuesto
+# (0640 root:<group.sasldb>) para que un dpkg-statoverride --update posterior mantenga el archivo cerrado
 OWN="$(id -un) $(id -gn)"
 check "debian: dpkg statoverride of the sasldb updated to $OWN 640" test "$(cat "$D/statoverride")" = "$OWN 640 $D/sasldb2"
 check "debian: lmtp runs unchrooted (postfix reaches /run/cyrus/socket/lmtp)" grep -Eq '^lmtp[[:space:]]+unix[[:space:]]+-[[:space:]]+-[[:space:]]+n[[:space:]]' "$D/postfix/master.cf"
@@ -456,20 +456,20 @@ for f in postfix/main.cf postfix/master.cf imapd.conf cyrus.conf postfix/sasl/sm
 done
 refute "debian: upgrade runs no postconf -e and no master.cf edit" grep -Eq 'postconf -e|chroot=' "$D/calls.log"
 refute "debian: upgrade leaves an agreeing statoverride alone" grep -q 'dpkg-statoverride' "$D/calls.log"
-# no override registered: none is added (the sasldb mode is still enforced)
+# sin excepción registrada: no se agrega ninguna (el modo de la sasldb se sigue imponiendo)
 N=$SCRATCH/etc-nooverride
 make_etc_deb "$N"; : > "$N/statoverride"
 PF=$PF_DEB run "$N" install >/dev/null 2>&1
 check "debian without a statoverride: none added" test ! -s "$N/statoverride"
 check "debian without a statoverride: sasldb still 0640" test "$(stat -c %a "$N/sasldb2")" = 640
-# a symlinked sasldb: the override is not updated (dpkg-statoverride --update follows the link)
+# una sasldb que es un enlace simbólico: la excepción no se actualiza (dpkg-statoverride --update sigue el enlace)
 L=$SCRATCH/etc-symlink
 make_etc_deb "$L"; mv "$L/sasldb2" "$L/sasldb2.real"; ln -s sasldb2.real "$L/sasldb2"
 PF=$PF_DEB run "$L" install >/dev/null 2>&1
 check "debian with a symlinked sasldb: statoverride not updated" test "$(cat "$L/statoverride")" = "root sasl 660 $L/sasldb2"
-# EL10 data: lmtp is not chrooted on EL10; nothing in master.cf is rewritten for it
+# datos de EL10: lmtp no está en chroot en EL10; no se reescribe nada en master.cf para ello
 refute "EL10 data: no master.cf chroot edit" grep -q 'chroot=' "$E/calls.log"
-# a platform key that cannot be read: exit 2 before any file is touched
+# una clave de plataforma que no se puede leer: sale con 2 antes de tocar cualquier archivo
 X=$SCRATCH/etc-nokey
 make_etc_deb "$X"
 grep -v '^file.imapd_conf=' "$PF_DEB" > "$SCRATCH/pf-nokey.conf"

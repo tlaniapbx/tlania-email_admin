@@ -20,56 +20,56 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # tlania-webmail-config: configura el Roundcube de la distribución (Debian 13: paquete
 # roundcube) como el webmail de Tlania (Email -> Webmail, https://<server>/mail/).
-# Directories, web group and units come from the platform layer /usr/share/tlania/platform.sh
+# Los directorios, el grupo web y las unidades provienen de la capa de plataforma /usr/share/tlania/platform.sh
 # (dir.roundcube_share, dir.roundcube_etc, group.web, unit.php_fpm, unit.apache, unit.fail2ban).
 #
 # - Base de datos MariaDB roundcubedb (el nombre que usaba Issabel 5, para que los respaldos y
 #   las migraciones sigan funcionando) y usuario roundcube@localhost con una
 #   contraseña aleatoria; el esquema de Roundcube se crea o actualiza.
-# - $TLANIA_RC_ETC/config.inc.php (/etc/tlania/roundcube): that database, the local Cyrus
-#   IMAP (localhost:143) and Postfix (localhost:25, no SMTP AUTH: localhost is in
-#   mynetworks). The distribution file <dir.roundcube_etc>/config.inc.php is managed by
-#   roundcube-core with ucf and is never written here (R6): Roundcube reads this file after
-#   it through RCUBE_CONFIG_PATH (Apache conf zz-tlania-webmail.conf and the drop-ins of the
-#   roundcube-gc/roundcube-cleandb services), so these settings win. Rewritten only while it
-#   is missing or carries the marker below; once an administrator removes the marker, the
-#   file and the roundcube database user are left as they are.
+# - $TLANIA_RC_ETC/config.inc.php (/etc/tlania/roundcube): esa base de datos, el Cyrus
+#   IMAP local (localhost:143) y Postfix (localhost:25, sin SMTP AUTH: localhost está en
+#   mynetworks). El archivo de la distribución <dir.roundcube_etc>/config.inc.php lo administra
+#   roundcube-core con ucf y nunca se escribe aquí: Roundcube lee este archivo después de
+#   aquel mediante RCUBE_CONFIG_PATH (configuración de Apache zz-tlania-webmail.conf y los complementos (drop-ins) de los
+#   servicios roundcube-gc/roundcube-cleandb), por lo que estos ajustes prevalecen. Se reescribe solo mientras
+#   falte o lleve el marcador de abajo; una vez que un administrador quita el marcador, el
+#   archivo y el usuario de base de datos de roundcube se dejan como están.
 # - El servidor web ejecuta PHP como asterisk: asterisk se une al grupo web (group.web) que
 #   es dueño de la configuración de Roundcube.
-# - FX-88: Roundcube logs to $TLANIA_RC_LOG (/var/log/tlania-webmail, asterisk:www-data 2770,
-#   the tmpfiles.d entry and logrotate file of this package), not to the distribution
-#   /var/log/roundcube (www-data:adm 0750, which the pool user asterisk cannot write: every
-#   request then logged "Permission denied" warnings to the pool log). Only the plugins whose
-#   file is installed (package roundcube-plugins, a Recommends) are enabled. The config lowers
-#   error_reporting by E_DEPRECATED for Roundcube's own requests only (see write_config).
-# - FX-96: zipdownload is enabled only when the PHP of the web pool loads ZipArchive (php8.4-zip,
-#   a Recommends): PHP runs ZIP_PROBE with the pool's ini directory (dir.php_fpm_confd) as
-#   PHP_INI_SCAN_DIR. Without it Roundcube logged "php-zip extension is required for the
-#   zipdownload plugin" to errors.log on every request. The package trigger on
-#   /usr/share/php8.4-zip runs this script again when php8.4-zip is installed or removed.
-# - FX-89: Roundcube's temp_dir (attachment uploads) is $TLANIA_RC_TEMP
-#   (/var/lib/tlania-webmail/temp, asterisk:www-data 2770, tmpfiles.d of this package), not the
-#   distribution /var/lib/roundcube/temp (www-data:www-data 0750): there the pool user asterisk
-#   could not create the upload file and PHP fell back to the system temp directory with a
-#   Notice. The www-data job roundcube-gc reads this config and deletes old files there (group
-#   www-data, rwx). The distribution directory is left as it is.
+# - Roundcube escribe sus bitácoras en $TLANIA_RC_LOG (/var/log/tlania-webmail, asterisk:www-data 2770,
+#   la entrada de tmpfiles.d y el archivo de logrotate de este paquete), no en el directorio de la distribución
+#   /var/log/roundcube (www-data:adm 0750, en el que el usuario del pool asterisk no puede escribir: cada
+#   petición registraba entonces advertencias "Permission denied" en la bitácora del pool). Solo se habilitan los complementos cuyo
+#   archivo está instalado (paquete roundcube-plugins, una recomendación). La configuración reduce
+#   error_reporting en E_DEPRECATED solo para las peticiones propias de Roundcube (véase write_config).
+# - zipdownload se habilita solo cuando el PHP del pool web carga ZipArchive (php8.4-zip,
+#   una recomendación): PHP ejecuta ZIP_PROBE con el directorio ini del pool (dir.php_fpm_confd) como
+#   PHP_INI_SCAN_DIR. Sin él Roundcube registraba "php-zip extension is required for the
+#   zipdownload plugin" en errors.log en cada petición. El disparador (trigger) del paquete sobre
+#   /usr/share/php8.4-zip ejecuta este script de nuevo cuando php8.4-zip se instala o se remueve.
+# - temp_dir de Roundcube (cargas de adjuntos) es $TLANIA_RC_TEMP
+#   (/var/lib/tlania-webmail/temp, asterisk:www-data 2770, tmpfiles.d de este paquete), no el
+#   /var/lib/roundcube/temp de la distribución (www-data:www-data 0750): allí el usuario del pool asterisk
+#   no podía crear el archivo de carga y PHP recurría al directorio temporal del sistema con un
+#   aviso (Notice). El trabajo roundcube-gc de www-data lee esta configuración y elimina allí los archivos antiguos (grupo
+#   www-data, rwx). El directorio de la distribución se deja como está.
 #
-# - RC-UPG: the same database is recorded for dbconfig-common (DBC_CONF,
-#   /etc/dbconfig-common/roundcube.conf, root 0600) and the distribution include DBC_INCLUDE
-#   (<dir.roundcube_etc>/debian-db.php) is regenerated from it with dbconfig-generate-include.
-#   The product preseeds roundcube/dbconfig-install false (the database is ours), so
-#   dbconfig-common kept an empty database type there; every configure of roundcube-core (any
-#   Debian update, a reinstall) regenerates debian-db.php from that file and runs bin/update.sh,
-#   which reads only the distribution config (no RCUBE_CONFIG_PATH): "Unsupported database
-#   driver:" failed the postinst and left dpkg half-configured. dbc_install, dbc_upgrade and
-#   dbc_remove stay false: dbconfig-common never creates, upgrades (this script runs updatedb.sh)
-#   or drops roundcubedb. Both files go through ucf, like dbconfig-common writes them, and only
-#   while ucf would replace them without a prompt (missing, or unchanged since ucf wrote them):
-#   a file changed by hand is kept. A dbconfig file an administrator pointed at another
-#   database (type set, not mysql roundcubedb/roundcube) is left as it is.
-#   roundcube/internal/skip-preseed is reset to false after the file is written, so the next
-#   configure of roundcube-core reads it into debconf (B1: a fresh install in one apt run). The
-#   password reaches no command line (B2).
+# - Se registra la misma base de datos para dbconfig-common (DBC_CONF,
+#   /etc/dbconfig-common/roundcube.conf, root 0600) y el include de la distribución DBC_INCLUDE
+#   (<dir.roundcube_etc>/debian-db.php) se regenera a partir de ella con dbconfig-generate-include.
+#   El producto preconfigura roundcube/dbconfig-install en false (la base de datos es nuestra), por lo que
+#   dbconfig-common conservaba allí un tipo de base de datos vacío; cada configure de roundcube-core (cualquier
+#   actualización de Debian, una reinstalación) regenera debian-db.php desde ese archivo y ejecuta bin/update.sh,
+#   que lee solo la configuración de la distribución (sin RCUBE_CONFIG_PATH): "Unsupported database
+#   driver:" hacía fallar el postinst y dejaba dpkg a medio configurar. dbc_install, dbc_upgrade y
+#   dbc_remove permanecen en false: dbconfig-common nunca crea, actualiza (este script ejecuta updatedb.sh)
+#   ni elimina roundcubedb. Ambos archivos pasan por ucf, como los escribe dbconfig-common, y solo
+#   mientras ucf los reemplazaría sin preguntar (ausentes, o sin cambios desde que ucf los escribió):
+#   un archivo modificado a mano se conserva. Un archivo de dbconfig que un administrador apuntó a otra
+#   base de datos (tipo definido, no mysql roundcubedb/roundcube) se deja como está.
+#   roundcube/internal/skip-preseed se restablece a false después de escribir el archivo, de modo que el siguiente
+#   configure de roundcube-core lo lea en debconf (una instalación nueva en una sola ejecución de apt). La
+#   contraseña no llega a ninguna línea de comandos.
 #
 # Sin Roundcube instalado no hace nada. Cuando MariaDB no está en ejecución
 # (construcción de imágenes, antes de firstboot) la parte de base de datos se encola para firstboot.
@@ -79,16 +79,16 @@
 # - fail2ban: jail roundcube-auth (filtro estándar) sobre el log de login de Roundcube,
 #   bloqueando mediante el firewall de Tlania; solo cuando su acción nftables-tlania
 #   está instalada. No lo gestiona Seguridad -> Fail2ban.
-#   Written only while its first line is the marker (FX-79): a symbolic link or a jail
-#   changed by hand is kept; ours is replaced atomically and only when it changed.
+#   Se escribe solo mientras su primera línea sea el marcador: un enlace simbólico o un jail
+#   modificado a mano se conserva; el nuestro se reemplaza de forma atómica y solo cuando cambió.
 #
 # Sobrescrituras para pruebas (entorno): PHP, PHP_FPM_CONFD, RC_DIR, RC_ETC, TLANIA_RC_LOG, RC_CONFIG_DIR, TLANIA_RC_TEMP, TLANIA_RC_ETC, TLANIA_CONF, MARIADB,
 # SPOOL_DIR, USERMOD, SYSTEMCTL, TLANIA_WEBMAIL_USER, F2B_ETC, DBC_CONF, DBC_INCLUDE, DBC_GENINC,
-# UCF, UCFR, UCF_HASHFILE, DEBCONF_SET_SELECTIONS; TLANIA_PLATFORM_FILE only
-# when not running as root.
+# UCF, UCFR, UCF_HASHFILE, DEBCONF_SET_SELECTIONS; TLANIA_PLATFORM_FILE solo
+# cuando no se ejecuta como root.
 set -u
 
-# as root only the installed platform data file counts
+# como root solo cuenta el archivo de datos de plataforma instalado
 [ "$(id -u)" -eq 0 ] && unset TLANIA_PLATFORM_FILE
 # shellcheck source=/dev/null
 . /usr/share/tlania/platform.sh || exit 2
@@ -109,17 +109,17 @@ SPOOL_DIR=${SPOOL_DIR:-/var/spool/tlania-mysqldbscripts}
 USERMOD=${USERMOD:-/usr/sbin/usermod}
 SYSTEMCTL=${SYSTEMCTL:-/usr/bin/systemctl}
 WEB_USER=${TLANIA_WEBMAIL_USER:-asterisk}
-# the configuration directory Roundcube itself loads first (Debian: INSTALL_PATH/config, a
-# link to /etc/roundcube); it must lead RCUBE_CONFIG_PATH or Roundcube appends it last
+# el directorio de configuración que el propio Roundcube carga primero (Debian: INSTALL_PATH/config, un
+# enlace a /etc/roundcube); debe ir al inicio de RCUBE_CONFIG_PATH o Roundcube lo agrega al final
 RC_CONFIG_DIR=${RC_CONFIG_DIR:-/var/lib/roundcube/config}
 TLANIA_RC_ETC=${TLANIA_RC_ETC:-/etc/tlania/roundcube}
-# FX-88: the log directory the PHP pool user can write (debian/tlania-email-admin.tmpfiles)
+# el directorio de bitácoras en el que puede escribir el usuario del pool de PHP (debian/tlania-email-admin.tmpfiles)
 TLANIA_RC_LOG=${TLANIA_RC_LOG:-/var/log/tlania-webmail}
-# FX-89: the temp directory (uploads) the PHP pool user can write (debian/tlania-email-admin.tmpfiles)
+# el directorio temporal (cargas) en el que puede escribir el usuario del pool de PHP (debian/tlania-email-admin.tmpfiles)
 TLANIA_RC_TEMP=${TLANIA_RC_TEMP:-/var/lib/tlania-webmail/temp}
-# Roundcube plugins of the webmail, enabled only when installed (roundcube-plugins)
+# complementos de Roundcube del webmail, habilitados solo cuando están instalados (roundcube-plugins)
 WANTED_PLUGINS='archive zipdownload'
-# FX-96: what zipdownload.php itself checks (exit 0: loadable)
+# lo que verifica el propio zipdownload.php (exit 0: se puede cargar)
 ZIP_PROBE='exit(class_exists("ZipArchive", false) ? 0 : 1);'
 export RCUBE_CONFIG_PATH=$RC_CONFIG_DIR:$TLANIA_RC_ETC
 CONFIG=$TLANIA_RC_ETC/config.inc.php
@@ -129,7 +129,7 @@ MARKER='Tlania webmail: written by tlania-webmail-config'
 OLD_MARKER='Issabel webmail: written by issabel-webmail-config'
 DB=roundcubedb
 DBUSER=roundcube
-# RC-UPG: dbconfig-common's record of the roundcube database and the include generated from it
+# el registro de dbconfig-common de la base de datos de roundcube y el include generado a partir de él
 DBC_CONF=${DBC_CONF:-/etc/dbconfig-common/roundcube.conf}
 DBC_INCLUDE=${DBC_INCLUDE:-$RC_ETC/debian-db.php}
 DBC_GENINC=${DBC_GENINC:-/usr/sbin/dbconfig-generate-include}
@@ -145,9 +145,9 @@ fi
 
 # Contraseña del usuario de base de datos roundcube: se conserva la de nuestro propio archivo de configuración,
 # si no una nueva aleatoria (hex: segura dentro del DSN y de las comillas SQL).
-# Before the RCUBE_CONFIG_PATH drop-in, the settings lived in the distribution file
-# <dir.roundcube_etc>/config.inc.php. When the Tlania file does not exist yet, that file is
-# the previous source (read only, never written: R6).
+# Antes del complemento (drop-in) RCUBE_CONFIG_PATH, los ajustes residían en el archivo de la distribución
+# <dir.roundcube_etc>/config.inc.php. Cuando el archivo de Tlania aún no existe, ese archivo es
+# la fuente anterior (solo lectura, nunca se escribe).
 LEGACY_CONFIG=$RC_ETC/config.inc.php
 SOURCE=$CONFIG
 [ ! -f "$CONFIG" ] && [ -f "$LEGACY_CONFIG" ] && SOURCE=$LEGACY_CONFIG
@@ -158,10 +158,10 @@ if [ -f "$SOURCE" ] && grep -qF -e "$MARKER" -e "$OLD_MARKER" "$SOURCE"; then
 fi
 [ -n "$dbpass" ] || dbpass=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
 
-# Managed: no file yet, or a file written by this script. A customized file keeps its
-# database settings: neither the file nor the roundcube database user (its password) is
-# touched then. A distribution file customized by hand for our database (no marker, but it
-# names $DB) counts as customized too: a Tlania file would override it.
+# Administrado: aún no hay archivo, o un archivo escrito por este script. Un archivo personalizado conserva sus
+# ajustes de base de datos: entonces no se toca ni el archivo ni el usuario de base de datos de roundcube (su contraseña). Un
+# archivo de la distribución personalizado a mano para nuestra base de datos (sin marcador, pero que
+# nombra $DB) cuenta también como personalizado: un archivo de Tlania lo sobrescribiría.
 managed=1
 if [ -f "$CONFIG" ] && ! grep -qF -e "$MARKER" -e "$OLD_MARKER" "$CONFIG"; then
     managed=0
@@ -172,17 +172,17 @@ elif [ "$SOURCE" = "$LEGACY_CONFIG" ] && ! grep -qF -e "$MARKER" -e "$OLD_MARKER
     echo "tlania-webmail-config: $LEGACY_CONFIG was customized for $DB by hand: no Tlania settings are added and the database user is left as it is"
 fi
 
-# FX-96: ZipArchive loads in the PHP of the web pool: its ini directory decides which
-# extensions load. A missing PHP or extension (or a PHP of another version than the pool, whose
-# extension_dir lacks zip.so) answers no: zipdownload is then left out, never enabled blindly.
+# ZipArchive se carga en el PHP del pool web: su directorio ini decide qué
+# extensiones se cargan. Un PHP o una extensión ausente (o un PHP de otra versión que la del pool, cuyo
+# extension_dir carece de zip.so) responde que no: zipdownload se deja entonces fuera, nunca se habilita a ciegas.
 zip_loadable() {
     [ -x "$PHP" ] || return 1
     PHP_INI_SCAN_DIR=$PHP_FPM_CONFD "$PHP" -r "$ZIP_PROBE" >/dev/null 2>&1
 }
 
-# PHP array of the wanted plugins whose file is installed: Roundcube warns on every request
-# about an enabled plugin it cannot load (FX-88), and logs an error for zipdownload without the
-# zip extension (FX-96)
+# arreglo PHP de los complementos deseados cuyo archivo está instalado: Roundcube advierte en cada petición
+# sobre un complemento habilitado que no puede cargar, y registra un error para zipdownload sin la
+# extensión zip
 plugins_array() {
     local p list=''
     for p in $WANTED_PLUGINS; do
@@ -252,9 +252,9 @@ mysql_root() {
 setup_database() {
     if ! mysql_root -N -e 'SELECT 1' >/dev/null 2>&1; then
         # MariaDB aún no está en ejecución: firstboot ejecuta esto de nuevo una vez que lo esté.
-        # The spool belongs to tlania-firstboot (a Recommends of the framework); configured
-        # before it is unpacked, or without it, the directory is created like its .dirs and
-        # like tlania-dbprocess does (T18.5 follow-up). A symlink is never written through.
+        # El spool pertenece a tlania-firstboot (una recomendación del framework); si se configura
+        # antes de desempaquetarlo, o sin él, el directorio se crea como su .dirs y
+        # como lo hace tlania-dbprocess. Un enlace simbólico nunca se escribe a través de él.
         if [ ! -e "$SPOOL_DIR" ] && [ ! -L "$SPOOL_DIR" ]; then
             mkdir -p -m 0755 "$SPOOL_DIR" 2>/dev/null || true
         fi
@@ -268,7 +268,7 @@ setup_database() {
     fi
     db_sql | mysql_root || return 1
     if [ -z "$(mysql_root -N -e "SHOW TABLES FROM $DB LIKE 'users'")" ]; then
-        # --sandbox: a schema file never runs client commands (\! shell, source)
+        # --sandbox: un archivo de esquema nunca ejecuta comandos del cliente (shell \!, source)
         mysql_root --sandbox "$DB" < "$RC_DIR/SQL/mysql.initial.sql" || return 1
         echo "tlania-webmail-config: Roundcube schema created in $DB"
     elif [ -x "$RC_DIR/bin/updatedb.sh" ]; then
@@ -278,14 +278,14 @@ setup_database() {
     return 0
 }
 
-# RC-UPG: value of a dbc_* setting in the dbconfig-common file (read, never sourced)
+# valor de un ajuste dbc_* en el archivo de dbconfig-common (se lee, nunca se incluye con source)
 dbc_value() {
     sed -n "s/^$1='\([^']*\)'\$/\1/p" "$DBC_CONF" 2>/dev/null | tail -n 1
 }
 
-# RC-UPG: the settings dbconfig-common keeps for roundcubedb. Port 3306: what dbconfig-common
-# itself writes for mysql (it fills an empty port with the default), so its next write of the
-# file is identical and ucf records no change.
+# los ajustes que dbconfig-common conserva para roundcubedb. Puerto 3306: lo que dbconfig-common
+# mismo escribe para mysql (llena un puerto vacío con el valor predeterminado), de modo que su siguiente escritura del
+# archivo es idéntica y ucf no registra ningún cambio.
 dbc_settings() {
     cat <<EOF
 dbc_install='false'
@@ -300,11 +300,11 @@ dbc_dbname='$DB'
 EOF
 }
 
-# RC-UPG: install a generated file ($1, removed) as $2 through ucf, the way dbconfig-common
-# writes both files, so its next write of the same content records no change. Only a file ucf
-# would replace without asking is written: missing, or unchanged since ucf last wrote it (its
-# md5sum in the ucf hashfile). A file changed by hand (or not registered with ucf) is kept:
-# ucf would prompt, and this script runs from package scripts without a terminal.
+# instala un archivo generado ($1, se elimina) como $2 mediante ucf, de la misma forma en que dbconfig-common
+# escribe ambos archivos, de modo que su siguiente escritura del mismo contenido no registre cambios. Solo se escribe un archivo que ucf
+# reemplazaría sin preguntar: ausente, o sin cambios desde la última vez que ucf lo escribió (su
+# md5sum en el hashfile de ucf). Un archivo modificado a mano (o no registrado en ucf) se conserva:
+# ucf preguntaría, y este script se ejecuta desde scripts de paquete sin terminal.
 ucf_install() {
     local new=$1 dest=$2 rec rc
     if [ -f "$dest" ] && cmp -s "$new" "$dest"; then
@@ -322,7 +322,7 @@ ucf_install() {
             return 0
         fi
     fi
-    # UCF_FORCE_CONFFMISS: a registered file that was deleted is created again, without a prompt
+    # UCF_FORCE_CONFFMISS: un archivo registrado que fue eliminado se crea de nuevo, sin preguntar
     UCF_FORCE_CONFFMISS=1 "$UCF" "$new" "$dest" </dev/null >/dev/null 2>&1; rc=$?
     rm -f "$new"
     [ $rc -eq 0 ] || return 1
@@ -330,16 +330,16 @@ ucf_install() {
     return 0
 }
 
-# RC-UPG B1: in one apt run that installs Roundcube and this package (netinstall, a manual
-# install) apt configures this package first; the config script of roundcube-core
-# (dbconfig-common, dbconfig-install false) has already set roundcube/internal/skip-preseed true,
-# which makes its postinst take the (empty) debconf answers instead of the file written here and
-# write dbc_dbtype='' back (/usr/share/dbconfig-common/dpkg/config, dbc_preseed_package_debconf
-# in dpkg/common). Resetting it to false (its value outside a configure run) makes
-# dbconfig-common preseed debconf from the file, as on every later configure. Only for the file
-# of this script (mysql, dbc_install/upgrade/remove false): dbconfig-common then never creates,
-# upgrades or drops the database. Through stdin, without a password; debconf locked or absent:
-# reported, the file stays and the trigger of this package rewrites it.
+# en una sola ejecución de apt que instala Roundcube y este paquete (netinstall, una instalación
+# manual) apt configura primero este paquete; el script de configuración de roundcube-core
+# (dbconfig-common, dbconfig-install false) ya estableció roundcube/internal/skip-preseed en true,
+# lo que hace que su postinst tome las respuestas (vacías) de debconf en lugar del archivo escrito aquí y
+# reescriba dbc_dbtype='' (/usr/share/dbconfig-common/dpkg/config, dbc_preseed_package_debconf
+# en dpkg/common). Restablecerlo a false (su valor fuera de una ejecución de configure) hace que
+# dbconfig-common preconfigure debconf desde el archivo, como en cada configure posterior. Solo para el archivo
+# de este script (mysql, dbc_install/upgrade/remove en false): dbconfig-common nunca crea,
+# actualiza ni elimina entonces la base de datos. Por stdin, sin contraseña; debconf bloqueado o ausente:
+# se informa, el archivo permanece y el disparador (trigger) de este paquete lo reescribe.
 dbc_preseed_from_file() {
     [ "$(dbc_value dbc_dbtype)" = mysql ] && [ "$(dbc_value dbc_install)" = false ] \
         && [ "$(dbc_value dbc_upgrade)" = false ] && [ "$(dbc_value dbc_remove)" = false ] || return 0
@@ -350,10 +350,10 @@ dbc_preseed_from_file() {
     return 0
 }
 
-# RC-UPG: record roundcubedb for dbconfig-common and regenerate debian-db.php from it, so a
-# configure of roundcube-core (Debian update, reinstall) finds a database driver.
+# registra roundcubedb para dbconfig-common y regenera debian-db.php a partir de él, de modo que un
+# configure de roundcube-core (actualización de Debian, reinstalación) encuentre un controlador de base de datos.
 setup_dbconfig() {
-    [ -d "$(dirname "$DBC_CONF")" ] || [ -x "$DBC_GENINC" ] || return 0   # no dbconfig-common
+    [ -d "$(dirname "$DBC_CONF")" ] || [ -x "$DBC_GENINC" ] || return 0   # sin dbconfig-common
     local type tmp
     if [ -L "$DBC_CONF" ] || [ -L "$DBC_INCLUDE" ]; then
         echo "tlania-webmail-config: $DBC_CONF or $DBC_INCLUDE is a symbolic link: not used" >&2
@@ -370,10 +370,10 @@ setup_dbconfig() {
     [ -d "$(dirname "$DBC_CONF")" ] || mkdir -m 0755 "$(dirname "$DBC_CONF")" || return 1
     tmp=$(umask 077; mktemp "$(dirname "$DBC_CONF")/.roundcube.conf.XXXXXX") || return 1
     {
-        # the file dbconfig-common wrote (its comments, order and other settings) with ours
-        # replaced in place; a setting it lacks is appended (values: hex, names, no | or ')
-        # (RC-UPG B2: the settings, with the password, reach awk on stdin, never on its command
-        # line, which ps and /proc/<pid>/cmdline show to every user)
+        # el archivo que escribió dbconfig-common (sus comentarios, orden y otros ajustes) con los nuestros
+        # reemplazados en su lugar; un ajuste que le falta se agrega (valores: hex, nombres, sin | ni ')
+        # (los ajustes, con la contraseña, llegan a awk por stdin, nunca por su línea de comandos,
+        # que ps y /proc/<pid>/cmdline muestran a todos los usuarios)
         if [ -f "$DBC_CONF" ]; then
             dbc_settings | awk '
                 NR == FNR { k = $0; sub(/=.*/, "", k); order[++n] = k; val[k] = $0; next }
@@ -388,14 +388,14 @@ setup_dbconfig() {
             dbc_settings
         fi
     } > "$tmp" || { rm -f "$tmp"; return 1; }
-    # dbconfig-common's mode: root 0600 (the password)
+    # modo de dbconfig-common: root 0600 (la contraseña)
     chown root:root "$tmp" 2>/dev/null; chmod 0600 "$tmp"
     ucf_install "$tmp" "$DBC_CONF" || return 1
     dbc_preseed_from_file
     [ -x "$DBC_GENINC" ] || return 0
-    # debian-db.php (the include of roundcube-core) generated from the recorded settings, with the
-    # owner and mode of the file in place, else those of roundcube-core's postinst (root:<web
-    # group> 0640)
+    # debian-db.php (el include de roundcube-core) generado a partir de los ajustes registrados, con el
+    # propietario y el modo del archivo existente, o si no los del postinst de roundcube-core (root:<grupo
+    # web> 0640)
     tmp=$(umask 077; mktemp "$(dirname "$DBC_INCLUDE")/.debian-db.php.XXXXXX") || return 1
     if ! "$DBC_GENINC" -a -f php "$DBC_CONF" > "$tmp" 2>/dev/null; then
         rm -f "$tmp"; return 1
@@ -408,10 +408,10 @@ setup_dbconfig() {
     ucf_install "$tmp" "$DBC_INCLUDE"
 }
 
-# A directory of the web user (FX-88: the Roundcube logs; FX-89: its temp_dir). The tmpfiles.d
-# entries of the package create them (asterisk:www-data 2770); here only when one is missing (an
-# override, no tmpfiles run). Their parents are root's, so creating them is safe; an existing
-# directory keeps its owner and mode, a symbolic link is never used.
+# Un directorio del usuario web (las bitácoras de Roundcube; su temp_dir). Las entradas de
+# tmpfiles.d del paquete los crean (asterisk:www-data 2770); aquí solo cuando falta uno (una
+# sustitución, sin ejecución de tmpfiles). Sus directorios padre son de root, por lo que crearlos es seguro; un
+# directorio existente conserva su propietario y su modo, nunca se usa un enlace simbólico.
 setup_web_dir() {
     if [ -L "$1" ]; then
         echo "tlania-webmail-config: $1 is a symbolic link: not used" >&2
@@ -428,18 +428,18 @@ setup_fail2ban() {
     [ -f "$F2B_ETC/action.d/nftables-tlania.conf" ] && [ -f "$F2B_ETC/filter.d/roundcube-auth.conf" ] || return 0
     local log=$TLANIA_RC_LOG/userlogins.log
     if [ ! -e "$log" ] && [ ! -L "$log" ]; then
-        # fail2ban rechaza un jail cuyo archivo de log todavía no existe. The directory is
-        # writable by the web user: the file is created exclusively (noclobber: O_EXCL, never
-        # through a symlink planted there), mode 0640 from the umask, and chown -h never
-        # follows a link.
+        # fail2ban rechaza un jail cuyo archivo de log todavía no existe. El directorio es
+        # escribible por el usuario web: el archivo se crea de forma exclusiva (noclobber: O_EXCL, nunca
+        # a través de un enlace simbólico plantado allí), modo 0640 desde la umask, y chown -h nunca
+        # sigue un enlace.
         ( umask 027; set -C; : > "$log" ) 2>/dev/null || return 1
         chown -h "$WEB_USER:$WEB_GROUP" "$log" 2>/dev/null
     fi
-    # FX-79: the jail is ours only while its first line is the marker (the purge in postrm
-    # uses the same rule). A symbolic link is never written through and a jail an
-    # administrator changed (marker line gone) is left as it is; ours is replaced atomically
-    # (temp file in jail.d, mv -T) and only when its content changed, and only then is a
-    # running fail2ban reloaded.
+    # el jail es nuestro solo mientras su primera línea sea el marcador (el purge de postrm
+    # usa la misma regla). Un enlace simbólico nunca se escribe a través de él y un jail que un
+    # administrador modificó (sin la línea de marcador) se deja como está; el nuestro se reemplaza de forma atómica
+    # (archivo temporal en jail.d, mv -T) y solo cuando su contenido cambió, y solo entonces se
+    # recarga un fail2ban en ejecución.
     local jail=$F2B_ETC/jail.d/tlania-webmail.conf tmp
     if [ -L "$jail" ]; then
         echo "tlania-webmail-config: $jail is a symbolic link: kept, not written" >&2
@@ -461,7 +461,7 @@ EOF
     then
         rm -f "$tmp"; return 1
     fi
-    # ours: its first line is the marker line written above
+    # nuestro: su primera línea es la línea de marcador escrita arriba
     if [ -e "$jail" ] && { [ ! -f "$jail" ] || [ "$(head -n 1 "$jail")" != "$(head -n 1 "$tmp")" ]; }; then
         rm -f "$tmp"
         echo "tlania-webmail-config: $jail was changed by hand: kept"
@@ -482,7 +482,7 @@ EOF
 rc=0
 if [ $managed -eq 1 ]; then
     write_config || rc=1
-    # RC-UPG: no database access needed: done before firstboot too (MariaDB down)
+    # no se necesita acceso a la base de datos: se hace también antes de firstboot (MariaDB inactiva)
     setup_dbconfig || rc=1
 fi
 if setup_web_dir "$TLANIA_RC_LOG"; then

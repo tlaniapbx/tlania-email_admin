@@ -73,7 +73,7 @@ function run_ea(array $argv, array $paths, $stdin = '', array $extra = array())
     return run_file($helper, 'ea_main', $argv, $paths, $stdin,
         $extra + array('preload' => __DIR__.'/e2_testlib.inc.php'));
 }
-/* the EL10 platform data (el10-final values): pins the previous behaviour */
+/* los datos de plataforma de EL10 (valores de el10-final): fijan el comportamiento anterior */
 function el10()
 {
     global $PLATFORM_EL10;
@@ -134,7 +134,7 @@ check(count($c) == 1 && $c[0]['argv'] === array('saslpasswd2', '-p', '-c', 'john
 check(count($c) == 1 && $c[0]['stdin'] === 'S3cr3t pw!', 'password only on saslpasswd2 stdin');
 check(no_password_in_argv('S3cr3t'), 'password never in argv');
 check((fileperms("$tmp/sasldb2") & 0777) === 0640, 'sasldb2 not world-readable after saslpasswd2 (0640)');
-// sasldb path and group from the platform layer (file.sasldb, group.sasldb) without overrides
+// ruta y grupo de la sasldb desde la capa de plataforma (file.sasldb, group.sasldb) sin sustituciones
 $p = paths();
 unset($p['sasldb'], $p['sasldb_group']);
 file_put_contents("$tmp/sasldb-layer", '');

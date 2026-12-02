@@ -1,6 +1,6 @@
-# roundcube-core installed or upgraded after this package (the %triggerin -- roundcubemail of
-# the RPM): postinst "triggered" runs tlania-webmail-config again
+# roundcube-core instalado o actualizado después de este paquete (el %triggerin -- roundcubemail
+# del RPM): el "triggered" de postinst ejecuta tlania-webmail-config de nuevo
 interest-noawait /usr/share/roundcube
-# FX-96: php8.4-zip installed, upgraded or removed (its files under /usr/share/php8.4-zip; its
-# postrm disables the module before the trigger runs): the zipdownload plugin follows ZipArchive
+# php8.4-zip instalado, actualizado o removido (sus archivos en /usr/share/php8.4-zip; su
+# postrm deshabilita el módulo antes de que se ejecute el disparador): el complemento zipdownload sigue a ZipArchive
 interest-noawait /usr/share/php8.4-zip

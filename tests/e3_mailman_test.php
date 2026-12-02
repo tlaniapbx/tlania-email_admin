@@ -21,7 +21,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /*
- * helper mailman_config (D4): Mailman no está empaquetado para EL10, por lo que cada
+ * helper mailman_config: Mailman no está empaquetado para EL10, por lo que cada
  * verbo se rechaza con código de salida 2 y un mensaje claro, no escribe nada y
  * no ejecuta ningún programa. Los verbos desconocidos mantienen el código de salida 1.
  * Ejecutar: php tests/e3_mailman_test.php   (salida 1 ante cualquier fallo)

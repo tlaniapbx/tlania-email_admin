@@ -1,5 +1,5 @@
-# Roundcube logs of the Tlania webmail (tlania-email-admin, FX-88): errors, userlogins (read by
-# the fail2ban jail roundcube-auth), sendmail, session. Rotated as the directory owner.
+# Bitácoras de Roundcube del webmail de Tlania (tlania-email-admin): errors, userlogins (las lee
+# el jail roundcube-auth de fail2ban), sendmail, session. Se rotan como el propietario del directorio.
 /var/log/tlania-webmail/*.log {
     su asterisk www-data
     create 0660 asterisk www-data

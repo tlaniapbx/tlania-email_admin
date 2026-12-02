@@ -23,8 +23,8 @@
 /*
  * cyradm.php - cliente de administración IMAP para el servidor Cyrus local.
  *
- * Originally "cyradm-php.lib" 2.0.0 by Gernot Stocker
- * <muecketb@sbox.tu-graz.ac.at> (2000), with changes by Luc de Louw; GPL.
+ * Originalmente "cyradm-php.lib" 2.0.0 de Gernot Stocker
+ * <muecketb@sbox.tu-graz.ac.at> (2000), con cambios de Luc de Louw; GPL.
  * Reescrito para Tlania en EL10 / PHP 8.5: los comandos se construyen a partir de
  * argumentos entrecomillados según RFC 3501 (cadena entre comillas, o un literal
  * de sincronización para datos de 8 bits), un valor con un carácter de control (CR, LF, NUL...) se

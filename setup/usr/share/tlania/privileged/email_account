@@ -221,9 +221,9 @@ function ea_sasl_delete($sAlias)
 }
 
 /**
- * sasldb (file.sasldb of the platform layer) holds the account passwords: root,
- * group group.sasldb, 0640 (cyrus, a member of that group, reads it through the sasldb
- * auxprop plugin). saslpasswd2 may create it world-readable.
+ * sasldb (file.sasldb de la capa de plataforma) contiene las contraseñas de las cuentas: root,
+ * grupo group.sasldb, 0640 (cyrus, miembro de ese grupo, la lee mediante el complemento
+ * auxprop de sasldb). saslpasswd2 puede crearla con lectura para todos.
  */
 function ea_fix_sasldb()
 {

@@ -51,7 +51,7 @@
  *  --refreshspamfilter               carpetas Spam y scripts sieve para las cuentas nuevas
  *
  * Salida 0 si hay éxito, 1 ante error ("ERR: ..." en stderr), 2 cuando SpamAssassin
- * no está instalado (paquete EPEL, opcional: D5).
+ * no está instalado (paquete EPEL, opcional).
  */
 
 $__emailLib = (isset($GLOBALS['TLANIA_PRIV_PATHS']['email_lib_dir']))

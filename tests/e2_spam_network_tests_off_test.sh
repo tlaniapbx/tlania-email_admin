@@ -18,20 +18,20 @@
 #
 # SPDX-FileCopyrightText: 2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
 # SPDX-License-Identifier: GPL-2.0-or-later
-# FX-112: SpamAssassin makes no network query by default. In the T19.3 egress rehearsal,
-# spamd (enabled by the antispam page) queried the third-party DNS blocklist fresh.fmb.la;
-# the plan allows no query to third parties unless the administrator turns it on.
-# tlania-email-admin ships /etc/spamassassin/tlania-network-tests.cf (a conffile that sorts
-# after local.cf) with "dns_available no" and "skip_rbl_checks 1"; local scoring stays on.
-#   1. the shipped file sets both options, and nothing in it turns a network test back on;
-#   2. the built package installs it as a conffile in /etc/spamassassin ($TLANIA_DEB_DIR,
-#      exported by .github/ci/deb13.sh);
-#   3. when spamassassin is installed: "spamassassin --lint" passes with the file added to a
-#      copy of the system site rules; the debug log shows DNS queries launched without the
-#      file (control) and none with it; a message is still scored by the local rules (GTUBE).
-#      Both copies use the unreachable resolver 127.0.0.1:9: the control launches queries
-#      but none leaves the system (the from-zero egress check allows no third-party name).
-# Usage: TLANIA_DEB_DIR=<dir> bash tests/e2_spam_network_tests_off_test.sh (exits 1 on FAIL).
+# SpamAssassin no hace ninguna consulta de red por omisión. En el ensayo de salida a red,
+# spamd (habilitado por la página de antispam) consultó la lista de bloqueo DNS de terceros fresh.fmb.la;
+# no se permite ninguna consulta a terceros a menos que el administrador lo active.
+# tlania-email-admin distribuye /etc/spamassassin/tlania-network-tests.cf (un conffile que se ordena
+# después de local.cf) con "dns_available no" y "skip_rbl_checks 1"; la puntuación local sigue activa.
+#   1. el archivo distribuido establece ambas opciones y nada en él vuelve a activar una prueba de red;
+#   2. el paquete construido lo instala como conffile en /etc/spamassassin ($TLANIA_DEB_DIR,
+#      exportado por .github/ci/deb13.sh);
+#   3. cuando spamassassin está instalado: "spamassassin --lint" pasa con el archivo agregado a una
+#      copia de las reglas del sitio del sistema; la bitácora de depuración muestra consultas DNS lanzadas sin el
+#      archivo (control) y ninguna con él; un mensaje se sigue puntuando con las reglas locales (GTUBE).
+#      Ambas copias usan el resolvedor inalcanzable 127.0.0.1:9: el control lanza consultas
+#      pero ninguna sale del sistema (la verificación de salida desde cero no permite ningún nombre de terceros).
+# Uso: TLANIA_DEB_DIR=<dir> bash tests/e2_spam_network_tests_off_test.sh (termina con 1 ante FAIL).
 set -u
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 CF=$REPO/setup/etc/spamassassin/tlania-network-tests.cf
@@ -44,7 +44,7 @@ finish() { echo; if [ "$fails" -eq 0 ]; then echo "all checks passed"; exit 0; f
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 
-# 1. content (the value of the last occurrence of an option wins in SpamAssassin)
+# 1. contenido (en SpamAssassin prevalece el valor de la última aparición de una opción)
 last() { sed -n "s/^[[:space:]]*$1[[:space:]]\{1,\}\([^[:space:]#]*\).*/\1/p" "$CF" | tail -1; }
 if [ -f "$CF" ]; then
     pass "setup/etc/spamassassin/tlania-network-tests.cf exists"
@@ -61,7 +61,7 @@ else
     fail "setup/etc/spamassassin/tlania-network-tests.cf exists"
 fi
 
-# 2. the built package
+# 2. el paquete construido
 ver=$(sed -n "1s/^$P (\([^)]*\)).*/\1/p" "$REPO/debian/changelog")
 deb=${TLANIA_DEB_DIR:-}/${P}_${ver}_all.deb
 if [ -z "${TLANIA_DEB_DIR:-}" ] || [ ! -f "$deb" ]; then
@@ -79,13 +79,13 @@ else
         || fail "it is a conffile"
 fi
 
-# 3. the real SpamAssassin (CI installs it only when .github/ci/deps lists spamassassin)
+# 3. el SpamAssassin real (la CI lo instala solo cuando .github/ci/deps lista spamassassin)
 if command -v spamassassin >/dev/null 2>&1 && [ -d /etc/spamassassin ] && [ -f "$CF" ]; then
-    # site0: the system site rules without this file (an installed copy is removed); site: plus it
+    # site0: las reglas del sitio del sistema sin este archivo (se elimina una copia instalada); site: con él
     mkdir -p "$T/site0" && cp -a /etc/spamassassin/. "$T/site0/" && rm -f "$T/site0/tlania-network-tests.cf"
-    # No query may leave the test system (the from-zero egress check, lab/egress-allow.txt):
-    # both copies resolve through 127.0.0.1:9 (discard port, nothing answers), so the probes
-    # still see SpamAssassin launch a query, but nothing reaches a real resolver.
+    # Ninguna consulta puede salir del sistema de pruebas (la verificación de salida desde cero, lab/egress-allow.txt):
+    # ambas copias resuelven mediante 127.0.0.1:9 (puerto de descarte, nada responde), de modo que las pruebas
+    # siguen viendo que SpamAssassin lanza una consulta, pero nada llega a un resolvedor real.
     printf '# test only: unreachable resolver, no query leaves this system\ndns_server 127.0.0.1:9\n' \
         > "$T/site0/zz-test-resolver.cf"
     cp -a "$T/site0" "$T/site" && cp "$CF" "$T/site/"
@@ -93,8 +93,8 @@ if command -v spamassassin >/dev/null 2>&1 && [ -d /etc/spamassassin ] && [ -f "
     if sa --lint > "$T/lint" 2>&1; then pass "spamassassin --lint passes with the file"
     else fail "spamassassin --lint passes with the file: $(head -3 "$T/lint")"; fi
     printf 'From: a@example.com\nTo: b@example.com\nSubject: t\nMessage-ID: <1@example.com>\n\nXJS*C4JDBQADN1.NSBN3*2IDNEN*GTUBE-STANDARD-ANTI-UBE-TEST-EMAIL*C.34X\nhttp://example.com/\n' > "$T/msg"
-    # control: the same message through the system site rules alone launches a query
-    # (fresh.fmb.la in the Debian 13 defaults), so the probe can see one
+    # control: el mismo mensaje con solo las reglas del sitio del sistema lanza una consulta
+    # (fresh.fmb.la en los valores predeterminados de Debian 13), de modo que la prueba pueda ver una
     launched='dns: (launching|bgsend)|askdns: launching query'
     spamassassin --siteconfigpath="$T/site0" -p /dev/null -D dns,askdns -t < "$T/msg" > /dev/null 2> "$T/dbg0"
     grep -qE "$launched" "$T/dbg0" && pass "control: without the file SpamAssassin launches DNS queries" \

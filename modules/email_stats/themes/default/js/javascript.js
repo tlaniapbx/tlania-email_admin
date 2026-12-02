@@ -19,10 +19,10 @@
  * SPDX-FileCopyrightText: 2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
-/* Incoming email charts (Chart.js 4, libs/js/chart.js). The page defines
+/* Gráficas de correo entrante (Chart.js 4, libs/js/chart.js). La página define
  * emailStatsCharts = [{id, title, label, color, labels, values, has_data}]
- * (by hour, day and month) and emailStatsNothing, the text shown instead of
- * a chart with fewer than two samples. */
+ * (por hora, día y mes) y emailStatsNothing, el texto que se muestra en lugar de
+ * una gráfica con menos de dos muestras. */
 function emailStatsDrawCharts(charts, nothingText) {
     if (typeof Chart === 'undefined' || !charts || typeof charts.length === 'undefined') return [];
     var drawn = [];

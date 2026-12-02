@@ -21,7 +21,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /*
- * Tablas de aceptar/rechazar de los validadores compartidos (D8) en
+ * Tablas de aceptar/rechazar de los validadores compartidos en
  * setup/usr/share/tlania/libs/email/emailValidate.php.
  * Ejecutar: php tests/e2_validate_test.php   (salida 1 ante cualquier fallo)
  */
