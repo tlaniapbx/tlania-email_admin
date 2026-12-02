@@ -81,7 +81,7 @@ function emailListH($s)
 function emailListNotice($smarty)
 {
     $smarty->assign("mb_title", _tr("Message"));
-    $smarty->assign("mb_message", emailListH(_tr("Mailing lists are not available on this system (Mailman is not packaged for EL10)")));
+    $smarty->assign("mb_message", emailListH(_tr("Mailing lists are not available on this system (Mailman is not packaged)")));
 }
 
 function reportEmailList($smarty, $module_name, $local_templates_dir, &$pDB, $arrConf)
