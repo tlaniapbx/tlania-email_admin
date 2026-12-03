@@ -81,7 +81,7 @@ if (!is_file($E3_VALIDATE_LIB)) {
     $E3_VALIDATE_LIB = "$E3_TMP/emailValidate_stub.php";
     file_put_contents($E3_VALIDATE_LIB, <<<'PHP'
 <?php
-// Test stub with the names of the shared validators (D8).
+// Stub de prueba con los nombres de los validadores compartidos.
 function email_valid_domain($s) { return is_string($s) && preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/Di', $s) === 1; }
 function email_valid_user($s) { return is_string($s) && preg_match('/^[a-z0-9][a-z0-9._-]{0,63}$/Di', $s) === 1; }
 function email_valid_quota($s) { return is_string($s) && preg_match('/^[0-9]{1,9}$/D', $s) === 1; }
@@ -110,7 +110,7 @@ $args = array_slice($argv, 1);
 $args[0] = basename($args[0]);
 $in = stream_get_contents(STDIN);
 file_put_contents(getenv('STUB_LOG'), json_encode(array('argv' => $args, 'stdin' => $in, 'umask' => umask()))."\n", FILE_APPEND);
-// postmap lmdb:FILE creates FILE.lmdb from the umask, like the real one
+// postmap lmdb:ARCHIVO crea ARCHIVO.lmdb según la umask, como el real
 if ($args[0] == 'postmap' && isset($args[1]) && strncmp($args[1], 'lmdb:', 5) == 0) {
     $f = substr($args[1], 5).'.lmdb';
     file_put_contents($f, 'lmdb');

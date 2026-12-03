@@ -126,7 +126,7 @@ set_error_handler(function ($no, $str, $file, $line) {
 });
 $spec = json_decode(getenv('RUN_SPEC'), TRUE);
 $GLOBALS['TLANIA_PRIV_PATHS'] = array_merge(array('email_lib_dir' => $spec['libdir']), $spec['paths']);
-// platform layer of the sibling checkout (the installed one is /usr/share/tlania/libs/)
+// capa de plataforma de la copia hermana (la instalada está en /usr/share/tlania/libs/)
 require $spec['platform_class'];
 $GLOBALS['TLANIA_PLATFORM_FILE'] = $spec['platform_file'];
 if (!empty($spec['platform'])) $GLOBALS['TLANIA_PLATFORM'] = $spec['platform'];

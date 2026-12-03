@@ -1,7 +1,7 @@
 #!/bin/sh
 # postrm de tlania-email-admin. remove conserva los buzones, la sasldb y la
 # configuración de Postfix y Cyrus; elimina solo los archivos cron que los auxiliares de vacaciones y antispam
-# escribieron en tiempo de ejecución (sus scripts ya no existen). purge solicita a la fase del framework eliminar
+# escribieron en tiempo de ejecución (sus scripts ya no existen). purge solicita al procesamiento de módulos del framework eliminar
 # email.db (db.info) y el registro del módulo, devuelve /etc/imapd.conf y /etc/cyrus.conf
 # a cyrus-common (las copias editadas de este paquete se eliminan y se retiran los desvíos)
 # y elimina los respaldos que hizo tlania-email-config (*.tlania-orig) y las bitácoras del webmail
@@ -62,7 +62,7 @@ case "$1" in
             . /usr/share/apache2/apache2-maintscript-helper
             apache2_invoke disconf zz-tlania-webmail || true
         fi
-        # solicitud de purga para la fase del framework tlania-framework (los datos se eliminan solo al purgar)
+        # solicitud de purga para el procesamiento de módulos de tlania-framework (los datos se eliminan solo al purgar)
         if [ -d /var/lib/tlania/modules ]; then
             : > /var/lib/tlania/modules/$PKG.purge
             if command -v dpkg-trigger >/dev/null; then

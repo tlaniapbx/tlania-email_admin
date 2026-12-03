@@ -157,7 +157,7 @@ if (!is_file("$libdir/emailValidate.php")) {
     mkdir($libdir);
     file_put_contents("$libdir/emailValidate.php", <<<'PHP'
 <?php
-// Stub with the D8 names, used only when the real library is absent
+// Stub con los nombres de los validadores compartidos, usado solo cuando falta la biblioteca real
 function email_valid_domain($s) { return is_string($s) && strlen($s) <= 253 && preg_match('/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/iD', $s) === 1; }
 function email_valid_user($s) { return is_string($s) && preg_match('/^[a-z0-9]+([._-]?[a-z0-9]+[_-]?)*$/iD', $s) === 1 && strlen($s) <= 64; }
 function email_valid_quota($s) { return is_string($s) && preg_match('/^[1-9][0-9]{0,9}$/D', $s) === 1; }
