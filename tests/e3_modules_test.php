@@ -317,7 +317,7 @@ if ($section == 'list') {
     $db->exec("INSERT INTO domain (id, domain_name) VALUES (1, 'example.com')");
     $db->exec("INSERT INTO email_list (id, id_domain, listname) VALUES (1, 1, 'sales<x>')");
     $db->exec("INSERT INTO member_list (mailmember, id_emaillist, namemember) VALUES ('a@example.com', 1, '<b>Ann</b>'), ('b@example.com', 1, '')");
-    $notice = 'Mailing lists are not available on this system (Mailman is not packaged for EL10)';
+    $notice = 'Mailing lists are not available on this system (Mailman is not packaged)';
 
     $sm = new FakeSmarty();
     $_POST = $_GET = array();
