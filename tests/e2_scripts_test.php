@@ -151,7 +151,7 @@ file_put_contents("$log/maillog",
 touch("$log/maillog", $now);
 touch("$log/maillog-20261108", mktime(10, 5, 0, 11, 15, 2026));   // rotado a las 10:05
 $sp = base_paths() + array('maillog' => "$log/maillog", 'now' => $now, 'timezone' => 'America/Bogota');
-// log.mail_source=file (EL10 platform data, the el10-final behaviour): rsyslog files
+// log.mail_source=file (datos de plataforma EL10, etiqueta el10-final): archivos de rsyslog
 $extra = $el10;
 list($rc, $out, $err) = run_file("$SCRIPTS/postfix_stats.php", 'ps_main', array(), $sp, '', $extra);
 check($rc === 0, "postfix_stats rc 0 ($err)");

@@ -210,7 +210,7 @@ list($rc, $out, $err) = run_sp(array('--disablespamfilter'), spaths(),
     array('platform' => array('unit.postfix' => 'postfix-x', 'unit.spamd' => 'spamd-x')));
 check($rc === 0 && in_array('systemctl try-reload-or-restart postfix-x.service', call_argvs())
     && in_array('systemctl disable --now spamd-x.service', call_argvs()), 'postfix and spamd units from the platform layer');
-// EL10 platform data: the commands of el10-final
+// Datos de plataforma EL10 (etiqueta el10-final): los comandos de la línea congelada
 fixtures(array());
 list($rc, $out, $err) = run_sp(array('--disablespamfilter'), spaths(), el10());
 check($rc === 0 && call_argvs() === array('postconf -PX smtp/inet/content_filter',

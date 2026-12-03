@@ -291,7 +291,7 @@ if ($part == 'antispam') {
         $a->isActiveSpamFilter();
         check('unit.spamd from the platform layer', count($GLOBALS['run_log']) == 1
             && $GLOBALS['run_log'][0][0] === array('/usr/bin/systemctl', 'is-active', '--quiet', 'spamd-x.service'));
-        // EL10 platform data: the el10-final command
+        // Datos de plataforma EL10 (etiqueta el10-final): el comando de la línea congelada
         $GLOBALS['TLANIA_PLATFORM'] = array('bin.spamd' => $spamd);
         $GLOBALS['TLANIA_PLATFORM_FILE'] = $PLATFORM_EL10;
         reset_state();
