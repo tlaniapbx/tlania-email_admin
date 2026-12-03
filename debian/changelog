@@ -1,3 +1,10 @@
+tlania-email-admin (5.0.0.40) trixie; urgency=medium
+
+  * Include the web interface repairs found in the alpha.4 test pass (see the
+    failures register of the manual).
+
+ -- Evert Daniel Romero Garrido <tlaniapbx@gmail.com>  Thu, 03 Dec 2026 00:28:32 -0600
+
 tlania-email-admin (5.0.0.39) trixie; urgency=medium
 
   * Rebuild for Tlania 0.1.0 alpha.4: license metadata, comment and documentation
