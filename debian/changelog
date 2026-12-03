@@ -1,3 +1,10 @@
+tlania-email-admin (5.0.0.39) trixie; urgency=medium
+
+  * Rebuild for Tlania 0.1.0 alpha.4: license metadata, comment and documentation
+    updates made on main since alpha.3. No functional change is intended.
+
+ -- Evert Daniel Romero Garrido <tlaniapbx@gmail.com>  Wed, 02 Dec 2026 22:36:12 -0600
+
 tlania-email-admin (5.0.0.38) trixie; urgency=medium
 
   * RC-UPG follow-up: a fresh install of Roundcube and tlania-email-admin in
