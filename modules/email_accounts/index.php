@@ -867,7 +867,7 @@ function createFieldFormAccount($arrDominios)
 
 function getAction()
 {
-    if(getParameter("submit_create_account")) //Get parameter by POST (submit)
+    if(getParameter("submit_create_account")) //Obtener parámetro por POST (envío)
         return "new";
     if(getParameter("save"))
         return "save";
@@ -881,7 +881,7 @@ function getAction()
         return "report";
     else if(getParameter("edit_quota"))
         return "edit_quota";
-    else if(getParameter("action")=="view") //Get parameter by GET (command pattern, links)
+    else if(getParameter("action")=="view") //Obtener parámetro por GET (patrón de comandos, enlaces)
         return "view";
     else if(getParameter("action")=="export")
                 return "export";

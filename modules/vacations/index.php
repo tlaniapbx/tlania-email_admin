@@ -165,7 +165,7 @@ function viewFormVacations($smarty, $module_name, $local_templates_dir, &$pDB,
         $_DATA['subject'] = isset($_POST['subject'])?$_POST['subject']:_tr("Auto-Reply: Out of the office");
         $_DATA['body']    = isset($_POST['body'])?$_POST['body']:_tr("I will be out of the office until {END_DATE}.\n\n----\nBest Regards.");
     }
-    $smarty->assign("ID", $id); //persistence id with input hidden in tpl
+    $smarty->assign("ID", $id); //id de persistencia con input oculto en la plantilla
 
     $activate = "disabled";
     $statusSieve = $pVacations->verifySieveStatus();
@@ -519,11 +519,11 @@ function createFieldFilter(){
 
 function getAction()
 {
-    if(getParameter("save_new")) //Get parameter by POST (submit)
+    if(getParameter("save_new")) //Obtener parámetro por POST (envío)
         return "save_new";
     else if(getParameter("activate"))
         return "activate";
-    else if(getParameter("disactivate"))      //Get parameter by GET (command pattern, links)
+    else if(getParameter("disactivate"))      //Obtener parámetro por GET (patrón de comandos, enlaces)
         return "disactivate";
     else if(getParameter("action") == "showAllEmails")
         return "showAllEmails";
