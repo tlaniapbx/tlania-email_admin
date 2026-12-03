@@ -165,6 +165,7 @@ path = [
   ".github/ci/deps",
   ".github/ci/siblings",
   ".github/workflows/deb13.yml",
+  ".gitignore",
   ".gitleaks.toml",
   "CONTRIBUTING.md",
   "NOTICE",
