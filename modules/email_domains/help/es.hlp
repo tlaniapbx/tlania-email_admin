@@ -23,8 +23,5 @@
 
 <p>En la lista, pulse el nombre del dominio y luego el botón «Eliminar». Antes debe eliminar todas las cuentas de correo de ese dominio; si aún tiene cuentas, la pantalla se lo indica.</p>
 
-<div class="hlp_figures"><img src="../modules/{$node_id}/images/es_hlp_email_domains_view_del.png" border="0" />
-<p>Figura 3</p></div>
-<br />
 </body>
 </html>

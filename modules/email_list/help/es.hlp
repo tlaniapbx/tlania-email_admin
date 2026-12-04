@@ -14,8 +14,5 @@
 	<h2>Ver los miembros de una lista</h2>
 	<p>Pulse el nombre de la lista o el enlace «Ver miembros». Se muestran el nombre y el correo de cada miembro. Puede buscar por nombre o por correo y pulsar «Mostrar».</p>
 	<p>Con el botón «Exportar Miembros» descarga un archivo de texto con todos los miembros de la lista. Con «Regresar» vuelve a la lista de listas de correo.</p>
-        <div class="hlp_figures"><img src="../modules/{$node_id}/images/es_hlp_list_member.png" border="0" />
-        <p>Figura 2</p></div>
-        <br />
     </body>
 </html>

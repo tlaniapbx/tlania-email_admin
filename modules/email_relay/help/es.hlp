@@ -8,7 +8,7 @@
 <h1>{$node_name}</h1>
 
 <p>Para evitar que otros usen el servidor para enviar spam, Tlania solo acepta enviar correo hacia dominios externos (por ejemplo, a una cuenta de Gmail) cuando el mensaje viene de una red autorizada. A eso se le llama <i>relay</i>.</p>
-<p>En la pantalla «Relay», del menú «Correo Electrónico», escriba en el cuadro «Redes que pueden hacer RELAY» las redes autorizadas, una por línea, en el formato IP/máscara. Por ejemplo, <code>192.168.1.0/24</code> autoriza a todos los equipos de esa red local. Deje siempre la línea <code>127.0.0.1/32</code>, que permite enviar correo al propio servidor Tlania. Al terminar, pulse «Aplicar cambios».</p>
+<p>En la pantalla «Relay», del menú «Correo Electrónico», escriba en el cuadro de texto las redes autorizadas, una por línea, en el formato IP/máscara. Por ejemplo, <code>192.168.1.0/24</code> autoriza a todos los equipos de esa red local. Deje siempre la línea <code>127.0.0.1/32</code>, que permite enviar correo al propio servidor Tlania. Al terminar, pulse «Aplicar cambios».</p>
 <br />
 <div class="hlp_figures"><img src="../modules/{$node_id}/images/es_hlp_email_relay.png" border="0" />
 <p>Figura 1</p></div>

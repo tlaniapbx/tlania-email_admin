@@ -26,6 +26,8 @@
  * menciones a la marca anterior y capturas de otra versión del producto (falla SIS-009).
  * Esta prueba exige que cada módulo con ayuda tenga es.hlp, sin frases en inglés fuera de las
  * etiquetas y los marcadores Smarty, sin la marca anterior y con capturas es_hlp_* que existan.
+ * Además, cada captura es_hlp_* debe ser una captura propia de Tlania (tomada del manual), no una
+ * captura heredada: REUSE.toml debe atribuirla solo al titular de Tlania.
  *
  * Uso: php tests/help_spanish_test.php   (HELP_REPO=<copia> para probar otro árbol)
  * Termina con 1 cuando alguna verificación falla.
@@ -46,6 +48,22 @@ $englishPatterns = array(
     '/\bfollowing\b/i', '/\bshows?\b/i', '/\bfield\b/i', '/\bfrom\b/i',
     '/\bwhich\b/i', '/\bhave\b/i', '/\bthat\b/i', '/\ballow\b/i', '/\bremove\b/i',
 );
+
+// Titulares que REUSE.toml declara para una ruta exacta (uno por cada anotación que la incluye).
+function reuseHolders($repo, $path) {
+    static $blocks = NULL;
+    if ($blocks === NULL) {
+        $toml = is_file("$repo/REUSE.toml") ? file_get_contents("$repo/REUSE.toml") : '';
+        $blocks = preg_split('/^\[\[annotations\]\]\s*$/m', $toml);
+        array_shift($blocks);
+    }
+    $holders = array();
+    foreach ($blocks as $block) {
+        if (strpos($block, '"'.$path.'"') === FALSE) continue;
+        $holders[] = preg_match('/^SPDX-FileCopyrightText\s*=\s*(.+)$/m', $block, $m) ? $m[1] : '';
+    }
+    return $holders;
+}
 
 $helpDirs = glob("$repo/modules/*/help", GLOB_ONLYDIR);
 check(count($helpDirs) > 0, 'hay módulos con ayuda en modules/*/help');
@@ -77,6 +95,13 @@ foreach ($helpDirs as $dir) {
         check(is_file(dirname($dir)."/images/$img"), "$module: existe la imagen images/$img");
         check(strpos($img, 'hlp_') === FALSE || strpos($img, 'es_hlp_') === 0,
             "$module: la captura $img es la versión en español (es_hlp_*)");
+        if (strpos($img, 'es_hlp_') === 0) {
+            $holders = reuseHolders($repo, "modules/$module/images/$img");
+            check(count($holders) == 1 && strpos($holders[0], 'tlaniapbx@gmail.com') !== FALSE
+                && !preg_match('/Palosanto|Foundation/i', $holders[0]),
+                "$module: la captura $img es una captura de Tlania según REUSE.toml".
+                (count($holders) ? ' (titulares: '.implode(' | ', $holders).')' : ' (sin anotación)'));
+        }
     }
 }
 

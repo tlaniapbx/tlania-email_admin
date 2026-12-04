@@ -23,14 +23,11 @@
 <p>La «Política» indica qué hacer con un correo detectado como spam:</p>
 <ul>
     <li><b>Marcar Asunto:</b> el correo se entrega en la bandeja de entrada, pero a su asunto se le agrega el texto que usted escriba en «Reescribir Encabezado» (por ejemplo, <code>[SPAM]</code>). <i>(Figura 4)</i></li>
-    <li><b>Capturar Spam:</b> el correo se guarda en la carpeta «Spam» de la cuenta y no en la bandeja de entrada. En «Vaciar Carpetas de Spam» elija cada cuánto se borra ese correo: «Eliminar el spam anterior a una semana», «Eliminar el spam anterior a dos semanas» o «Eliminar el spam anterior a un mes». La limpieza se hace automáticamente todos los días. <i>(Figura 5)</i></li>
+    <li><b>Capturar Spam:</b> el correo se guarda en la carpeta «Spam» de la cuenta y no en la bandeja de entrada. En «Vaciar Carpetas de Spam» elija cada cuánto se borra ese correo: «Eliminar el spam anterior a una semana», «Eliminar el spam anterior a dos semanas» o «Eliminar el spam anterior a un mes». La limpieza se hace automáticamente todos los días.</li>
 </ul>
 <br/>
 <div class="hlp_figures"><img src="../modules/{$node_id}/images/es_hlp_antispam4.png" border="0" />
 <p>Figura 4</p></div>
-<br/>
-<div class="hlp_figures"><img src="../modules/{$node_id}/images/es_hlp_antispam5.png" border="0" />
-<p>Figura 5</p></div>
 <br/>
 </body>
 </html>
