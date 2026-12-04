@@ -14,8 +14,8 @@ $(document).ready(function(){
     });
 
     $('input[name=chkoldstatus]').onOffSwitch({
-        labelOn: "On",
-        labelOff: "Off",
+        labelOn: $('#LBL_SWITCH_ON').val() || 'On',
+        labelOff: $('#LBL_SWITCH_OFF').val() || 'Off',
         change: function ($input){
             $("#status").val($input.is(":checked") ? "on" : "off");
         }
