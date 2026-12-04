@@ -5,13 +5,14 @@
     </header>
     <body>
         <h1>{$node_name}</h1>
-        <p>El módulo "Vacaciones" permite configurar el envío automático de respuestas por correo mientras no estamos disponibles.</p>
-	<p>Este módulo puede usarse en caso de:</p>
-	<ul>
-	    <li>Vacaciones</li>
-	    <li>Hora de almuerzo</li>
-	    <li>Fines de semana</li>
-	</ul>
+        <p>La pantalla «Vacaciones», del menú «Correo Electrónico», configura una respuesta automática: mientras usted no está, cada persona que le escriba recibe un mensaje de aviso. Sirve, por ejemplo, para vacaciones, viajes o días de descanso.</p>
+	<p>Para activarla:</p>
+	<ol>
+	    <li>En «Período», elija la fecha de inicio (DESDE) y la de fin (HASTA).</li>
+	    <li>Revise el «Correo Electrónico»: es la cuenta asignada a su usuario de Tlania. Si usted es administrador, con «Escoger otra cuenta de correo» puede configurar la respuesta de otra cuenta.</li>
+	    <li>Escriba el «Asunto» y el «Mensaje» de la respuesta. El texto <code>&#123;END_DATE&#125;</code> se reemplaza por la fecha de fin.</li>
+	    <li>Pulse «Habilitar mensaje de vacaciones». Para quitar la respuesta antes de tiempo, pulse «Desactivar mensaje de vacaciones».</li>
+	</ol>
 	<br />
         <div class="hlp_figures"><img src="../modules/{$node_id}/images/es_hlp_vacations.png" border="0" />
 	<p>Figura 1</p></div>

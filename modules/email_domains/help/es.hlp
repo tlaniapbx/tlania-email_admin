@@ -7,21 +7,21 @@
 
 <h1>{$node_name}</h1>
 
-<p>La opción "Dominios" del menú "Correo Electrónico" en Tlania permite crear dominios para el servidor de correo.</p>
+<p>La pantalla «Dominios», del menú «Correo Electrónico», sirve para dar de alta los dominios que atenderá el servidor de correo (por ejemplo, <code>miempresa.com.mx</code>). Necesita al menos un dominio antes de crear cuentas de correo. La lista muestra cada dominio y su número de cuentas.</p>
 
 <div class="hlp_figures"><img src="../modules/{$node_id}/images/es_hlp_email_domains.png" border="0" />
 <p>Figura 1</p></div>
 <br />
-<h3>Crear Dominio</h3>
+<h3>Crear un dominio</h3>
 
-<p>Para agregar un dominio usted debe hacer click en el botón "Crear Dominio" y escribir el nombre del nuevo dominio.</p>
+<p>Pulse el botón «Crear Dominio», escriba el nombre del dominio en «Nombre del Dominio» y pulse «Guardar».</p>
 
 <div class="hlp_figures"><img src="../modules/{$node_id}/images/es_hlp_email_domains_create.png" border="0" />
 <p>Figura 2</p></div>
 <br />
-<h3>Eliminar un Dominio</h3>
+<h3>Eliminar un dominio</h3>
 
-<p>Para borrar un dominio, desde la lista usted debe hacer click en el nombre del dominio y luego en el botón "Eliminar".</p>
+<p>En la lista, pulse el nombre del dominio y luego el botón «Eliminar». Antes debe eliminar todas las cuentas de correo de ese dominio; si aún tiene cuentas, la pantalla se lo indica.</p>
 
 <div class="hlp_figures"><img src="../modules/{$node_id}/images/es_hlp_email_domains_view_del.png" border="0" />
 <p>Figura 3</p></div>

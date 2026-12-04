@@ -7,48 +7,53 @@
 
 <h1>{$node_name}</h1>
 
-<p>La opción "Cuentas" del menú "Correo Electrónico" en Tlania permite crear y configurar las cuentas de correo para cada uno de los dominios en el servidor. Seleccione un dominio de para ver la lista de cuentas existentes.</p>
+<p>La pantalla «Cuentas», del menú «Correo Electrónico», sirve para crear y administrar las cuentas de correo de cada dominio del servidor. Elija un dominio en la lista de la parte superior para ver sus cuentas. Para cada cuenta se muestra el espacio que usa en el servidor.</p>
 
 <div class="hlp_figures"><img src="../modules/{$node_id}/images/es_hlp_email_accounts_list.png" border="0" />
 <p>Figura 1</p></div>
 <br />
 
-<h3>Ver, Modificar y Eliminar cuentas</h3>
+<h3>Ver, modificar y eliminar una cuenta</h3>
 
-<p>Al hacer click en el nombre de la cuenta aparecerá una ventana con el los datos de la misma.</p>
+<p>Pulse el nombre de la cuenta para ver sus datos (figura 2). Desde ahí puede pulsar «Editar» para cambiar la contraseña o la cuota, o «Eliminar» para borrar la cuenta. El nombre de la cuenta no se puede cambiar.</p>
 
 <div class="hlp_figures"><img src="../modules/{$node_id}/images/es_hlp_email_account_view.png" border="0" />
 <p>Figura 2</p></div>
 <br />
 
-<p>Aquí usted puede modificar o eliminar la cuenta. El nombre de la cuenta no puede ser modificado.</p>
+<p>Si un buzón presenta errores (por ejemplo, no muestra correos que sí llegaron), pulse «Reconstruir» en la columna «Reconstruir Buzón» de esa cuenta.</p>
 
 <h3>Crear una cuenta</h3>
 
-<p>Para agregar una nueva cuenta, seleccione el dominio en donde será creado y haga click en el botón "Crear una nueva cuenta". Aparecerá un formulario donde deberá llenar los siguientes campos:</p>
+<p>Elija el dominio donde se creará la cuenta y pulse «Crear una nueva cuenta». Deje marcada la opción «Cuenta», llene los campos y pulse «Guardar» (figura 3):</p>
 
 <div class="hlp_figures"><img src="../modules/{$node_id}/images/es_hlp_email_account_new.png" border="0" />
 <p>Figura 3</p></div>
 <br />
 
 <table class="inline">
-  <tr><th>Nombre</th><th>Descripción</th>
-  </tr>	  
-  <tr>
-    <td>Dirección de correo electrónico</td><td>Aquí va el nombre de la cuenta hasta antes del símbolo @</td>
+  <tr><th>Campo</th><th>Descripción</th>
   </tr>
   <tr>
-    <td>Cuota</td><td>El espacio máximo que esta cuenta tiene disponible para almacenar los correos en el servidor. Este espacio es medido en KB</td>
+    <td>Dirección de correo electrónico</td><td>La parte de la dirección que va antes de la arroba (@). El dominio se agrega solo.</td>
   </tr>
   <tr>
-    <td>Contraseña</td><td>La contraseña de acceso a la cuenta de correo</td>
+    <td>Cuota (KB)</td><td>Espacio máximo, en kilobytes, que la cuenta puede ocupar en el servidor con sus correos. Por ejemplo, 1048576 KB equivalen a 1 GB.</td>
   </tr>
   <tr>
-    <td>Reescribir Contraseña</td><td>Confirmación de contraseña para la cuenta</td>
+    <td>Contraseña</td><td>Contraseña para entrar a la cuenta de correo.</td>
+  </tr>
+  <tr>
+    <td>Reescribir Contraseña</td><td>Escriba de nuevo la contraseña para confirmarla.</td>
   </tr>
 
 </table>
 <br />
+
+<h3>Crear varias cuentas con un archivo CSV</h3>
+
+<p>En el formulario de la figura 3, elija la opción «Subir Archivo» y seleccione un archivo CSV con una cuenta por línea, en el formato <code>Usuario,Contraseña,Cuota(KB)</code>. Al terminar, la pantalla le indica qué cuentas se crearon y cuáles no.</p>
+<p>Con el botón «Exportar Cuentas» descarga la lista de cuentas del dominio elegido.</p>
 <br />
 </body>
 </html>
