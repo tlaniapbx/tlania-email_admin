@@ -63,5 +63,7 @@ $arrLangModule=array(
 "Invalid spam level" => "Nivel de spam inválido",
 "Invalid rewrite header" => "Encabezado de reescritura inválido",
 "Alert" => "Alerta",
+"Switch on" => "Sí",
+"Switch off" => "No",
 );
 ?>

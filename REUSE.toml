@@ -179,6 +179,7 @@ path = [
   "debian/rules",
   "debian/source/format",
   "debian/tlania-email-admin.install",
+  "debian/tlania-email-admin.links",
   "debian/tlania-email-admin.lintian-overrides",
   "debian/tlania-email-admin.postinst",
   "debian/tlania-email-admin.postrm",

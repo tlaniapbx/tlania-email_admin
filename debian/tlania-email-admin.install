@@ -16,6 +16,7 @@ setup/usr/share/tlania/email usr/share/tlania
 setup/usr/share/tlania/privileged/* usr/share/tlania/privileged
 setup/usr/lib/tlania-email/tlania-email-config usr/lib/tlania-email
 setup/usr/lib/tlania-email/tlania-webmail-config usr/lib/tlania-email
+setup/usr/share/roundcube/plugins/tlania_webmail usr/share/roundcube/plugins
 setup/usr/lib/tlania-email/spamfilter.sh usr/lib/tlania-email
 setup/usr/lib/tlania-email/imapd.settings usr/lib/tlania-email
 setup/usr/lib/tlania-email/postfix-main.settings usr/lib/tlania-email

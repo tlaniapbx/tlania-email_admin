@@ -118,7 +118,7 @@ TLANIA_RC_LOG=${TLANIA_RC_LOG:-/var/log/tlania-webmail}
 # el directorio temporal (cargas) en el que puede escribir el usuario del pool de PHP (debian/tlania-email-admin.tmpfiles)
 TLANIA_RC_TEMP=${TLANIA_RC_TEMP:-/var/lib/tlania-webmail/temp}
 # complementos de Roundcube del webmail, habilitados solo cuando están instalados (roundcube-plugins)
-WANTED_PLUGINS='archive zipdownload'
+WANTED_PLUGINS='archive zipdownload tlania_webmail'
 # lo que verifica el propio zipdownload.php (exit 0: se puede cargar)
 ZIP_PROBE='exit(class_exists("ZipArchive", false) ? 0 : 1);'
 export RCUBE_CONFIG_PATH=$RC_CONFIG_DIR:$TLANIA_RC_ETC

@@ -114,6 +114,9 @@ function viewFormEmailRelay($smarty, $module_name, $local_templates_dir, &$pDB, 
 
     $arrFormEmailRelay = createFieldForm();
     $oForm = new paloForm($smarty,$arrFormEmailRelay);
+    // etiquetas del interruptor de encendido y apagado (las lee el JavaScript del módulo)
+    $smarty->assign("LBL_SWITCH_ON", htmlspecialchars(_tr("Switch on"), ENT_QUOTES, 'UTF-8'));
+    $smarty->assign("LBL_SWITCH_OFF", htmlspecialchars(_tr("Switch off"), ENT_QUOTES, 'UTF-8'));
     $htmlForm = $oForm->fetchForm("$local_templates_dir/form.tpl",_tr("Remote SMTP Delivery"), $_DATA);
     $token = htmlspecialchars(remoteSmtpCsrfToken(), ENT_QUOTES, 'UTF-8');
     $action = htmlspecialchars("?menu=$module_name", ENT_QUOTES, 'UTF-8');

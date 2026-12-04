@@ -174,6 +174,9 @@ function formAntispam($smarty, $module_name, $local_templates_dir, $arrConf, $ar
     $arrData['header'] = $valueRequiredHits['header'];
     $smarty->assign("levelNUM", $arrData['levelNUM']);
     $smarty->assign("level", _tr('Level'));
+    // etiquetas del interruptor de encendido y apagado (las lee el JavaScript del módulo)
+    $smarty->assign("LBL_SWITCH_ON", htmlspecialchars(_tr("Switch on"), ENT_QUOTES, 'UTF-8'));
+    $smarty->assign("LBL_SWITCH_OFF", htmlspecialchars(_tr("Switch off"), ENT_QUOTES, 'UTF-8'));
     $htmlForm = $oForm->fetchForm("$local_templates_dir/form.tpl", _tr("Antispam"), $arrData);
     $contenidoModulo = "<form  method='POST' style='margin-bottom:0;' action='?menu=$module_name'>".
         paloEmail::csrfField().$htmlForm."</form>";
