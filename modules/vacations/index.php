@@ -133,7 +133,7 @@ function viewFormVacations($smarty, $module_name, $local_templates_dir, &$pDB,
     $userAccount = isset($_SESSION['tlania_user'])?$_SESSION['tlania_user']:"";
 
     if($setany){
-        $link_emails = "<a href='javascript: popup_get_emails(\"?menu=$module_name&action=showAllEmails&rawmode=yes\");' name='getEmails' id='getEmails' style='cursor: pointer;'>"._tr("Choose other email account")."</a>";
+        $link_emails = "<a href='javascript: popup_get_emails(\"?menu=$module_name&action=showAllEmails&rawmode=yes\");' name='getEmails' id='getEmails' style='cursor: pointer; display: inline-block; padding: 4px 2px; line-height: 1.5; white-space: nowrap; vertical-align: middle;'>"._tr("Choose other email account")."</a>";
         if(!isset($email) || $email == "")
             $email = $email_curr;
     }else{

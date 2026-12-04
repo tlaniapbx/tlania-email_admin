@@ -20,7 +20,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /* Gráficas de correo entrante (Chart.js 4, libs/js/chart.js). La página define
- * emailStatsCharts = [{id, title, label, color, labels, values, has_data}]
+ * emailStatsCharts = [{id, title, label, color, labels, values, has_data, empty_text}]
  * (por hora, día y mes) y emailStatsNothing, el texto que se muestra en lugar de
  * una gráfica con menos de dos muestras. */
 function emailStatsDrawCharts(charts, nothingText) {
@@ -40,7 +40,7 @@ function emailStatsDrawCharts(charts, nothingText) {
             title.textContent = c.title;
             var msg = document.createElement('p');
             msg.style.textAlign = 'center';
-            msg.textContent = nothingText;
+            msg.textContent = c.empty_text || nothingText;
             box.appendChild(title);
             box.appendChild(msg);
             continue;
