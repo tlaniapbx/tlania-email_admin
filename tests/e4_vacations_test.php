@@ -280,6 +280,14 @@ section('IMAP status: unit.imap of the platform layer', function () {
     $GLOBALS['TLANIA_PLATFORM_FILE'] = $PLATFORM_DEBIAN;
 });
 
+section('COR-002: other account link', function () use ($index) {
+    $src = file_get_contents($index);
+    check('link #getEmails still opens the account list',
+        strpos($src, 'href=\'javascript: popup_get_emails(\"?menu=$module_name&action=showAllEmails&rawmode=yes\");\' name=\'getEmails\' id=\'getEmails\'') !== FALSE);
+    check('link #getEmails is a padded inline block, not a box hugging the text',
+        preg_match("/id='getEmails' style='[^']*display: inline-block;[^']*padding: 4px 2px;[^']*line-height: 1\\.5;[^']*white-space: nowrap;/", $src) === 1);
+});
+
 section('source', function () use ($lib, $index) {
     foreach (array($lib, $index) as $f) {
         $src = file_get_contents($f);

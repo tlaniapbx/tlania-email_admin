@@ -363,7 +363,7 @@ if ($part == 'stats') {
         if (is_array($charts) && count($charts) == 3) {
             $keys = array_keys($charts[0]);
             sort($keys);
-            check('embedded chart JSON keys', $keys == array('color', 'has_data', 'id', 'label', 'labels', 'timestamps', 'title', 'values'),
+            check('embedded chart JSON keys', $keys == array('color', 'empty_text', 'has_data', 'id', 'label', 'labels', 'timestamps', 'title', 'values'),
                 implode(',', $keys));
             check('embedded chart JSON values', $charts[0]['values'] === array(3, 4, 0) && $charts[1]['has_data'] === FALSE
                 && $charts[2]['values'] === array());
@@ -372,6 +372,21 @@ if ($part == 'stats') {
         check('embedded chart JSON safe inside <script> (JSON_HEX_* flags, no <>&\')', $json !== ''
             && strpbrk($json, "<>&'") === FALSE && preg_match('/JSON_HEX_TAG\s*\|\s*JSON_HEX_AMP\s*\|\s*JSON_HEX_APOS\s*\|\s*JSON_HEX_QUOT/', $src), $json);
         check('nothing-to-show text assigned', isset($smarty->vars['NOTHING_TO_SHOW']) && $smarty->vars['NOTHING_TO_SHOW'] === 'Nothing to show yet');
+        // COR-004: cada gráfica sin datos explica cuándo los tendrá (los datos salen del
+        // conteo horario del registro de Postfix, con dos horas de retraso)
+        $texts = is_array($charts) ? array_column($charts, 'empty_text') : array();
+        check('COR-004: each chart explains when it will have data', count($texts) == 3
+            && strpos($texts[0], 'two hours after it ends') !== FALSE
+            && strpos($texts[1], 'every 6 hours') !== FALSE
+            && strpos($texts[2], '1st and 16th') !== FALSE, json_encode($texts));
+        $es = array();
+        $arrLangModule = array();
+        include "$repo/modules/email_stats/lang/es.lang";
+        check('COR-004: wait explanations translated to Spanish', count($texts) == 3
+            && count(array_filter($texts, function ($t) use ($arrLangModule) { return isset($arrLangModule[$t]) && $arrLangModule[$t] !== $t; })) == 3);
+        $js = @file_get_contents("$repo/modules/email_stats/themes/default/js/javascript.js");
+        check('COR-004: script shows the chart explanation, generic text as fallback', is_string($js)
+            && strpos($js, 'c.empty_text || nothingText') !== FALSE);
 
         $tpl = file_get_contents("$repo/modules/email_stats/themes/default/form.tpl");
         check('template loads the framework Chart.js and the chart data', strpos($tpl, 'src="libs/js/chart.js/chart.umd.min.js"') !== FALSE

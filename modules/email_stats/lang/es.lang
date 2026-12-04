@@ -25,6 +25,9 @@ global $arrLangModule;
 $arrLangModule=array(
 "Incoming Email" => "Correo entrante",
 "Nothing to show yet" => "Nada que mostrar todavía",
+"Not enough data yet: each hour is counted two hours after it ends, and this chart needs two counted hours (about 3 hours)." => "Aún no hay datos suficientes: cada hora se cuenta dos horas después de terminar y esta gráfica necesita dos horas contadas (unas 3 horas).",
+"Not enough data yet: this chart is updated every 6 hours and needs two updates (about 13 hours)." => "Aún no hay datos suficientes: esta gráfica se actualiza cada 6 horas y necesita dos actualizaciones (unas 13 horas).",
+"Not enough data yet: this chart is updated on the 1st and 16th of each month and needs two updates." => "Aún no hay datos suficientes: esta gráfica se actualiza los días 1 y 16 de cada mes y necesita dos actualizaciones.",
 "Total" => "Total",
 "Incoming Email by Hour" => "Correo entrante por Hora",
 "Incoming Email by Day" => "Correo entrante por Dia",

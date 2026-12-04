@@ -75,8 +75,10 @@ class paloSantoPostfixStats{
      *                2 = por mes (últimos 366 días); otros valores equivalen a 0.
      *
      * @return array título, label (nombre de la serie), color, labels (texto del
-     *               eje x), timestamps, values y has_data (FALSE cuando hay
-     *               menos de dos muestras).
+     *               eje x), timestamps, values, has_data (FALSE cuando hay
+     *               menos de dos muestras) y empty_text (cuándo tendrá datos la
+     *               gráfica; el servicio tlania-postfix-stats cuenta cada hora las
+     *               conexiones SMTP del registro de Postfix, con dos horas de retraso).
      */
     function chartData($id)
     {
@@ -87,14 +89,17 @@ class paloSantoPostfixStats{
         case 1:
             $starttime = $endtime - 7*24*60*60;
             $title = _tr("Incoming Email by Day");
+            $empty = _tr("Not enough data yet: this chart is updated every 6 hours and needs two updates (about 13 hours).");
             break;
         case 2:
             $starttime = $endtime - 366*24*60*60;
             $title = _tr("Incoming Email by Month");
+            $empty = _tr("Not enough data yet: this chart is updated on the 1st and 16th of each month and needs two updates.");
             break;
         default:
             $starttime = $endtime - 28*60*60;
             $title = _tr("Incoming Email by Hour");
+            $empty = _tr("Not enough data yet: each hour is counted two hours after it ends, and this chart needs two counted hours (about 3 hours).");
             break;
         }
         $data = $this->getStats($starttime, $id);
@@ -118,6 +123,7 @@ class paloSantoPostfixStats{
             'timestamps'    =>  array_keys($samples),
             'values'        =>  array_values($samples),
             'has_data'      =>  (count($samples) > 1),
+            'empty_text'    =>  $empty,
         );
     }
 
