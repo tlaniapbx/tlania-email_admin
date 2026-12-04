@@ -6,16 +6,16 @@
 <body>
 <h1>{$node_name}</h1>
 
-<p>El módulo "SMTP Remoto" permite configurar un servidor SMTP generalmente usado para enviar correos desde un cliente de un servidor de correo diferente.</p>
-<p>Los campos necesarios para configurar un servidor SMTP remoto son:</p>
+<p>La pantalla «SMTP Remoto», del menú «Correo Electrónico», hace que Tlania envíe el correo de salida (por ejemplo, avisos de buzón de voz o de faxes) a través de un servidor de correo externo, como el de su proveedor o el de Gmail. Es útil cuando su proveedor de Internet bloquea el envío directo de correo.</p>
+<p>Llene los campos y pulse «Guardar»:</p>
 <ul>
-    <li><b>Estado: </b> Estado de conexión del servidor SMTP.</li>
-    <li><b>Servidor SMTP: </b> Servidor de correo remoto.</li>
-    <li><b>Dominio: </b> Dominio del servidor SMTP.</li>
-    <li><b>Puerto: </b> Puerto para establecer la conexión al servidor SMTP.</li>
-    <li><b>Usuario: </b>Nombre de usuario de la cuenta de correo del servidor SMTP.</li>
-    <li><b>Contraseña: </b>Contraseña de la cuenta de correo del servidor SMTP.</li>
-    <li><b>Habilitar TLS: </b>Habilita el uso de certificados TLS para autenticación. Algunos servidores SMTP como Gmail requieren este tipo de certificados.</li>
+    <li><b>Estado:</b> enciende (ON) o apaga (OFF) el envío a través del servidor remoto.</li>
+    <li><b>Servidor SMTP:</b> elija GMAIL, HOTMAIL o YAHOO para llenar el dominio y el puerto automáticamente, u OTRO para escribirlos usted.</li>
+    <li><b>Dominio:</b> nombre o dirección del servidor de correo remoto, por ejemplo <code>smtp.gmail.com</code>.</li>
+    <li><b>Puerto:</b> puerto de conexión del servidor remoto, por ejemplo 587.</li>
+    <li><b>Usuario:</b> cuenta de correo con la que Tlania entra al servidor remoto.</li>
+    <li><b>Contraseña:</b> contraseña de esa cuenta.</li>
+    <li><b>Habilitar TLS:</b> cifra la conexión con el servidor remoto. Servidores como Gmail lo exigen.</li>
 </ul>
 <br />
 <div class="hlp_figures"><img src="../modules/{$node_id}/images/es_hlp_remote-smtp.png" border="0" />
