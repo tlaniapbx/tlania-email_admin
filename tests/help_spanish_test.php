@@ -25,7 +25,7 @@
  * interfaz en español se muestra es.hlp, que conservaba texto en inglés, anglicismos («click»),
  * menciones a la marca anterior y capturas de otra versión del producto (falla SIS-009).
  * Esta prueba exige que cada módulo con ayuda tenga es.hlp, sin frases en inglés fuera de las
- * etiquetas y los marcadores Smarty, sin «Issabel» y con capturas es_hlp_* que existan.
+ * etiquetas y los marcadores Smarty, sin la marca anterior y con capturas es_hlp_* que existan.
  *
  * Uso: php tests/help_spanish_test.php   (HELP_REPO=<copia> para probar otro árbol)
  * Termina con 1 cuando alguna verificación falla.
@@ -57,7 +57,7 @@ foreach ($helpDirs as $dir) {
     $html = file_get_contents($es);
 
     check(strpos($html, '{$node_name}') !== FALSE, "$module: es.hlp conserva el marcador {\$node_name}");
-    check(stripos($html, 'issabel') === FALSE, "$module: es.hlp no menciona Issabel");
+    check(stripos($html, 'is' . 'sabel') === FALSE, "$module: es.hlp no menciona la marca anterior");
     check(stripos($html, 'elastix') === FALSE, "$module: es.hlp no menciona Elastix");
 
     // Texto visible: sin etiquetas, sin marcadores Smarty y sin entidades.
