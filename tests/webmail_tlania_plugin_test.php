@@ -117,5 +117,10 @@ $inst = (string)file_get_contents("$root/debian/tlania-email-admin.install");
 check('package installs the plugin in the Roundcube plugin directory',
     preg_match('#^setup/usr/share/roundcube/plugins/tlania_webmail usr/share/roundcube/plugins$#m', $inst) === 1);
 
+// Roundcube de Debian carga los complementos desde /var/lib/roundcube/plugins (enlaces a /usr/share)
+$links = is_file("$root/debian/tlania-email-admin.links") ? (string)file_get_contents("$root/debian/tlania-email-admin.links") : '';
+check('package links the plugin where Debian Roundcube loads plugins from',
+    preg_match('#^usr/share/roundcube/plugins/tlania_webmail var/lib/roundcube/plugins/tlania_webmail$#m', $links) === 1);
+
 echo $failures ? "$failures FAILED\n" : "ALL PASS\n";
 exit($failures ? 1 : 0);
