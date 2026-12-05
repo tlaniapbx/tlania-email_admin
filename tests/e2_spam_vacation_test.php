@@ -119,6 +119,17 @@ list($rc, $out, $err) = run_sp(array('--setlevelheader', '--requiredhits', '4', 
 check($rc === 0 && file_get_contents("$tmp/local.cf") === "report_safe 0\n#required_hits 3\nrequired_hits 4\nrewrite_header Subject *SPAM*\n",
     'missing keys appended, comments untouched');
 
+// sin --headersubject (política «Capturar Spam»): solo cambia required_hits; rewrite_header queda igual (T3-37)
+file_put_contents("$tmp/local.cf", $orig);
+fixtures(array());
+list($rc, $out, $err) = run_sp(array('--setlevelheader', '--requiredhits', '8'), spaths());
+check($rc === 0 && file_get_contents("$tmp/local.cf") === "# local.cf\nrequired_hits 8\nrewrite_header Subject [SPAM]\nreport_safe 0\n",
+    "setlevelheader without subject: only required_hits changed ($err)");
+file_put_contents("$tmp/local.cf", "report_safe 0\n");
+list($rc, $out, $err) = run_sp(array('--setlevelheader', '--requiredhits', '3'), spaths());
+check($rc === 0 && file_get_contents("$tmp/local.cf") === "report_safe 0\nrequired_hits 3\n",
+    'setlevelheader without subject: no rewrite_header line added');
+
 // ruta de spamd desde la capa de plataforma (bin.spamd) cuando el auxiliar no tiene sustitución
 $p = spaths();
 unset($p['spamd']);

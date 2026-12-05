@@ -241,18 +241,84 @@ if ($part == 'antispam') {
         $_POST = $post + array('email_csrf' => csrf_token());
         list($smarty, $html) = run_module('antispam');
         $argvs = array_map(function ($c) { return $c[0]; }, helper_calls());
-        check('update with token: level/header argv', in_array(array('/usr/bin/tlania-helper', 'spamconfig',
-            '--setlevelheader', '--requiredhits', '5', '--headersubject', '[SPAM]'), $argvs, TRUE), var_export($argvs, TRUE));
+        check('update with token, capture policy: level argv without the hidden subject text', in_array(array('/usr/bin/tlania-helper', 'spamconfig',
+            '--setlevelheader', '--requiredhits', '5'), $argvs, TRUE), var_export($argvs, TRUE));
         check('update with token: enable with delete period', in_array(array('/usr/bin/tlania-helper', 'spamconfig',
             '--enablespamfilter', '--deleteperiod', '7'), $argvs, TRUE));
         check('form carries the token', strpos($html, csrf_token()) !== FALSE);
 
         reset_state();
-        $_POST = array_merge($post, array('header' => "x\nloadplugin Evil", 'email_csrf' => csrf_token()));
+        $_POST = array_merge($post, array('header' => "x\nloadplugin Evil", 'politica' => 'marcar_asusto', 'email_csrf' => csrf_token()));
         run_module('antispam');
         $sets = 0;
         foreach (helper_calls() as $c) if (!in_array('--getdeleteperiod', $c[0])) $sets++;
         check('hostile header refused before spamconfig', $sets == 0);
+    });
+
+    section('antispam: subject text required only with Mark Subject (T3-37)', function () use ($post, $spamd) {
+        $GLOBALS['EMAIL_ADMIN_PATHS']['spamd'] = $spamd;
+        $sets = function () {
+            $r = array();
+            foreach (helper_calls() as $c) if (!in_array('--getdeleteperiod', $c[0])) $r[] = $c[0];
+            return $r;
+        };
+
+        // Marcar Asunto con texto: se guarda nivel y texto, como antes
+        reset_state();
+        $_POST = array_merge($post, array('politica' => 'marcar_asusto', 'email_csrf' => csrf_token()));
+        list($smarty) = run_module('antispam');
+        $argvs = $sets();
+        check('mark subject: level/header argv', in_array(array('/usr/bin/tlania-helper', 'spamconfig',
+            '--setlevelheader', '--requiredhits', '5', '--headersubject', '[SPAM]'), $argvs, TRUE), var_export($argvs, TRUE));
+        check('mark subject: enable without delete period', in_array(array('/usr/bin/tlania-helper', 'spamconfig',
+            '--enablespamfilter'), $argvs, TRUE), var_export($argvs, TRUE));
+
+        // Marcar Asunto con el texto vacío: mensaje que nombra el campo, sin llamar a spamconfig
+        reset_state();
+        $_POST = array_merge($post, array('politica' => 'marcar_asusto', 'header' => '', 'email_csrf' => csrf_token()));
+        list($smarty) = run_module('antispam');
+        check('mark subject, empty text: nothing changed', count($sets()) == 0, var_export($sets(), TRUE));
+        check('mark subject, empty text: error names the field', $smarty->vars['mb_title'] === 'Error'
+            && strpos($smarty->vars['mb_message'], 'Subject text') !== FALSE, var_export($smarty->vars['mb_message'], TRUE));
+
+        // Marcar Asunto con texto inválido: también nombra el campo
+        reset_state();
+        $_POST = array_merge($post, array('politica' => 'marcar_asusto', 'header' => str_repeat('x', 200), 'email_csrf' => csrf_token()));
+        list($smarty) = run_module('antispam');
+        check('mark subject, invalid text: nothing changed', count($sets()) == 0);
+        check('mark subject, invalid text: error names the field', stripos($smarty->vars['mb_message'], 'subject text') !== FALSE,
+            var_export($smarty->vars['mb_message'], TRUE));
+
+        // Capturar Spam con el campo oculto vacío o con basura: no se valida ni se envía; se guarda el nivel
+        foreach (array('', "x\nloadplugin Evil") as $hidden) {
+            reset_state();
+            $_POST = array_merge($post, array('header' => $hidden, 'email_csrf' => csrf_token()));
+            list($smarty) = run_module('antispam');
+            $argvs = $sets();
+            check('capture spam, hidden text '.json_encode($hidden).': level saved without subject text',
+                in_array(array('/usr/bin/tlania-helper', 'spamconfig', '--setlevelheader', '--requiredhits', '5'), $argvs, TRUE)
+                && strpos(json_encode($argvs), 'headersubject') === FALSE, var_export($argvs, TRUE));
+            check('capture spam, hidden text '.json_encode($hidden).': enabled with delete period',
+                in_array(array('/usr/bin/tlania-helper', 'spamconfig', '--enablespamfilter', '--deleteperiod', '7'), $argvs, TRUE));
+            check('capture spam, hidden text '.json_encode($hidden).': success message',
+                $smarty->vars['mb_message'] === 'Successfully Activated Service Antispam', var_export($smarty->vars['mb_message'], TRUE));
+        }
+
+        // el campo se identifica en la página con el mismo nombre que usa el mensaje
+        $f = createFieldForm();
+        check('subject text field carries placeholder and aria-label', is_array($f['header']['INPUT_EXTRA_PARAM'])
+            && $f['header']['INPUT_EXTRA_PARAM']['placeholder'] === 'Subject text'
+            && $f['header']['INPUT_EXTRA_PARAM']['aria-label'] === 'Subject text', var_export($f['header'], TRUE));
+
+        // catálogo es_ES: el mensaje nombra «Texto del asunto»
+        $saved = isset($GLOBALS['arrLangModule']) ? $GLOBALS['arrLangModule'] : NULL;
+        include $GLOBALS['repo'].'/modules/antispam/lang/es.lang';
+        $es = $GLOBALS['arrLangModule'];
+        $GLOBALS['arrLangModule'] = $saved;
+        check('es.lang: field name', isset($es['Subject text']) && $es['Subject text'] === 'Texto del asunto');
+        foreach (array('Subject text is required with Mark Subject', 'Invalid subject text') as $k)
+            check("es.lang: \"$k\" names «Texto del asunto»", isset($es[$k]) && strpos($es[$k], '«Texto del asunto»') !== FALSE,
+                isset($es[$k]) ? $es[$k] : 'missing');
     });
 
     section('antispam: degrade without SpamAssassin', function () use ($post, $spamd) {
