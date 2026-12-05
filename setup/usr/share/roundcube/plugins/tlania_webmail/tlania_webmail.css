@@ -35,6 +35,8 @@ body.task-login, body.task-login #layout, body.task-login #layout-content {
     background-color: #f7f3e9;
 }
 a { color: #086f6b; }
+/* Pie «Tlania Webmail» bajo el botón: Elastic usa #737677 (4.13:1); --tl-text-2 del tema claro */
+body.task-login #login-footer { color: #3f5450; }
 .tlania-login-notice {
     color: #13262a;
     background-color: #eef3ef;
@@ -57,6 +59,8 @@ html.dark-mode body.task-login, html.dark-mode body.task-login #layout, html.dar
     background-color: #08131b;
 }
 html.dark-mode a { color: #78e7dd; }
+/* --tl-text-2 del tema oscuro */
+html.dark-mode body.task-login #login-footer { color: #c3cfcc; }
 html.dark-mode .tlania-login-notice {
     color: #f7ebdd;
     background-color: #153840;
