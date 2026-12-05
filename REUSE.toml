@@ -119,14 +119,17 @@ precedence = "closest"
 SPDX-FileCopyrightText = ["Copyright (c) 2019 Issabel Foundation", "Copyright (c) 2006 Palosanto Solutions S. A."]
 SPDX-License-Identifier = "GPL-2.0-only"
 
-# header says only 'Released under the GNU General Public License' (no version); Tlania port to PHP 8.5
+# sieve-php 0.1.0 (Dan Ellis), Tlania port to PHP 8.5; original notice restored in the file. UL-058 owner
+# decision E-3: LGPL-2.0-or-later, the COPYING (GNU LGPL version 2) shipped with sieve-php-0.1.0.tar.gz
+# (https://downloads.sourceforge.net/project/sieve-php/sieve-php/0.1.0/sieve-php-0.1.0.tar.gz,
+# sha256 dbcb4c4faaea1e8bc1ab7e860bb7ccb034088cefbba78c5f1b9c8966b89099e0). The file's own SPDX tag repeats it.
 [[annotations]]
 path = [
   "setup/usr/share/tlania/libs/email/sieve-php.lib.php",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = ["Copyright 2001-2003 Dan Ellis <danellis@rushmore.com>", "Copyright (c) 1999-2003 The SquirrelMail Project Team", "2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>"]
-SPDX-License-Identifier = "LicenseRef-Tlania-Unresolved"
+SPDX-License-Identifier = "LGPL-2.0-or-later"
 
 # header says only 'GPL' (no version); rewritten for Tlania
 [[annotations]]
