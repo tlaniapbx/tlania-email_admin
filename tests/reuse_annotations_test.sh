@@ -45,9 +45,12 @@ TAG = "SPDX-" + "License-Identifier:"
 UPSTREAM = "Is" + "sabel Foundation and contributors"  # el nombre se arma para no escribirlo literalmente
 TLANIA = "Evert Daniel Romero Garrido <tlaniapbx@gmail.com>"
 # archivos que siguen sin licencia decidible y el motivo
-REMAINING = {
-    "setup/usr/share/tlania/libs/email/sieve-php.lib.php": "tercero: sieve-php (SquirrelMail), «GNU General Public License» sin versión (R-027)",
-}
+REMAINING = {}
+# E-3 (LICENSE-POLICY.md, sección 6): sieve-php conserva el aviso original de sieve-php 0.1.0 sin cambios y se
+# registra como LGPL-2.0-or-later, la licencia del COPYING que acompaña a esa publicación.
+SIEVE = "setup/usr/share/tlania/libs/email/sieve-php.lib.php"
+SIEVE_NOTICE_SHA256 = "c91ee9f74b9da7454bfe99a8f08d06ed5de109c1ae4e243053ee50dc32c4f9e8"  # líneas 2-23 del original
+SIEVE_NOTICE_LINES = 22
 
 files = subprocess.run(["git", "ls-files", "-z"], capture_output=True, check=True).stdout.decode().split("\0")
 files = [f for f in files if f and os.path.isfile(f) and not os.path.islink(f)]
@@ -94,6 +97,15 @@ gone = [f for f in REMAINING if f not in marker]
 check(f"only the {len(REMAINING)} listed files keep the {MARKER} placeholder ({len(marker)} found)",
       not extra and not gone, [f"unexpected: {f}" for f in extra] + [f"no longer a placeholder: {f}" for f in gone])
 
+import hashlib
+src = open(SIEVE, "rb").read()
+start = src.find(b"/**\n * sieve-php.lib.php\n")
+block = b"".join(src[start:].splitlines(keepends=True)[:SIEVE_NOTICE_LINES]) if start >= 0 else b""
+check("E-3: sieve-php.lib.php keeps the original sieve-php 0.1.0 notice byte for byte",
+      hashlib.sha256(block).hexdigest() == SIEVE_NOTICE_SHA256)
+check("E-3: sieve-php.lib.php declares LGPL-2.0-or-later in its own SPDX tag",
+      (TAG + " LGPL-2.0-or-later").encode() in src[:8000] and os.path.isfile("LICENSES/LGPL-2.0-or-later.txt"))
+
 art = [f for f in untagged if re.fullmatch(r"docs/images/[^/]+\.webp", f)]
 bad = [f for f in art if resolved(f)[0] != "CC-BY-SA-4.0" or not any(TLANIA in c for c in resolved(f)[1])]
 check(f"D-D: {len(art)} brand art files in docs/images resolve to CC-BY-SA-4.0 held by Tlania", not bad,
@@ -113,7 +125,10 @@ ids = set()
 for rxs, l, c in rules:
     if l: ids |= set(re.findall(r"[A-Za-z0-9.+-]+(?:-[A-Za-z0-9.+-]+)*", l)) - {"AND", "OR", "WITH"}
 texts = {f[:-len(".txt")] for f in os.listdir("LICENSES") if f.endswith(".txt")} if os.path.isdir("LICENSES") else set()
-check("every identifier in REUSE.toml has its text in LICENSES/", not (ids - texts), sorted(ids - texts))
+# un marcador que ya no resuelve ningún archivo (cyradm.php lleva su propia etiqueta) no necesita texto: reuse lint
+# rechaza los textos de licencia sin usar
+missing = ids - texts - (set() if marker else {MARKER})
+check("every identifier in REUSE.toml has its text in LICENSES/", not missing, sorted(missing))
 
 if fails:
     print(f"FAIL: {fails} check(s)"); sys.exit(1)

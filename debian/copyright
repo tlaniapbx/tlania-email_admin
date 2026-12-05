@@ -19,11 +19,13 @@ License: GPL-2.0-only and GPL-3.0-or-later
 Files: setup/usr/share/tlania/libs/email/sieve-php.lib.php
 Copyright: 2001-2003 Dan Ellis <danellis@rushmore.com>
            1999-2003 The SquirrelMail Project Team
-           2026 Evert Daniel Romero Garrido
-License: GPL-2.0-only
-Comment: sieve-php 0.1.0, adaptado posteriormente (THIRD_PARTY.md). El encabezado dice "Released
- under the GNU General Public License" sin indicar versión; se distribuye bajo la
- GPL versión 2 del resto del código de Elastix.
+           2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
+License: LGPL-2.0-or-later
+Comment: sieve-php 0.1.0, portado a PHP 8.5 por Tlania (THIRD_PARTY.md). El archivo
+ conserva el aviso original sin cambios. Su cabecera dice "released under the GNU
+ Public License. See the enclosed file COPYING"; el COPYING de la publicación es la
+ GNU Library General Public License, versión 2. Decisión del propietario E-3
+ (tlania-distro docs/legal/LICENSE-POLICY.md, sección 6).
 
 Files: setup/usr/share/tlania/libs/email/cyradm.php
 Copyright: 2000 Gernot Stocker <muecketb@sbox.tu-graz.ac.at>
@@ -50,3 +52,12 @@ License: GPL-3.0-or-later
  .
  On Debian systems, the complete text of the GNU General Public License
  version 3 can be found in the /usr/share/common-licenses/GPL-3 file.
+
+License: LGPL-2.0-or-later
+ This library is free software; you can redistribute it and/or modify it
+ under the terms of the GNU Library General Public License as published by
+ the Free Software Foundation; either version 2 of the License, or (at your
+ option) any later version.
+ .
+ On Debian systems, the complete text of the GNU Library General Public
+ License version 2 can be found in the /usr/share/common-licenses/LGPL-2 file.
