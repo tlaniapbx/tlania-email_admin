@@ -213,7 +213,8 @@ deb_check "postinst: Cyrus and Postfix restarted, never try-restart (a failed cy
     '! grep -q "deb-systemd-invoke try-restart" "$T/ctl/postinst"'
 deb_check "postinst: sysusers before tlania-email-config" 'grep -q "systemd-sysusers .*tlania-email.conf" "$T/ctl/postinst"'
 deb_check "postinst triggered: runs tlania-webmail-config" 'sed -n "/^    triggered)/,/;;/p" "$T/ctl/postinst" | grep -q /usr/lib/tlania-email/tlania-webmail-config'
-deb_check "postrm remove: deletes the run-time crons" 'sed -n "/^    remove)/,/;;/p" "$T/ctl/postrm" | grep -q "rm -f /etc/cron.d/vacations /etc/cron.d/checkSpamFolder.cron"'
+deb_check "postrm remove: deletes the run-time crons" 'sed -n "/^    remove)/,/;;/p" "$T/ctl/postrm" | grep -q "rm -f /etc/cron.d/vacations /etc/cron.d/tlania-checkspamfolder /etc/cron.d/checkSpamFolder.cron"'
+deb_check "postinst configure: renames the old dotted spam cron (cron ignores dotted names)" 'grep -q "mv \"\$old_cron\" \"\$new_cron\"" "$T/ctl/postinst"'
 deb_check "postrm purge: removes the diversions of the package" 'grep -q "dpkg-divert --package \"\$PKG\" --rename --remove" "$T/ctl/postrm"'
 deb_check "postrm: never deletes mailboxes or the sasldb" '! grep -v "^ *#" "$T/ctl/postrm" | grep -Eq "(^|[[:space:]])rm .*(/var/spool/cyrus|/var/lib/cyrus|sasldb)"'
 deb_check "postrm purge: files the purge request and activates the module trigger" \

@@ -97,9 +97,35 @@ function spam_installed()
     return FALSE;
 }
 
+/*
+ * El cron de Debian ignora los archivos de /etc/cron.d cuyo nombre tiene punto (nomenclatura de
+ * run-parts, [A-Za-z0-9_-]+): el nombre sin punto es el vigente.
+ */
 function spam_cron_path()
 {
-    return email_path('spam_cron', '/etc/cron.d/checkSpamFolder.cron');
+    return email_path('spam_cron', '/etc/cron.d/tlania-checkspamfolder');
+}
+
+/** Nombre de versiones anteriores, que el cron nunca ejecutó. */
+function spam_legacy_cron_path()
+{
+    return email_path('spam_cron_legacy', dirname(spam_cron_path()).'/checkSpamFolder.cron');
+}
+
+/*
+ * Migra el archivo con el nombre anterior al vigente conservando contenido, modo y dueño
+ * (rename). Idempotente; si ya existe el vigente, el anterior sobra y se elimina.
+ */
+function spam_migrate_cron()
+{
+    $old = spam_legacy_cron_path();
+    $new = spam_cron_path();
+    if (!is_link($old) && !is_file($old)) return;
+    if (is_link($old) || file_exists($new) || is_link($new)) {
+        @unlink($old);
+        return;
+    }
+    @rename($old, $new);
 }
 
 /*
@@ -108,6 +134,7 @@ function spam_cron_path()
  */
 function spam_getdeleteperiod()
 {
+    spam_migrate_cron();
     $f = spam_cron_path();
     if (!is_file($f)) {
         print "0\n";
@@ -119,7 +146,7 @@ function spam_getdeleteperiod()
             return 0;
         }
     }
-    return spam_err('invalid or corrupted checkSpamFolder.cron');
+    return spam_err('invalid or corrupted spam cron file');
 }
 
 /** required_hits y rewrite_header Subject en local.cf, modificados in situ. */
@@ -174,6 +201,7 @@ function spam_enable(array $opts)
     $postfixUnit = email_unit('postfix');
 
     // Cron para la eliminación de mensajes de spam antiguos
+    spam_migrate_cron();
     $cron = spam_cron_path();
     if (!is_null($period)) {
         $content = "55 23 * * * root /usr/bin/php -q /usr/share/tlania/email/checkSpamFolder.php\n".

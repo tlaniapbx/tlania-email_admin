@@ -22,7 +22,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /*
- * Cron de root (/etc/cron.d/checkSpamFolder.cron, escrito por spamconfig):
+ * Cron de root (/etc/cron.d/tlania-checkspamfolder, escrito por spamconfig):
  * elimina los mensajes con más de DAYS (1-365) días de la carpeta Spam de cada cuenta,
  * como el admin de Cyrus por IMAP.
  * Uso: deleteSpam.php DAYS

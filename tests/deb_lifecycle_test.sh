@@ -264,12 +264,13 @@ check "reinstall: no conffile prompt, cyrus-common copies still unmodified" '[ "
 
 # --- remoción ---------------------------------------------------------------------------------
 echo "0 0 * * * root true" > /etc/cron.d/vacations
+echo "0 0 * * * root true" > /etc/cron.d/tlania-checkspamfolder
 echo "0 0 * * * root true" > /etc/cron.d/checkSpamFolder.cron
 runuser -u asterisk -- sqlite3 /var/www/db/email.db "create table if not exists w6_seed (v text); insert into w6_seed values ('keep');"
 dpkg -r "$P" > "$T/remove.log" 2>&1
 check "remove: package config-files" '[ "$(status)" = config-files ]'
 check "remove: menu gone" '[ "$(menu email_admin)" = 0 ]'
-check "remove: run-time crons deleted" '[ ! -e /etc/cron.d/vacations ] && [ ! -e /etc/cron.d/checkSpamFolder.cron ]'
+check "remove: run-time crons deleted" '[ ! -e /etc/cron.d/vacations ] && [ ! -e /etc/cron.d/tlania-checkspamfolder ] && [ ! -e /etc/cron.d/checkSpamFolder.cron ]'
 check "remove: diversions and Cyrus configuration kept" '[ "$(dpkg-divert --listpackage "$IMAPD")" = "$P" ] && [ "$(md5 "$IMAPD")" = "$i1" ]'
 check "remove: sasldb entry and mailbox kept" 'sasl_has && [ -f "$SEED/1." ]'
 check "remove: email.db and its rows kept" '[ "$(sqlite3 /var/www/db/email.db "select v from w6_seed")" = keep ]'

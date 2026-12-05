@@ -19,7 +19,7 @@ JAIL_MARKER='# Tlania webmail: written by tlania-webmail-config (tlania-email_ad
 
 case "$1" in
     remove)
-        rm -f /etc/cron.d/vacations /etc/cron.d/checkSpamFolder.cron
+        rm -f /etc/cron.d/vacations /etc/cron.d/tlania-checkspamfolder /etc/cron.d/checkSpamFolder.cron
         ;;
     purge)
         # cada desvío de este paquete: "diversion of <file> to <file>.cyrus-common by <pkg>"
