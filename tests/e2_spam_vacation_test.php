@@ -193,6 +193,8 @@ check($rc === 0 && $out === "30\n" && file_get_contents($cron) === $body, 'migra
 file_put_contents($legacy, "stale\n");
 list($rc, $out, $err) = run_sp(array('--getdeleteperiod'), spaths());
 check($rc === 0 && !file_exists($legacy) && file_get_contents($cron) === $body, 'current cron wins, stale legacy removed');
+file_put_contents($cron, "55 23 * * * root /usr/bin/php -q /usr/share/tlania/email/checkSpamFolder.php\n".
+    "59 23 * * * root /usr/bin/php -q /usr/share/tlania/email/deleteSpam.php 14\n");
 chmod($cron, 0644);
 
 // getdeleteperiod
