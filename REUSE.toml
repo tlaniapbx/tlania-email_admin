@@ -148,152 +148,21 @@ SPDX-FileCopyrightText = ["2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com
 SPDX-License-Identifier = "GPL-2.0-only"
 
 # Official Tlania logo and greca art: no per-asset license evidence (media-inventory MED-01); no license granted by this placeholder
-[[annotations]]
-path = [
-  "docs/images/cenefa-greca-escalonada-01.webp",
-  "docs/images/tlania-logo.webp",
-]
-precedence = "closest"
-SPDX-FileCopyrightText = ["Evert Daniel Romero Garrido (declared holder; creation not documented)"]
-SPDX-License-Identifier = "LicenseRef-Tlania-Unresolved"
-
 # Files with no header, notice or sidecar: license not determined (classes L/M); media and inherited UI images per media-inventory MED-12
 [[annotations]]
 path = [
-  ".github/ci/asroot",
-  ".github/ci/deb13.sh",
-  ".github/ci/deps",
-  ".github/ci/siblings",
-  ".github/workflows/deb13.yml",
-  ".gitignore",
-  ".gitleaks.toml",
-  "CONTRIBUTING.md",
-  "NOTICE",
-  "README.md",
-  "SECURITY.md",
-  "THIRD_PARTY.md",
-  "debian/changelog",
-  "debian/control",
-  "debian/copyright",
-  "debian/cyrus-imapd-tlania-email.conf",
-  "debian/rules",
-  "debian/source/format",
-  "debian/tlania-email-admin.install",
-  "debian/tlania-email-admin.links",
-  "debian/tlania-email-admin.lintian-overrides",
-  "debian/tlania-email-admin.postinst",
-  "debian/tlania-email-admin.postrm",
-  "debian/tlania-email-admin.prerm",
-  "debian/tlania-email-admin.tlania-email.sysusers",
-  "debian/tlania-email-admin.tlania-postfix-stats.service",
-  "debian/tlania-email-admin.tlania-postfix-stats.timer",
-  "debian/tlania-email-admin.tmpfiles",
-  "debian/tlania-email-admin.triggers",
-  "menu.xml",
   "module.conf",
-  "modules/antispam/help/en.hlp",
-  "modules/antispam/help/es.hlp",
-  "modules/antispam/help/uk.hlp",
-  "modules/antispam/images/email_antispam.png",
-  "modules/antispam/images/hlp_antispam.png",
-  "modules/antispam/images/hlp_antispam1.png",
-  "modules/antispam/images/hlp_antispam3.png",
-  "modules/antispam/images/hlp_antispam4.png",
-  "modules/antispam/images/hlp_antispam5.png",
-  "modules/antispam/images/uk_hlp_antispam.png",
-  "modules/antispam/images/uk_hlp_antispam1.png",
-  "modules/antispam/images/uk_hlp_antispam2.png",
-  "modules/antispam/images/uk_hlp_antispam3.png",
-  "modules/antispam/images/uk_hlp_antispam4.png",
   "modules/antispam/themes/default/css/onoff_switch.css",
-  "modules/antispam/themes/default/form.tpl",
-  "modules/antispam/themes/default/js/javascript.js",
   "modules/antispam/themes/default/js/onoff_switch.js",
-  "modules/email_accounts/help/en.hlp",
-  "modules/email_accounts/help/es.hlp",
-  "modules/email_accounts/help/uk.hlp",
-  "modules/email_accounts/images/hlp_email_account_new.png",
-  "modules/email_accounts/images/hlp_email_account_view.png",
-  "modules/email_accounts/images/hlp_email_accounts_list.png",
-  "modules/email_accounts/images/uk_hlp_email_account_new.png",
-  "modules/email_accounts/images/uk_hlp_email_account_view.png",
-  "modules/email_accounts/images/uk_hlp_email_accounts_list.png",
-  "modules/email_accounts/themes/default/accounts_filter.tpl",
-  "modules/email_accounts/themes/default/edit_quota.tpl",
-  "modules/email_accounts/themes/default/form_account.tpl",
-  "modules/email_accounts/themes/default/js/javascript.js",
-  "modules/email_domains/help/en.hlp",
-  "modules/email_domains/help/es.hlp",
-  "modules/email_domains/help/uk.hlp",
-  "modules/email_domains/images/email_domains.png",
-  "modules/email_domains/images/hlp_email_domains.png",
-  "modules/email_domains/images/hlp_email_domains_create.png",
-  "modules/email_domains/images/hlp_email_domains_view_del.png",
-  "modules/email_domains/images/uk_hlp_email_domains.png",
-  "modules/email_domains/images/uk_hlp_email_domains_create.png",
-  "modules/email_domains/images/uk_hlp_email_domains_view_del.png",
-  "modules/email_domains/themes/default/form_domain.tpl",
-  "modules/email_list/help/en.hlp",
-  "modules/email_list/help/es.hlp",
-  "modules/email_list/help/uk.hlp",
-  "modules/email_list/images/email.png",
-  "modules/email_list/images/hlp_email_list.png",
-  "modules/email_list/images/hlp_list_member.png",
-  "modules/email_list/images/hlp_new_email_list1.png",
-  "modules/email_list/images/hlp_new_email_list2.png",
-  "modules/email_list/images/hlp_new_list_member.png",
-  "modules/email_list/images/hlp_remove_list_member.png",
-  "modules/email_list/images/uk_hlp_email_list.png",
-  "modules/email_list/images/uk_hlp_list_member.png",
-  "modules/email_list/images/uk_hlp_new_email_list1.png",
-  "modules/email_list/images/uk_hlp_new_list_member.png",
-  "modules/email_list/images/uk_hlp_remove_list_member.png",
-  "modules/email_list/themes/default/filter.tpl",
-  "modules/email_list/themes/default/view_members.tpl",
-  "modules/email_relay/help/en.hlp",
-  "modules/email_relay/help/es.hlp",
-  "modules/email_relay/help/uk.hlp",
-  "modules/email_relay/images/hlp_email_relay.png",
-  "modules/email_relay/images/uk_hlp_email_relay.png",
-  "modules/email_relay/themes/default/form_relay.tpl",
-  "modules/email_stats/help/en.hlp",
-  "modules/email_stats/help/es.hlp",
-  "modules/email_stats/help/uk.hlp",
-  "modules/email_stats/images/hlp_email_stats.png",
-  "modules/email_stats/images/uk_hlp_email_stats.png",
-  "modules/email_stats/themes/default/form.tpl",
   "modules/email_stats/themes/default/js/javascript.js",
-  "modules/remote_smtp/help/en.hlp",
-  "modules/remote_smtp/help/es.hlp",
-  "modules/remote_smtp/help/uk.hlp",
-  "modules/remote_smtp/images/hlp_remote-smtp.png",
-  "modules/remote_smtp/images/uk_hlp_remote-smtp.png",
   "modules/remote_smtp/themes/default/css/onoff_switch.css",
-  "modules/remote_smtp/themes/default/form.tpl",
   "modules/remote_smtp/themes/default/js/onoff_switch.js",
-  "modules/remote_smtp/themes/default/js/remote.js",
-  "modules/userlist/plugins/webmail/tpl/new_webmail.tpl",
-  "modules/vacations/help/en.hlp",
-  "modules/vacations/help/es.hlp",
-  "modules/vacations/help/uk.hlp",
-  "modules/vacations/images/hlp_vacations.png",
-  "modules/vacations/images/uk_hlp_vacations.png",
-  "modules/vacations/themes/default/emailsGrid.tpl",
-  "modules/vacations/themes/default/filterEmailGrid.tpl",
-  "modules/vacations/themes/default/form.tpl",
-  "modules/vacations/themes/default/js/jquery.javascript.js",
-  "setup/db/db.info",
-  "setup/db/install/email/1_schema.sql",
-  "setup/db/update/email/version_sql/1_2.0.4-13_2.0.4-14.sql",
-  "setup/db/update/email/version_sql/2_2.0.4-17_2.2.0-1.sql",
-  "setup/db/update/email/version_sql/3_2.2.0-3_2.2.0-4.sql",
   "setup/etc/apache2/conf-available/zz-tlania-webmail.conf",
   "setup/etc/logrotate.d/tlania-webmail",
   "setup/etc/spamassassin/tlania-network-tests.cf",
   "setup/usr/lib/systemd/roundcube-tlania-webmail.conf",
   "setup/usr/lib/tlania-email/imapd.settings",
   "setup/usr/lib/tlania-email/postfix-main.settings",
-  "setup/usr/lib/tlania-email/spamfilter.sh",
   "setup/usr/lib/tlania-email/tlania-email-config",
   "setup/usr/lib/tlania-email/tlania-webmail-config",
   "setup/usr/share/tlania/email/checkSpamFolder.php",
@@ -329,7 +198,6 @@ path = [
   "tests/lab/roundcube_onerun_upgrade_lab.sh",
   "tests/lang_es_coverage_test.php",
   "tests/no_external_endpoints_test.sh",
-  "tests/no_issabel/keep.txt",
   "tests/no_issabel/no_issabel_check.py",
   "tests/no_issabel_test.sh",
 ]
@@ -360,3 +228,181 @@ path = [
 precedence = "closest"
 SPDX-FileCopyrightText = "2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>"
 SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# --- UL-058, decisión del propietario D-A (2026-12-04): texto heredado de IssabelFoundation/email_admin (master,
+# da1e8fe) sin aviso propio, idénticos a un archivo del historial del origen. Concesión del origen: README.md:22,
+# «GPLv2 or Later» («either version 2 of the License, or (at your option) any later version»). Registro:
+# tlania-distro docs/legal/LICENSE-POLICY.md, sección 6.
+[[annotations]]
+path = [
+  "modules/antispam/help/en.hlp",
+  "modules/antispam/help/uk.hlp",
+  "modules/email_accounts/themes/default/accounts_filter.tpl",
+  "modules/email_list/themes/default/filter.tpl",
+  "modules/email_list/themes/default/view_members.tpl",
+  "modules/email_stats/help/uk.hlp",
+  "modules/remote_smtp/help/en.hlp",
+  "modules/remote_smtp/help/uk.hlp",
+  "modules/userlist/plugins/webmail/tpl/new_webmail.tpl",
+  "modules/vacations/help/en.hlp",
+  "modules/vacations/help/uk.hlp",
+  "modules/vacations/themes/default/filterEmailGrid.tpl",
+  "modules/vacations/themes/default/form.tpl",
+  "setup/db/db.info",
+  "setup/db/install/email/1_schema.sql",
+  "setup/db/update/email/version_sql/1_2.0.4-13_2.0.4-14.sql",
+  "setup/db/update/email/version_sql/2_2.0.4-17_2.2.0-1.sql",
+  "setup/db/update/email/version_sql/3_2.2.0-3_2.2.0-4.sql",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "Issabel Foundation and contributors"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# --- UL-058, decisión del propietario D-A (2026-12-04): texto heredado de IssabelFoundation/email_admin (master,
+# da1e8fe) sin aviso propio, con cambios de Tlania (titular adicional con los años de sus commits). Concesión del
+# origen: README.md:22, «GPLv2 or Later» («either version 2 of the License, or (at your option) any later
+# version»). Registro: tlania-distro docs/legal/LICENSE-POLICY.md, sección 6.
+[[annotations]]
+path = [
+  "README.md",
+  "menu.xml",
+  "modules/antispam/help/es.hlp",
+  "modules/antispam/themes/default/form.tpl",
+  "modules/antispam/themes/default/js/javascript.js",
+  "modules/email_accounts/help/en.hlp",
+  "modules/email_accounts/help/es.hlp",
+  "modules/email_accounts/help/uk.hlp",
+  "modules/email_accounts/themes/default/edit_quota.tpl",
+  "modules/email_accounts/themes/default/form_account.tpl",
+  "modules/email_accounts/themes/default/js/javascript.js",
+  "modules/email_domains/help/en.hlp",
+  "modules/email_domains/help/es.hlp",
+  "modules/email_domains/help/uk.hlp",
+  "modules/email_domains/themes/default/form_domain.tpl",
+  "modules/email_list/help/en.hlp",
+  "modules/email_list/help/es.hlp",
+  "modules/email_list/help/uk.hlp",
+  "modules/email_relay/help/en.hlp",
+  "modules/email_relay/help/es.hlp",
+  "modules/email_relay/help/uk.hlp",
+  "modules/email_relay/themes/default/form_relay.tpl",
+  "modules/email_stats/help/en.hlp",
+  "modules/email_stats/help/es.hlp",
+  "modules/email_stats/themes/default/form.tpl",
+  "modules/remote_smtp/help/es.hlp",
+  "modules/remote_smtp/themes/default/form.tpl",
+  "modules/remote_smtp/themes/default/js/remote.js",
+  "modules/vacations/help/es.hlp",
+  "modules/vacations/themes/default/emailsGrid.tpl",
+  "modules/vacations/themes/default/js/jquery.javascript.js",
+  "setup/usr/lib/tlania-email/spamfilter.sh",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = ["Issabel Foundation and contributors", "2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>"]
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# --- UL-058, decisión del propietario D-C (2026-12-04): medios heredados de IssabelFoundation/email_admin
+# (master, da1e8fe) sin aviso propio, idénticos a un archivo del historial del origen. Concesión del origen:
+# README.md:22, «GPLv2 or Later» («either version 2 of the License, or (at your option) any later version»).
+# Registro: tlania-distro docs/legal/LICENSE-POLICY.md, sección 6.
+[[annotations]]
+path = [
+  "modules/antispam/images/email_antispam.png",
+  "modules/antispam/images/hlp_antispam.png",
+  "modules/antispam/images/hlp_antispam1.png",
+  "modules/antispam/images/hlp_antispam3.png",
+  "modules/antispam/images/hlp_antispam4.png",
+  "modules/antispam/images/hlp_antispam5.png",
+  "modules/antispam/images/uk_hlp_antispam.png",
+  "modules/antispam/images/uk_hlp_antispam1.png",
+  "modules/antispam/images/uk_hlp_antispam2.png",
+  "modules/antispam/images/uk_hlp_antispam3.png",
+  "modules/antispam/images/uk_hlp_antispam4.png",
+  "modules/email_accounts/images/hlp_email_account_new.png",
+  "modules/email_accounts/images/hlp_email_account_view.png",
+  "modules/email_accounts/images/hlp_email_accounts_list.png",
+  "modules/email_accounts/images/uk_hlp_email_account_new.png",
+  "modules/email_accounts/images/uk_hlp_email_account_view.png",
+  "modules/email_accounts/images/uk_hlp_email_accounts_list.png",
+  "modules/email_domains/images/email_domains.png",
+  "modules/email_domains/images/hlp_email_domains.png",
+  "modules/email_domains/images/hlp_email_domains_create.png",
+  "modules/email_domains/images/hlp_email_domains_view_del.png",
+  "modules/email_domains/images/uk_hlp_email_domains.png",
+  "modules/email_domains/images/uk_hlp_email_domains_create.png",
+  "modules/email_domains/images/uk_hlp_email_domains_view_del.png",
+  "modules/email_list/images/email.png",
+  "modules/email_list/images/hlp_email_list.png",
+  "modules/email_list/images/hlp_list_member.png",
+  "modules/email_list/images/hlp_new_email_list1.png",
+  "modules/email_list/images/hlp_new_email_list2.png",
+  "modules/email_list/images/hlp_new_list_member.png",
+  "modules/email_list/images/hlp_remove_list_member.png",
+  "modules/email_list/images/uk_hlp_email_list.png",
+  "modules/email_list/images/uk_hlp_list_member.png",
+  "modules/email_list/images/uk_hlp_new_email_list1.png",
+  "modules/email_list/images/uk_hlp_new_list_member.png",
+  "modules/email_list/images/uk_hlp_remove_list_member.png",
+  "modules/email_relay/images/hlp_email_relay.png",
+  "modules/email_relay/images/uk_hlp_email_relay.png",
+  "modules/email_stats/images/hlp_email_stats.png",
+  "modules/email_stats/images/uk_hlp_email_stats.png",
+  "modules/remote_smtp/images/hlp_remote-smtp.png",
+  "modules/remote_smtp/images/uk_hlp_remote-smtp.png",
+  "modules/vacations/images/hlp_vacations.png",
+  "modules/vacations/images/uk_hlp_vacations.png",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "Issabel Foundation and contributors"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# --- UL-058, decisión del propietario D-B (2026-12-04): historial solo de Tlania. Cada archivo se comparó con
+# todo el historial de IssabelFoundation/email_admin (master, da1e8fe) por contenido, ruta, nombre y similitud de
+# texto >= 0.6 sin encontrar contraparte. Licencia del repositorio y titular de Tlania. Registro: tlania-distro
+# docs/legal/LICENSE-POLICY.md, sección 6.
+[[annotations]]
+path = [
+  ".github/ci/asroot",
+  ".github/ci/deb13.sh",
+  ".github/ci/deps",
+  ".github/ci/siblings",
+  ".github/workflows/deb13.yml",
+  ".gitignore",
+  ".gitleaks.toml",
+  "CONTRIBUTING.md",
+  "NOTICE",
+  "SECURITY.md",
+  "THIRD_PARTY.md",
+  "debian/changelog",
+  "debian/control",
+  "debian/copyright",
+  "debian/cyrus-imapd-tlania-email.conf",
+  "debian/rules",
+  "debian/source/format",
+  "debian/tlania-email-admin.install",
+  "debian/tlania-email-admin.links",
+  "debian/tlania-email-admin.lintian-overrides",
+  "debian/tlania-email-admin.postinst",
+  "debian/tlania-email-admin.postrm",
+  "debian/tlania-email-admin.prerm",
+  "debian/tlania-email-admin.tlania-email.sysusers",
+  "debian/tlania-email-admin.tlania-postfix-stats.service",
+  "debian/tlania-email-admin.tlania-postfix-stats.timer",
+  "debian/tlania-email-admin.tmpfiles",
+  "debian/tlania-email-admin.triggers",
+  "tests/no_issabel/keep.txt",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# --- UL-058, decisión del propietario D-D (2026-12-04): logotipo y arte de grecas de Tlania (MED-01). Registro:
+# tlania-distro docs/legal/LICENSE-POLICY.md, sección 6.
+[[annotations]]
+path = [
+  "docs/images/cenefa-greca-escalonada-01.webp",
+  "docs/images/tlania-logo.webp",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>"
+SPDX-License-Identifier = "CC-BY-SA-4.0"
