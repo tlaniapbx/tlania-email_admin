@@ -14,7 +14,7 @@
             <div>
                 <p style="margin: 0px;">
                     <label for="amount">{$level}:</label>
-                    <span id="amount" name="amount" style="border:0; color:#f6931f; font-weight:bold;"></span>
+                    <span id="amount" name="amount" style="border:0; color:var(--tl-gold-text, #8a5a00); font-weight:bold;"></span>
                 </p>
                 <div id="slider-range-max"></div>
             </div>
