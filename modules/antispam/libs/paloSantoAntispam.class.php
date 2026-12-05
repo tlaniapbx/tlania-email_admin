@@ -154,6 +154,8 @@ class paloSantoAntispam {
         return $this->_spamconfig(array('--disablespamfilter'));
     }
 
+    /* Con $header NULL (política «Capturar Spam») solo se guarda el nivel y el texto del asunto
+       guardado queda como está. */
     function changeFileLocal($level, $header)
     {
         $this->errMsg = '';
@@ -161,12 +163,20 @@ class paloSantoAntispam {
             $this->errMsg = _tr('Invalid spam level');
             return FALSE;
         }
-        if (!is_string($header) || $header === '' || !paloEmail::valid('header_text', $header)) {
-            $this->errMsg = _tr('Invalid rewrite header');
-            return FALSE;
+        $args = array('--setlevelheader', '--requiredhits', $level);
+        if (!is_null($header)) {
+            if (!is_string($header) || trim($header) === '') {
+                $this->errMsg = _tr('Subject text is required with Mark Subject');
+                return FALSE;
+            }
+            if (!paloEmail::valid('header_text', $header)) {
+                $this->errMsg = _tr('Invalid subject text');
+                return FALSE;
+            }
+            $args[] = '--headersubject';
+            $args[] = $header;
         }
-        $r = $this->_spamconfig(array('--setlevelheader',
-            '--requiredhits', $level, '--headersubject', $header));
+        $r = $this->_spamconfig($args);
         if (!$r && !$this->unavailable)
             $this->errMsg .= ' '._tr('The command failed when attempting to change the header');
         return $r;
