@@ -21,9 +21,10 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /*
- * The Spanish message shown when the vacation auto-reply is switched off read "desabilitado", a spelling
- * mistake for "deshabilitado" (found while writing the web manual). The language file must not carry it.
- * Usage: php tests/vacations_message_test.php
+ * El mensaje en español que se muestra al apagar la respuesta automática de vacaciones decía
+ * «desabilitado», una falta de ortografía de «deshabilitado» (se detectó al redactar el manual web).
+ * El archivo de idioma no debe conservarla.
+ * Uso: php tests/vacations_message_test.php
  */
 $failures = 0;
 function check($name, $ok, $detail = '')

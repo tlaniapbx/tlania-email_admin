@@ -119,7 +119,7 @@ list($rc, $out, $err) = run_sp(array('--setlevelheader', '--requiredhits', '4', 
 check($rc === 0 && file_get_contents("$tmp/local.cf") === "report_safe 0\n#required_hits 3\nrequired_hits 4\nrewrite_header Subject *SPAM*\n",
     'missing keys appended, comments untouched');
 
-// sin --headersubject (política «Capturar Spam»): solo cambia required_hits; rewrite_header queda igual (T3-37)
+// sin --headersubject (política «Capturar Spam»): solo cambia required_hits; rewrite_header queda igual
 file_put_contents("$tmp/local.cf", $orig);
 fixtures(array());
 list($rc, $out, $err) = run_sp(array('--setlevelheader', '--requiredhits', '8'), spaths());

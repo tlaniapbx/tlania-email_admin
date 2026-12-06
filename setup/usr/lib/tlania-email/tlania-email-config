@@ -256,7 +256,7 @@ submission_apply() {
     grep -Eq '^submission[[:space:]]+inet[[:space:]]' "$MASTER_CF" && return 0
     tmp=$(mktemp "$MASTER_CF.XXXXXX") || { err "mktemp for $MASTER_CF failed"; return 1; }
     { cat "$MASTER_CF"; cat <<'EOF'
-# Tlania: authenticated mail submission (STARTTLS, mailbox user@domain and password)
+# Tlania: envío autenticado de correo (STARTTLS; el usuario es el buzón usuario@dominio y su contraseña)
 submission inet n       -       n       -       -       smtpd
   -o syslog_name=postfix/submission
   -o smtpd_tls_security_level=encrypt
