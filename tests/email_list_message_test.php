@@ -21,11 +21,12 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /*
- * The Mailing Lists page tells the user that the lists are not available because Mailman is not
- * packaged. The message named "EL10", an operating system Tlania does not run on (it is Debian 13),
- * which confuses the administrator (found while writing the web manual). The message must not name
- * an operating system, and the language files must carry the same key as index.php.
- * Usage: php tests/email_list_message_test.php
+ * La página de listas de correo avisa que las listas no están disponibles porque Mailman no viene
+ * empaquetado. El mensaje mencionaba «EL10», un sistema operativo en el que Tlania no se ejecuta (usa
+ * Debian 13), lo que confundía a quien administra la central (se detectó al redactar el manual web).
+ * El mensaje no debe nombrar ningún sistema operativo, y los archivos de idioma deben tener la misma
+ * clave que index.php.
+ * Uso: php tests/email_list_message_test.php
  */
 $failures = 0;
 function check($name, $ok, $detail = '')
