@@ -59,5 +59,6 @@ $arrLangModule=array(
 "Failed to update the remote SMTP configuration" => "No se pudo actualizar la configuración de SMTP remoto",
 "Switch on" => "Sí",
 "Switch off" => "No",
+"no stored password for this user" => "Escriba la contraseña: no hay ninguna guardada para este usuario",
 );
 ?>
