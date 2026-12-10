@@ -54,9 +54,7 @@ $paths = array(
     'postconf'        => "$E3_BIN/postconf",
     'postmap'         => "$E3_BIN/postmap",
     'systemctl'       => "$E3_BIN/systemctl",
-    'make_dummy_cert' => "$E3_BIN/make-dummy-cert",
     'sasl_dir'        => "$etc/sasl",
-    'tls_dir'         => "$etc/tls",
 );
 
 function rs($args, $stdin = '', $env = array())
@@ -116,8 +114,9 @@ check(isset($s['smtp_tls_security_level']) && $s['smtp_tls_security_level'] === 
 check(!isset($s['smtp_use_tls']), 'obsolete smtp_use_tls is not set');
 $x = array_values(array_filter(e3_calls_of('postconf'), function ($c) { return $c['argv'][1] === '-X'; }));
 check(count($x) == 1 && $x[0]['argv'] === array('postconf', '-X', 'smtp_use_tls'), 'obsolete smtp_use_tls removed with postconf -X');
-$mdc = e3_calls_of('make-dummy-cert');
-check(count($mdc) == 1 && $mdc[0]['argv'] === array('make-dummy-cert', "$etc/tls/tlscer.crt"), 'make-dummy-cert creates the TLS certificate (argv)');
+check(isset($s['smtp_tls_CAfile']) && $s['smtp_tls_CAfile'] === '/etc/ssl/certs/ca-certificates.crt',
+    'TLS on: smtp_tls_CAfile is the Debian system CA bundle');
+check(count(e3_calls_of('make-dummy-cert')) == 0 && !file_exists("$etc/tls"), 'TLS on: no self-signed certificate is generated');
 $sc = e3_calls_of('systemctl');
 check(count($sc) == 1 && $sc[0]['argv'] === array('systemctl', 'reload-or-restart', 'postfix.service'), 'postfix reloaded with systemctl argv');
 $rows = db_rows($db);
@@ -139,10 +138,11 @@ check($rc === 1 && strpos($err, 'no stored password') !== FALSE
 list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp2.example.com', '--user', 'bob@example.com', '--keep-password', '--password-stdin'), "x\n");
 check($rc === 1, '--keep-password and --password-stdin together are refused');
 
-// Una segunda ejecución no recrea un certificado existente
+// Una segunda ejecución conserva el mismo paquete de autoridades
 list($rc) = rs(array('--enableremote', '--relay', 'smtp.example.com', '--port', '587',
     '--user', 'bob@example.com', '--password-stdin', '--tls'), $secret);
-check($rc === 0 && count(e3_calls_of('make-dummy-cert')) == 0, 'existing TLS certificate is kept');
+$s = postconf_settings();
+check($rc === 0 && $s['smtp_tls_CAfile'] === '/etc/ssl/certs/ca-certificates.crt', 'second TLS run keeps the system CA bundle');
 
 // ------------------------------------------------ disable
 fresh_db($db);
@@ -151,6 +151,8 @@ check($rc === 0, 'disable succeeds (rc='.$rc.', err='.trim($err).')');
 $s = postconf_settings();
 check(isset($s['relayhost']) && $s['relayhost'] === '' && $s['smtp_sasl_auth_enable'] === 'no' && $s['smtp_sasl_password_maps'] === '', 'disable clears relayhost and SASL');
 check(@file_get_contents("$etc/sasl/passwd") === '', 'disable empties sasl/passwd');
+check($s['smtp_tls_CAfile'] === '' && $s['smtp_tls_security_level'] === 'may',
+    'disable leaves the previous TLS settings (empty smtp_tls_CAfile, security level may)');
 check(db_rows($db)['status'] === 'off', 'status off in email.db');
 
 // ------------------------------------------------ hostile input

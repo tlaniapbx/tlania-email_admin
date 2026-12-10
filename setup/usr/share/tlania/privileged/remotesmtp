@@ -63,9 +63,9 @@ function rs_path($key)
         'postconf'        => '/usr/sbin/postconf',
         'postmap'         => '/usr/sbin/postmap',
         'systemctl'       => '/usr/bin/systemctl',
-        'make_dummy_cert' => '/usr/bin/make-dummy-cert',
         'sasl_dir'        => '/etc/postfix/sasl',
-        'tls_dir'         => '/etc/postfix/tls',
+        // paquete de autoridades del sistema (ca-certificates de Debian)
+        'ca_bundle'       => '/etc/ssl/certs/ca-certificates.crt',
     );
     if (isset($GLOBALS['TLANIA_PRIV_PATHS']) && array_key_exists($key, $GLOBALS['TLANIA_PRIV_PATHS']))
         return $GLOBALS['TLANIA_PRIV_PATHS'][$key];
@@ -304,7 +304,8 @@ function rs_postfix_settings($bEnableRemote, $sRelay, $iPort, $bAuth, $bTLS)
             if ($bEnableRemote) {
                 $p['smtp_tls_security_level'] = 'encrypt';
                 $p['smtp_tls_note_starttls_offer'] = 'yes';
-                $p['smtp_tls_CAfile'] = rs_path('tls_dir').'/tlscer.crt';
+                // el certificado del servidor remoto se comprueba con las autoridades del sistema
+                $p['smtp_tls_CAfile'] = rs_path('ca_bundle');
                 $p['smtpd_tls_received_header'] = 'yes';
                 $p['smtp_sasl_security_options'] = 'noanonymous';
             } else {
@@ -352,22 +353,6 @@ function rs_apply($bEnableRemote, $sRelay, $iPort, $sUser, $sPass, $bTLS)
     }
 
     $ok = rs_write_sasl_map($bAuth ? "$sRelay:$iPort $sUser:$sPass\n" : '');
-
-    if ($ok && $bAuth && $bTLS) {
-        $dir = rs_path('tls_dir');
-        if (!is_file("$dir/tlscer.crt")) {
-            if (is_link($dir) || (!is_dir($dir) && !@mkdir($dir, 0755))) {
-                fwrite(STDERR, "ERR: cannot create $dir\n");
-                $ok = FALSE;
-            } else {
-                list($rc, $out) = rs_run(array('make_dummy_cert', "$dir/tlscer.crt"));
-                if ($rc != 0) {
-                    fwrite(STDERR, "ERR: failed to create the TLS certificate: $out\n");
-                    $ok = FALSE;
-                }
-            }
-        }
-    }
 
     if ($ok) {
         $cmd = array('postconf', '-e');
