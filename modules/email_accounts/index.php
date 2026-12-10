@@ -402,6 +402,8 @@ function saveAccount($smarty, $module_name, $local_templates_dir, &$pDB, $arrCon
                                 $arrErrorAccounts[] = $data[0]."@$domain : "._tr("Wrong format for username");
                             elseif (is_array($arrAccount) && count($arrAccount)>0 )
                                 $arrErrorAccounts[] = $data[0]."@$domain : "._tr("The e-mail address already exists");
+                            elseif (!emailAccountsPasswordLongEnough((string)$data[1]))
+                                $arrErrorAccounts[] = $data[0]."@$domain : "._tr("The password must have at least 8 characters");
                             else{
                                 if(saveOneAccount($smarty, $pDB, true)){
                                     if($quotaIsTooGreat)
@@ -455,6 +457,13 @@ function saveAccount($smarty, $module_name, $local_templates_dir, &$pDB, $arrCon
         else
             return viewDetailAccount($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
     }
+}
+
+// Contraseña de cuenta de correo: al menos 8 caracteres (al crear la cuenta o cambiar la contraseña)
+function emailAccountsPasswordLongEnough($password)
+{
+    $n = function_exists('mb_strlen') ? mb_strlen($password, 'UTF-8') : strlen($password);
+    return $n >= 8;
 }
 
 function saveOneAccount($smarty, &$pDB, $isFromFile)
@@ -515,6 +524,12 @@ function saveOneAccount($smarty, &$pDB, $isFromFile)
                 $smarty->assign("mb_title", _tr("Error"));
                 $smarty->assign("mb_message", _tr("The passwords don't match"));
 
+            $content = false;
+        }elseif($password1 != "" && !emailAccountsPasswordLongEnough((string)$password1)){
+            if(!$isFromFile){
+                $smarty->assign("mb_title", _tr("Error"));
+                $smarty->assign("mb_message", _tr("The password must have at least 8 characters"));
+            }
             $content = false;
         }else{
             if(getParameter("save")){

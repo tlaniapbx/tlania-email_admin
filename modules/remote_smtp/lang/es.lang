@@ -50,6 +50,7 @@ $arrLangModule=array(
 "TLS Enable" => "Habilitar TLS",
 "Ex" => "Ej",
 "Failed to connect to server" => "Falló la conexión con el servidor",
+"Could not connect to %s" => "No se pudo conectar con %s",
 "Failed to send hello command" => "Falló al enviar el comando HELLO",
 "Failed to start TLS" => "Falló al inciar TLS",
 "Authenticate not accepted from server" => "Autenticación no aceptada desde el servidor",

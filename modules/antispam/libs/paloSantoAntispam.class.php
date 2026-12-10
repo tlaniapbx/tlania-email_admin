@@ -92,7 +92,36 @@ class paloSantoAntispam {
         $ret = paloEmail::runCommand(
             array(self::SYSTEMCTL, 'is-active', '--quiet', $unit),
             NULL, $output);
-        return ($ret == 0);
+        return ($ret == 0) && $this->isPostfixFiltering();
+    }
+
+    /**
+     * TRUE cuando master.cf entrega el correo a SpamAssassin: el servicio smtp/inet lleva
+     * "-o content_filter=spamfilter:..." y existe el servicio spamfilter/unix (los dos los
+     * escribe spamconfig --enablespamfilter). Con spamd activo pero sin ese filtro el correo
+     * no se revisa, así que el estado debe mostrarse como apagado.
+     */
+    function isPostfixFiltering()
+    {
+        $lines = is_readable($this->fileMaster) ? @file($this->fileMaster, FILE_IGNORE_NEW_LINES) : FALSE;
+        if (!is_array($lines)) return FALSE;
+        // líneas lógicas: una línea que empieza con espacio continúa la anterior; '#' es comentario
+        $entries = array();
+        foreach ($lines as $line) {
+            $t = trim($line);
+            if ($t === '' || $t[0] === '#') continue;
+            if (ctype_space($line[0]) && count($entries) > 0) $entries[count($entries) - 1] .= ' '.$t;
+            else $entries[] = $t;
+        }
+        $filter = $service = FALSE;
+        foreach ($entries as $e) {
+            $f = preg_split('/\s+/', $e);
+            if (count($f) < 2) continue;
+            if ($f[0] === 'spamfilter' && $f[1] === 'unix') $service = TRUE;
+            if ($f[0] === 'smtp' && $f[1] === 'inet'
+                    && preg_match('/(^|\s)-o\s+content_filter=spamfilter:/', $e)) $filter = TRUE;
+        }
+        return $filter && $service;
     }
 
     function getValueRequiredHits()
