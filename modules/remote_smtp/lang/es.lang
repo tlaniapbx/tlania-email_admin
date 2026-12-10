@@ -60,5 +60,18 @@ $arrLangModule=array(
 "Switch on" => "Sí",
 "Switch off" => "No",
 "no stored password for this user" => "Escriba la contraseña: no hay ninguna guardada para este usuario",
+"port 465 uses implicit TLS and requires --tls" => "El puerto 465 usa TLS implícito (SMTPS): active «Habilitar TLS» o use el puerto 587 o 25",
+"Port 465 uses implicit TLS (SMTPS): turn on TLS Enable or use port 587 or 25" => "El puerto 465 usa TLS implícito (SMTPS): active «Habilitar TLS» o use el puerto 587 o 25",
+"The name %s could not be resolved (port %s); check the Domain field and the DNS" => "No se pudo resolver el nombre %s (puerto %s); revise el campo Dominio y el DNS",
+"The server %s refused the connection on port %s; check the port" => "El servidor %s rechazó la conexión en el puerto %s; revise el puerto",
+"The server %s did not answer on port %s within %s seconds; check the port or the firewall" => "El servidor %s no respondió en el puerto %s en %s segundos; revise el puerto o el cortafuegos",
+"Could not connect to %s on port %s" => "No se pudo conectar con %s en el puerto %s",
+"The TLS negotiation with %s on port %s failed" => "Falló la negociación TLS con %s en el puerto %s",
+"The certificate of %s (port %s) has expired" => "El certificado de %s (puerto %s) está vencido",
+"The certificate of %s (port %s) is not valid yet" => "El certificado de %s (puerto %s) todavía no es válido; revise la fecha y hora de este equipo",
+"The certificate of %s (port %s) was issued for another name" => "El certificado de %s (puerto %s) se emitió para otro nombre; escriba en Dominio el nombre que aparece en el certificado",
+"The certificate of %s (port %s) is signed by an unknown certificate authority" => "El certificado de %s (puerto %s) está firmado por una autoridad desconocida",
+"The server %s (port %s) did not offer STARTTLS" => "El servidor %s (puerto %s) no ofreció STARTTLS",
+"Leave empty to keep the stored password" => "Déjela vacía para conservar la contraseña guardada",
 );
 ?>

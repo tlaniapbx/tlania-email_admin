@@ -329,8 +329,66 @@ PHP;
     $_POST = array_merge($good, array('status' => 'on', 'relayhost' => '127.0.0.1', 'port' => '1',
         'user' => '', 'password' => '', 'remote_smtp_csrf' => $token));
     _moduleContent($sm, 'remote_smtp');
-    check(count($HELPER_CALLS) == 0 && $sm->vars['mb_message'] === 'Could not connect to 127.0.0.1',
-        'A-12: connection failure shows "Could not connect to <host>" without the PHP error text ('.$sm->vars['mb_message'].')');
+    check(count($HELPER_CALLS) == 0 && $sm->vars['mb_message'] === 'The server 127.0.0.1 refused the connection on port 1; check the port',
+        'SR-02: a refused connection names host and port, without the PHP error text ('.$sm->vars['mb_message'].')');
+    // SR-03: tras el error el formulario muestra lo que se escribió (estado Sí incluido), sin contraseña
+    $fd = $GLOBALS['FORM_DATA'];
+    check($fd['relayhost'] === '127.0.0.1' && $fd['port'] === '1' && $fd['status'] === 'on' && $fd['autentification'] === 'on'
+        && $fd['password'] === '', 'SR-03: after a failed check the form shows the typed values and status, no password');
+
+    // SR-01: 465 sin TLS se rechaza con un mensaje claro, sin probar la red ni llamar al helper
+    $typed = array('status' => 'on', 'SMTP_Server' => 'custom', 'relayhost' => 'relay.typed.example', 'port' => '465',
+        'user' => 'alice@example.com', 'password' => 'Typed#pw', 'autentification' => 'off');
+    $sm = new FakeSmarty();
+    $HELPER_CALLS = array();
+    $_POST = array_merge($good, $typed, array('remote_smtp_csrf' => $token));
+    $t = microtime(TRUE);
+    $html = _moduleContent($sm, 'remote_smtp');
+    check(count($HELPER_CALLS) == 0 && microtime(TRUE) - $t < 2
+        && $sm->vars['mb_message'] === 'Port 465 uses implicit TLS (SMTPS): turn on TLS Enable or use port 587 or 25',
+        'SR-01: port 465 with TLS off is refused at once with a clear message ('.$sm->vars['mb_message'].')');
+    $fd = $GLOBALS['FORM_DATA'];
+    check($fd['relayhost'] === 'relay.typed.example' && $fd['port'] === '465' && $fd['user'] === 'alice@example.com'
+        && $fd['status'] === 'on' && $fd['autentification'] === 'off',
+        'SR-03: the refused form keeps the typed host, port, user, TLS and status (not the stored smtp.example.com, status off)');
+    check($fd['password'] === '' && strpos(json_encode($fd).$html, 'Typed#pw') === FALSE, 'SR-03: the typed password is never echoed back');
+    // con el estado en No se puede guardar (desactivar) aunque el puerto sea 465 sin TLS
+    $sm = new FakeSmarty();
+    $HELPER_CALLS = array();
+    $_POST = array_merge($good, $typed, array('status' => 'off', 'remote_smtp_csrf' => $token));
+    _moduleContent($sm, 'remote_smtp');
+    check(count($HELPER_CALLS) == 1 && !in_array('--enableremote', $HELPER_CALLS[0][0], TRUE),
+        'SR-01: disabling with port 465 and TLS off is still saved');
+
+    // SR-03: un error de validación también conserva lo escrito
+    $sm = new FakeSmarty();
+    $_POST = array_merge($good, $typed, array('port' => '70000', 'remote_smtp_csrf' => $token));
+    _moduleContent($sm, 'remote_smtp');
+    $fd = $GLOBALS['FORM_DATA'];
+    check(strpos($sm->vars['mb_message'], 'Port') !== FALSE && $fd['port'] === '70000' && $fd['relayhost'] === 'relay.typed.example'
+        && $fd['status'] === 'on' && $fd['password'] === '', 'SR-03: after a validation error the typed values are shown again');
+    // ... y tras un rechazo del helper
+    paloSantoEmailRelay::$runner = function (array $argv, $stdin) { return array(1, array('ERR: failed')); };
+    $sm = new FakeSmarty();
+    $_POST = array_merge($good, $typed, array('status' => 'off', 'remote_smtp_csrf' => $token));
+    _moduleContent($sm, 'remote_smtp');
+    $fd = $GLOBALS['FORM_DATA'];
+    check($fd['relayhost'] === 'relay.typed.example' && $fd['user'] === 'alice@example.com' && $fd['password'] === '',
+        'SR-03: after a helper refusal the typed values are shown again');
+    paloSantoEmailRelay::$runner = function (array $argv, $stdin) {
+        $GLOBALS['HELPER_CALLS'][] = array($argv, $stdin);
+        return array(0, array());
+    };
+    // sin envío: se muestra la configuración guardada
+    $sm = new FakeSmarty();
+    $_POST = array();
+    _moduleContent($sm, 'remote_smtp');
+    check($GLOBALS['FORM_DATA']['relayhost'] === 'smtp.example.com' && $GLOBALS['FORM_DATA']['status'] === 'off',
+        'SR-03: a plain page load shows the stored configuration');
+    $f = createFieldForm();
+    check(isset($f['password']['INPUT_EXTRA_PARAM']['placeholder'])
+        && $f['password']['INPUT_EXTRA_PARAM']['placeholder'] === 'Leave empty to keep the stored password',
+        'SR-03: the empty password field explains that it keeps the stored password');
 
     // A-12: con el estado en No se guarda sin Dominio
     $sm = new FakeSmarty();
@@ -349,7 +407,10 @@ PHP;
     check(count($HELPER_CALLS) == 0 && strpos($sm->vars['mb_message'], 'Domain') !== FALSE,
         'A-12: status on with an empty Domain is still refused');
     $es = file_get_contents("$ROOT/modules/remote_smtp/lang/es.lang");
-    check(strpos($es, '"Could not connect to %s" => "No se pudo conectar con %s"') !== FALSE, 'A-12: es.lang translates the connection failure');
+    check(strpos($es, '"The server %s refused the connection on port %s; check the port" => "El servidor %s rechazó la conexión en el puerto %s; revise el puerto"') !== FALSE,
+        'SR-02: es.lang translates the refused connection');
+    check(preg_match('/^"Port 465 uses implicit TLS \(SMTPS\)[^"]*"\s*=>\s*"El puerto 465 usa TLS implícito[^"]*"/mu', $es) === 1,
+        'SR-01: es.lang translates the port 465 refusal');
     finish();
 }
 

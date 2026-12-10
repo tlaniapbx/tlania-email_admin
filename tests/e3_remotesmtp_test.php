@@ -80,6 +80,14 @@ function postconf_settings()
     return $r;
 }
 
+/** Las llamadas "postconf -X PARAM" como argv. */
+function postconf_removed()
+{
+    $r = array();
+    foreach (e3_calls_of('postconf') as $c) if (isset($c['argv'][1]) && $c['argv'][1] === '-X') $r[] = $c['argv'];
+    return $r;
+}
+
 function no_newline_in_argv()
 {
     foreach (e3_calls() as $c) foreach ($c['argv'] as $a) if (strpbrk($a, "\r\n") !== FALSE) return FALSE;
@@ -114,8 +122,9 @@ check(isset($s['smtp_sasl_auth_enable']) && $s['smtp_sasl_auth_enable'] === 'yes
 check(isset($s['smtp_sasl_password_maps']) && $s['smtp_sasl_password_maps'] === "lmdb:$etc/sasl/passwd", 'password map is lmdb:');
 check(isset($s['smtp_tls_security_level']) && $s['smtp_tls_security_level'] === 'encrypt', 'TLS required (smtp_tls_security_level=encrypt)');
 check(!isset($s['smtp_use_tls']), 'obsolete smtp_use_tls is not set');
-$x = array_values(array_filter(e3_calls_of('postconf'), function ($c) { return $c['argv'][1] === '-X'; }));
-check(count($x) == 1 && $x[0]['argv'] === array('postconf', '-X', 'smtp_use_tls'), 'obsolete smtp_use_tls removed with postconf -X');
+check(in_array(array('postconf', '-X', 'smtp_use_tls'), postconf_removed(), TRUE), 'obsolete smtp_use_tls removed with postconf -X');
+check(!isset($s['smtp_tls_wrappermode']) && in_array(array('postconf', '-X', 'smtp_tls_wrappermode'), postconf_removed(), TRUE),
+    'SR-01: STARTTLS on 587 sets no smtp_tls_wrappermode and removes a previous one');
 check(isset($s['smtp_tls_CAfile']) && $s['smtp_tls_CAfile'] === '/etc/ssl/certs/ca-certificates.crt',
     'TLS on: smtp_tls_CAfile is the Debian system CA bundle');
 check(count(e3_calls_of('make-dummy-cert')) == 0 && !file_exists("$etc/tls"), 'TLS on: no self-signed certificate is generated');
@@ -347,6 +356,57 @@ clearstatcache();
 check($rc === 1 && (fileperms("$E3_TMP/elsewhere2") & 0777) === 0700 && !file_exists("$E3_TMP/elsewhere2/passwd"),
     'A7D-06: enable refuses a symlinked sasl directory and does not change its target');
 unlink("$etc/sasl");
+
+// ------------------------------------------------ SR-01: puerto 465 (TLS implícito, SMTPS)
+$wrapX = array('postconf', '-X', 'smtp_tls_wrappermode');
+fresh_db($db);
+list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp.example.com', '--port', '465',
+    '--user', 'bob@example.com', '--password-stdin', '--tls'), "$secret\n");
+$s = postconf_settings();
+check($rc === 0 && isset($s['smtp_tls_wrappermode']) && ($s['smtp_tls_wrappermode'] ?? '') === 'yes'
+    && $s['smtp_tls_security_level'] === 'encrypt', 'SR-01: 465 with TLS writes smtp_tls_wrappermode=yes and encrypt', trim($err));
+check($s['relayhost'] === 'smtp.example.com:465'
+    && @file_get_contents("$etc/sasl/passwd") === "smtp.example.com:465 bob@example.com:$secret\n",
+    'SR-01: 465 relayhost and SASL map key are both host:465');
+check(!in_array($wrapX, postconf_removed(), TRUE), 'SR-01: 465 does not remove the wrapper mode it just set');
+check(db_rows($db)['port'] === '465' && db_rows($db)['autentification'] === 'on', 'SR-01: email.db keeps port 465 and TLS on');
+
+// 465 sin autenticación: también TLS implícito obligatorio
+list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp.example.com', '--port', '465', '--tls'));
+$s = postconf_settings();
+check($rc === 0 && ($s['smtp_tls_wrappermode'] ?? '') === 'yes' && $s['smtp_tls_security_level'] === 'encrypt',
+    'SR-01: 465 with TLS and no authentication also writes wrappermode=yes and encrypt', trim($err));
+
+// 465 -> 25 -> 465: cada guardado deja una configuración coherente
+list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp.example.com', '--port', '25',
+    '--user', 'bob@example.com', '--password-stdin', '--tls'), "$secret\n");
+$s = postconf_settings();
+check($rc === 0 && !isset($s['smtp_tls_wrappermode']) && in_array($wrapX, postconf_removed(), TRUE)
+    && $s['relayhost'] === 'smtp.example.com:25'
+    && @file_get_contents("$etc/sasl/passwd") === "smtp.example.com:25 bob@example.com:$secret\n",
+    'SR-01: switching 465 -> 25 removes smtp_tls_wrappermode and rekeys the SASL map', trim($err));
+list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp.example.com', '--port', '465',
+    '--user', 'bob@example.com', '--keep-password', '--tls'));
+$s = postconf_settings();
+check($rc === 0 && ($s['smtp_tls_wrappermode'] ?? '') === 'yes' && !in_array($wrapX, postconf_removed(), TRUE)
+    && @file_get_contents("$etc/sasl/passwd") === "smtp.example.com:465 bob@example.com:$secret\n",
+    'SR-01: switching 25 -> 465 sets the wrapper mode again', trim($err));
+
+// desactivar quita el parámetro
+list($rc, $out, $err) = rs(array('--relay', 'smtp.example.com', '--port', '465', '--user', 'bob@example.com', '--keep-password', '--tls'));
+$s = postconf_settings();
+check($rc === 0 && !isset($s['smtp_tls_wrappermode']) && in_array($wrapX, postconf_removed(), TRUE) && $s['relayhost'] === '',
+    'SR-01: disable removes smtp_tls_wrappermode', trim($err));
+
+// 465 sin TLS: rechazado, sin ejecutar nada
+fresh_db($db);
+list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp.example.com', '--port', '465'));
+check($rc === 1 && strpos($err, 'ERR: port 465 uses implicit TLS and requires --tls') !== FALSE && count(e3_calls()) == 0
+    && db_rows($db) === array('relayhost' => 'old.example.com', 'status' => 'on'),
+    'SR-01: enabling 465 without --tls is refused before any change');
+$esLang = (string)file_get_contents("$ROOT/modules/remote_smtp/lang/es.lang");
+check(preg_match('/"port 465 uses implicit TLS and requires --tls"\s*=>\s*"[^"]*465[^"]*TLS[^"]*"/u', $esLang) === 1,
+    'SR-01: the 465 refusal of the helper has a Spanish translation');
 
 // el postinst repara el directorio al actualizar el paquete
 $postinst = file_get_contents(__DIR__.'/../debian/tlania-email-admin.postinst');
