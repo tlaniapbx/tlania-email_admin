@@ -75,7 +75,7 @@ function pki_ca($name)
     return array($crt, $key);
 }
 
-/** Certificado de servidor firmado por $ca; $days < 0 lo crea ya vencido. */
+/** Certificado de servidor firmado por $ca; con $days = 0 vence en el instante en que se crea. */
 function pki_server($name, $ca, $ext, $days)
 {
     global $PKI;
@@ -93,7 +93,10 @@ function pki_server($name, $ca, $ext, $days)
 $ca = pki_ca('good');
 $caOther = pki_ca('other');
 $certGood = pki_server('good', $ca, 'v3_local', 30);
-$certExpired = pki_server('expired', $ca, 'v3_local', -2);
+// PHP 8.4 ya no acepta días negativos en openssl_csr_sign(): se firma con 0 días y se espera
+// a que pase ese instante para que el certificado esté vencido cuando se pruebe.
+$certExpired = pki_server('expired', $ca, 'v3_local', 0);
+sleep(2);
 $certOtherName = pki_server('othername', $ca, 'v3_other', 30);
 $certOtherCA = pki_server('otherca', $caOther, 'v3_local', 30);
 
