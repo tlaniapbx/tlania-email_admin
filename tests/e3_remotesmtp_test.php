@@ -55,6 +55,8 @@ $paths = array(
     'postmap'         => "$E3_BIN/postmap",
     'systemctl'       => "$E3_BIN/systemctl",
     'sasl_dir'        => "$etc/sasl",
+    // en las pruebas el "root" de /etc/postfix/sasl es el usuario que ejecuta la suite
+    'root_uid'        => getmyuid(),
 );
 
 function rs($args, $stdin = '', $env = array())
@@ -104,7 +106,7 @@ check(count($pm) == 1 && ($pm[0]['umask'] & 077) == 077, 'postmap runs with a pr
 check(@file_get_contents("$etc/sasl/passwd") === "smtp.example.com:587 bob@example.com:$secret\n", 'sasl/passwd holds relay:port user:password');
 clearstatcache();
 check((fileperms("$etc/sasl/passwd") & 0777) === 0600, 'sasl/passwd is 0600');
-check((fileperms("$etc/sasl") & 0777) === 0700, 'sasl directory is 0700');
+check((fileperms("$etc/sasl") & 0777) === 0755, 'A7D-06: a sasl directory created by the helper is 0755 (postfix reads smtpd.conf)');
 check((fileperms("$etc/sasl/passwd.lmdb") & 0777) === 0600, 'sasl/passwd.lmdb is 0600');
 $s = postconf_settings();
 check(isset($s['relayhost']) && $s['relayhost'] === 'smtp.example.com:587', 'postconf -e relayhost=host:port');
@@ -189,7 +191,7 @@ check((fileperms("$etc/sasl/passwd") & 0777) === 0600 && fileowner("$etc/sasl/pa
     'cycle: recreated sasl/passwd is 0600 and owned by the helper user');
 check((fileperms("$etc/sasl/passwd.lmdb") & 0777) === 0600 && fileowner("$etc/sasl/passwd.lmdb") === getmyuid(),
     'cycle: recreated sasl/passwd.lmdb is 0600 and owned by the helper user');
-check((fileperms("$etc/sasl") & 0777) === 0700, 'cycle: sasl directory stays 0700');
+check((fileperms("$etc/sasl") & 0777) === 0755, 'cycle: sasl directory stays 0755');
 $s = postconf_settings();
 check($s['smtp_sasl_password_maps'] === "lmdb:$etc/sasl/passwd", 'cycle: enable again sets the password map');
 
@@ -261,5 +263,94 @@ symlink("$E3_TMP/elsewhere", "$etc/sasl");
 list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp.example.com', '--user', 'bob', '--password-stdin'), 'pw');
 check($rc === 1 && !file_exists("$E3_TMP/elsewhere/passwd"), 'a symlinked sasl directory is refused');
 unlink("$etc/sasl");
+
+// ------------------------------------------------ A7D-06: modo del directorio sasl compartido
+function sasl_mode() { global $etc; clearstatcache(); return fileperms("$etc/sasl") & 07777; }
+function sasl_enable() { return rs(array('--enableremote', '--relay', 'smtp.example.com', '--user', 'bob', '--password-stdin'), 'pw'); }
+function sasl_disable() { return rs(array('--relay', '', '--port', '25')); }
+
+// un directorio ya existente con un modo razonable no se toca, ni al habilitar ni al deshabilitar
+fresh_db($db);
+mkdir("$etc/sasl", 0775);
+chmod("$etc/sasl", 0775);
+file_put_contents("$etc/sasl/smtpd.conf", "pwcheck_method: saslauthd\n");
+chmod("$etc/sasl/smtpd.conf", 0644);
+list($rc, $out, $err) = sasl_enable();
+clearstatcache();
+check($rc === 0 && sasl_mode() === 0775, 'A7D-06: enable leaves a pre-existing 0775 sasl directory untouched', trim($err));
+check((fileperms("$etc/sasl/passwd") & 0777) === 0600 && (fileperms("$etc/sasl/passwd.lmdb") & 0777) === 0600,
+    'A7D-06: passwd and passwd.lmdb stay 0600 inside a non-private directory');
+check((fileperms("$etc/sasl/smtpd.conf") & 0777) === 0644, 'A7D-06: smtpd.conf keeps its mode');
+list($rc, $out, $err) = sasl_disable();
+check($rc === 0 && sasl_mode() === 0775, 'A7D-06: disable leaves a 0775 sasl directory untouched', trim($err));
+
+// un directorio dejado en 0700 por una versión anterior se repara a 0755 al habilitar
+chmod("$etc/sasl", 0700);
+list($rc, $out, $err) = sasl_enable();
+check($rc === 0 && sasl_mode() === 0755, 'A7D-06: enable heals a root-owned 0700 sasl directory to 0755', trim($err));
+check((fileperms("$etc/sasl/passwd") & 0777) === 0600 && (fileperms("$etc/sasl/passwd.lmdb") & 0777) === 0600,
+    'A7D-06: after healing, passwd and passwd.lmdb are 0600');
+check((fileperms("$etc/sasl/smtpd.conf") & 0777) === 0644, 'A7D-06: healing does not touch the files inside');
+
+// ... y al deshabilitar
+chmod("$etc/sasl", 0700);
+list($rc, $out, $err) = sasl_disable();
+check($rc === 0 && sasl_mode() === 0755, 'A7D-06: disable heals a root-owned 0700 sasl directory to 0755', trim($err));
+chmod("$etc/sasl", 0750);
+list($rc, $out, $err) = sasl_disable();
+check($rc === 0 && sasl_mode() === 0755, 'A7D-06: disable heals a 0750 sasl directory (others cannot read) to 0755', trim($err));
+
+// ... y con --repair-sasl-dir (lo que ejecuta el postinst al actualizar el paquete)
+chmod("$etc/sasl", 0700);
+list($rc, $out, $err) = rs(array('--repair-sasl-dir'));
+check($rc === 0 && sasl_mode() === 0755 && count(e3_calls()) == 0,
+    'A7D-06: --repair-sasl-dir heals a 0700 sasl directory to 0755 and runs no program', trim($err));
+check((fileperms("$etc/sasl/smtpd.conf") & 0777) === 0644, 'A7D-06: --repair-sasl-dir does not touch the files inside');
+check(db_rows($db)['status'] === 'off', 'A7D-06: --repair-sasl-dir does not change email.db');
+chmod("$etc/sasl", 0775);
+list($rc) = rs(array('--repair-sasl-dir'));
+check($rc === 0 && sasl_mode() === 0775, 'A7D-06: --repair-sasl-dir leaves a sane 0775 directory untouched');
+list($rc, $out, $err) = rs(array('--repair-sasl-dir', '--relay', 'smtp.example.com'));
+check($rc === 1 && strpos($err, 'ERR: ') !== FALSE, 'A7D-06: --repair-sasl-dir takes no other option');
+
+// un directorio que no es de root no se toca
+chmod("$etc/sasl", 0700);
+$saved = $paths['root_uid'];
+$paths['root_uid'] = getmyuid() + 1;
+list($rc) = rs(array('--repair-sasl-dir'));
+check($rc === 0 && sasl_mode() === 0700, 'A7D-06: a sasl directory not owned by root is left untouched');
+list($rc) = sasl_disable();
+check($rc === 0 && sasl_mode() === 0700, 'A7D-06: disable leaves a sasl directory not owned by root untouched');
+$paths['root_uid'] = $saved;
+e3_rrmdir("$etc/sasl");
+
+// directorio inexistente: --repair-sasl-dir no lo crea; habilitar lo crea 0755
+list($rc) = rs(array('--repair-sasl-dir'));
+check($rc === 0 && !file_exists("$etc/sasl"), 'A7D-06: --repair-sasl-dir does not create a missing directory');
+$old = umask(0077);
+list($rc, $out, $err) = sasl_enable();
+umask($old);
+check($rc === 0 && sasl_mode() === 0755, 'A7D-06: enable creates a missing sasl directory 0755 even under a private umask', trim($err));
+e3_rrmdir("$etc/sasl");
+
+// un enlace simbólico en lugar del directorio no se sigue ni se modifica
+mkdir("$E3_TMP/elsewhere2", 0700);
+symlink("$E3_TMP/elsewhere2", "$etc/sasl");
+list($rc) = rs(array('--repair-sasl-dir'));
+clearstatcache();
+check($rc === 0 && (fileperms("$E3_TMP/elsewhere2") & 0777) === 0700, 'A7D-06: --repair-sasl-dir leaves a symlinked sasl directory untouched');
+list($rc) = sasl_disable();
+clearstatcache();
+check(is_link("$etc/sasl") && (fileperms("$E3_TMP/elsewhere2") & 0777) === 0700, 'A7D-06: disable leaves a symlinked sasl directory untouched');
+list($rc) = sasl_enable();
+clearstatcache();
+check($rc === 1 && (fileperms("$E3_TMP/elsewhere2") & 0777) === 0700 && !file_exists("$E3_TMP/elsewhere2/passwd"),
+    'A7D-06: enable refuses a symlinked sasl directory and does not change its target');
+unlink("$etc/sasl");
+
+// el postinst repara el directorio al actualizar el paquete
+$postinst = file_get_contents(__DIR__.'/../debian/tlania-email-admin.postinst');
+check(preg_match('#^\s*/usr/share/tlania/privileged/remotesmtp --repair-sasl-dir\b#m', $postinst) === 1,
+    'A7D-06: postinst configure runs remotesmtp --repair-sasl-dir');
 
 finish();
