@@ -150,13 +150,73 @@ list($rc, $out, $err) = rs(array('--relay', '', '--port', '25'));
 check($rc === 0, 'disable succeeds (rc='.$rc.', err='.trim($err).')');
 $s = postconf_settings();
 check(isset($s['relayhost']) && $s['relayhost'] === '' && $s['smtp_sasl_auth_enable'] === 'no' && $s['smtp_sasl_password_maps'] === '', 'disable clears relayhost and SASL');
-check(@file_get_contents("$etc/sasl/passwd") === '', 'disable empties sasl/passwd');
+clearstatcache();
+check(!file_exists("$etc/sasl/passwd") && !file_exists("$etc/sasl/passwd.lmdb"),
+    'disable removes sasl/passwd and its lmdb map (no relay credential left on disk)');
+check(count(e3_calls_of('postmap')) == 0, 'disable runs no postmap');
 check($s['smtp_tls_CAfile'] === '' && $s['smtp_tls_security_level'] === 'may',
     'disable leaves the previous TLS settings (empty smtp_tls_CAfile, security level may)');
 check(db_rows($db)['status'] === 'off', 'status off in email.db');
 
+// enable -> disable (como lo envía la página: mismo usuario, --keep-password) -> enable
+fresh_db($db);
+list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp.example.com', '--port', '587',
+    '--user', 'bob@example.com', '--password-stdin', '--tls'), "$secret\n");
+check($rc === 0 && @file_get_contents("$etc/sasl/passwd") === "smtp.example.com:587 bob@example.com:$secret\n",
+    'cycle: enable writes the credentials', trim($err));
+file_put_contents("$etc/sasl/passwd.db", 'legacy hash map');
+list($rc, $out, $err) = rs(array('--relay', 'smtp.example.com', '--port', '587',
+    '--user', 'bob@example.com', '--keep-password', '--tls'));
+clearstatcache();
+check($rc === 0 && !file_exists("$etc/sasl/passwd") && !file_exists("$etc/sasl/passwd.lmdb")
+    && !file_exists("$etc/sasl/passwd.db"),
+    'cycle: disable with a stored user removes sasl/passwd, passwd.lmdb and a legacy passwd.db', trim($err));
+$s = postconf_settings();
+check($s['relayhost'] === '' && $s['smtp_sasl_password_maps'] === '', 'cycle: disable clears relayhost and the password map');
+$rows = db_rows($db);
+check($rows['status'] === 'off' && $rows['user'] === 'bob@example.com' && $rows['password'] === '',
+    'cycle: email.db keeps the user, status off, no password');
+list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp.example.com', '--port', '587',
+    '--user', 'bob@example.com', '--keep-password'));
+check($rc === 1 && strpos($err, 'ERR: no stored password') !== FALSE && !file_exists("$etc/sasl/passwd"),
+    'cycle: after disable the password is no longer stored, --keep-password is refused');
+list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp.example.com', '--port', '587',
+    '--user', 'bob@example.com', '--password-stdin', '--tls'), "$secret\n");
+clearstatcache();
+check($rc === 0 && @file_get_contents("$etc/sasl/passwd") === "smtp.example.com:587 bob@example.com:$secret\n",
+    'cycle: enable again recreates sasl/passwd', trim($err));
+check((fileperms("$etc/sasl/passwd") & 0777) === 0600 && fileowner("$etc/sasl/passwd") === getmyuid(),
+    'cycle: recreated sasl/passwd is 0600 and owned by the helper user');
+check((fileperms("$etc/sasl/passwd.lmdb") & 0777) === 0600 && fileowner("$etc/sasl/passwd.lmdb") === getmyuid(),
+    'cycle: recreated sasl/passwd.lmdb is 0600 and owned by the helper user');
+check((fileperms("$etc/sasl") & 0777) === 0700, 'cycle: sasl directory stays 0700');
+$s = postconf_settings();
+check($s['smtp_sasl_password_maps'] === "lmdb:$etc/sasl/passwd", 'cycle: enable again sets the password map');
+
+// habilitar sin autenticación conserva el comportamiento previo: sasl/passwd vacío
+fresh_db($db);
+list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp.example.com', '--port', '25'));
+check($rc === 0 && @file_get_contents("$etc/sasl/passwd") === '' && count(e3_calls_of('postmap')) == 1,
+    'enable without auth still writes an empty sasl/passwd and runs postmap', trim($err));
+
+// un fallo al borrar las credenciales se informa
+fresh_db($db);
+list($rc) = rs(array('--enableremote', '--relay', 'smtp.example.com', '--port', '587',
+    '--user', 'bob@example.com', '--password-stdin'), "$secret\n");
+unlink("$etc/sasl/passwd.lmdb");
+mkdir("$etc/sasl/passwd.lmdb/x", 0700, TRUE);   // un directorio: unlink() falla incluso como root
+list($rc, $out, $err) = rs(array('--relay', '', '--port', '25'));
+check($rc === 1 && strpos($err, 'ERR: failed to remove') !== FALSE && strpos($err, 'passwd.lmdb') !== FALSE,
+    'a failure to remove the credentials is reported (rc=1, ERR on stderr)');
+check(strpos($err, 'PHPWARN') === FALSE, 'removal failure raises no PHP warning');
+$s = postconf_settings();
+check($s['relayhost'] === '' && $s['smtp_sasl_password_maps'] === '' && db_rows($db)['status'] === 'off',
+    'on a removal failure Postfix and email.db are still switched off');
+e3_rrmdir("$etc/sasl/passwd.lmdb");
+
 // ------------------------------------------------ hostile input
-$baseline = file_get_contents("$etc/sasl/passwd");
+list($rc) = rs(array('--relay', '', '--port', '25'));
+check($rc === 0 && !file_exists("$etc/sasl/passwd"), 'disable before the hostile cases leaves no sasl/passwd');
 fresh_db($db);
 $hostile = array(
     'relay with newline'   => array(array('--enableremote', '--relay', "evil.example.com\nrelayhost = attacker.example.com", '--port', '25'), ''),
@@ -176,7 +236,8 @@ foreach ($hostile as $name => $case) {
     check($rc !== 0 && strpos($err, 'ERR: ') !== FALSE, "$name is refused");
     check(count(e3_calls()) == 0, "$name runs no program");
 }
-check(file_get_contents("$etc/sasl/passwd") === $baseline, 'refused input leaves sasl/passwd untouched');
+clearstatcache();
+check(!file_exists("$etc/sasl/passwd"), 'refused input leaves sasl/passwd untouched (not created)');
 check(db_rows($db) === array('relayhost' => 'old.example.com', 'status' => 'on'), 'refused input leaves email.db untouched');
 
 // La contraseña nunca se acepta en la línea de comandos
