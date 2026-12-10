@@ -52,6 +52,8 @@
  * SASL van a /etc/postfix/sasl/passwd (root 0600, escrito mediante
  * un archivo temporal y un rename) y a su mapa lmdb. Al desactivar SMTP remoto
  * se borran sasl/passwd y sus mapas: no queda ninguna credencial en disco.
+ * El puerto 465 usa TLS implícito (smtp_tls_wrappermode=yes, exige --tls); con
+ * cualquier otro puerto, o al desactivar, se quita smtp_tls_wrappermode de main.cf.
  */
 
 // Rutas de programas y archivos externos. Solo puede sobrescribirlas el código que
@@ -99,6 +101,9 @@ function rs_main(array $argv, $stdin)
     if (!preg_match('/^[0-9]{1,5}$/D', $opt['port']) || (int)$opt['port'] < 1 || (int)$opt['port'] > 65535)
         return rs_error('invalid port');
     $port = (int)$opt['port'];
+    // el puerto 465 (SMTPS) solo habla TLS implícito: sin --tls Postfix nunca entregaría
+    if ($opt['enableremote'] && rs_implicit_tls_port($port) && !$opt['tls'])
+        return rs_error('port 465 uses implicit TLS and requires --tls');
     if ($opt['user'] !== '' && !rs_valid_user($opt['user']))
         return rs_error('invalid username');
 
@@ -165,6 +170,16 @@ function rs_parse_args(array $args)
         }
     }
     return $opt;
+}
+
+/**
+ * Regla de TLS implícito (SMTPS, smtp_tls_wrappermode): solo el puerto 465, el puerto
+ * conocido de SMTPS. Cualquier otro puerto usa STARTTLS. La página aplica la misma regla
+ * (paloSantoEmailRelay::implicitTLS) al probar el servidor antes de guardar.
+ */
+function rs_implicit_tls_port($iPort)
+{
+    return (int)$iPort === 465;
 }
 
 /** Usuario SASL: ASCII imprimible sin espacios ni ':' (el valor del mapa es user:password). */
@@ -371,6 +386,12 @@ function rs_postfix_settings($bEnableRemote, $sRelay, $iPort, $bAuth, $bTLS)
             }
         }
     }
+    // 465: el cliente de Postfix abre TLS antes del saludo SMTP (sin STARTTLS), con o sin
+    // autenticación. En cualquier otro caso rs_apply quita smtp_tls_wrappermode de main.cf.
+    if ($bEnableRemote && $bTLS && rs_implicit_tls_port($iPort)) {
+        $p['smtp_tls_wrappermode'] = 'yes';
+        $p['smtp_tls_security_level'] = 'encrypt';
+    }
     return $p;
 }
 
@@ -413,11 +434,20 @@ function rs_apply($bEnableRemote, $sRelay, $iPort, $sUser, $sPass, $bTLS)
     // de cambiar main.cf; activado: se escribe el mapa antes de apuntar Postfix a él
     $ok = $bEnableRemote ? rs_write_sasl_map($bAuth ? "$sRelay:$iPort $sUser:$sPass\n" : '') : TRUE;
 
+    $settings = rs_postfix_settings($bEnableRemote, $sRelay, $iPort, $bAuth, $bTLS);
     if ($ok) {
         $cmd = array('postconf', '-e');
-        foreach (rs_postfix_settings($bEnableRemote, $sRelay, $iPort, $bAuth, $bTLS) as $k => $v)
+        foreach ($settings as $k => $v)
             $cmd[] = "$k=$v";
         list($rc, $out) = rs_run($cmd);
+        if ($rc != 0) {
+            fwrite(STDERR, "ERR: failed to update main.cf: $out\n");
+            $ok = FALSE;
+        }
+    }
+    if ($ok && !isset($settings['smtp_tls_wrappermode'])) {
+        // fuera del 465 (o desactivado) no debe quedar el modo de TLS implícito de un guardado anterior
+        list($rc, $out) = rs_run(array('postconf', '-X', 'smtp_tls_wrappermode'));
         if ($rc != 0) {
             fwrite(STDERR, "ERR: failed to update main.cf: $out\n");
             $ok = FALSE;
