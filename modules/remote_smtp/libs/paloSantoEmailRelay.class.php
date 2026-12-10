@@ -169,7 +169,8 @@ class paloSantoEmailRelay {
             foreach ($output as $s) {
                 $regs = NULL;
                 if (preg_match('/^ERR: (.+)$/', trim($s), $regs)) {
-                    $this->errMsg = $regs[1];
+                    // los rechazos conocidos del helper tienen traducción; el resto se muestra tal cual
+                    $this->errMsg = _tr($regs[1]);
                 }
             }
             return FALSE;

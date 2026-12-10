@@ -217,6 +217,13 @@ if ($section == 'smtp') {
     };
     $src = file_get_contents("$ROOT/modules/remote_smtp/libs/paloSantoEmailRelay.class.php");
     check(strpos($src, 'require_once("PHPMailer') === FALSE && strpos($src, 'exec(') === FALSE, 'no PHPMailer dependency and no shell exec');
+    // el rechazo del helper al reactivar sin contraseña se muestra traducido
+    $esLang = (string)file_get_contents("$ROOT/modules/remote_smtp/lang/es.lang");
+    $helper = (string)file_get_contents("$ROOT/setup/usr/share/tlania/privileged/remotesmtp");
+    check(strpos($helper, "rs_error('no stored password for this user')") !== FALSE
+        && preg_match('/"no stored password for this user"\s*=>\s*"[^"]*contraseña[^"]*"/u', $esLang) === 1,
+        'the helper refusal for a missing stored password has a Spanish translation');
+    check(strpos($src, '$this->errMsg = _tr($regs[1]);') !== FALSE, 'helper ERR lines go through the translation table');
 
     $sm = new FakeSmarty();
     $_POST = array();
