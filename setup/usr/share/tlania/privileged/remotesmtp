@@ -7,7 +7,7 @@
  * Based on Issabel 5
  *
  * Modifications Copyright (C) 2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
- * Modified for Tlania: first modification 2026-11-15, last modification 2026-11-27.
+ * Modified for Tlania: first modification 2026-11-15, last modification 2026-12-10.
  *
  * SPDX-FileCopyrightText: Copyright (c) 2006 Palosanto Solutions S. A.
  * SPDX-FileCopyrightText: The Initial Developer of the Original Code is PaloSanto Solutions
@@ -50,7 +50,8 @@
  * con una lista de permitidos anclada (sin saltos de línea) antes de escribir nada.
  * main.cf se modifica con "postconf -e" (argv, sin shell); las credenciales
  * SASL van a /etc/postfix/sasl/passwd (root 0600, escrito mediante
- * un archivo temporal y un rename) y a su mapa lmdb.
+ * un archivo temporal y un rename) y a su mapa lmdb. Al desactivar SMTP remoto
+ * se borran sasl/passwd y sus mapas: no queda ninguna credencial en disco.
  */
 
 // Rutas de programas y archivos externos. Solo puede sobrescribirlas el código que
@@ -274,6 +275,28 @@ function rs_write_sasl_map($sasldata)
     return TRUE;
 }
 
+/**
+ * Borra /etc/postfix/sasl/passwd y sus mapas (lmdb y el hash heredado .db) para
+ * que no quede ninguna credencial del relay en disco con SMTP remoto desactivado.
+ * Un enlace simbólico se borra como enlace, nunca se sigue. Informa cada archivo
+ * que no se pudo borrar y devuelve FALSO en ese caso.
+ */
+function rs_remove_sasl_map()
+{
+    $file = rs_path('sasl_dir').'/passwd';
+    $ok = TRUE;
+    foreach (array($file, "$file.lmdb", "$file.db") as $f) {
+        clearstatcache(TRUE, $f);
+        if (!is_link($f) && !file_exists($f)) continue;
+        if (is_link($f) || !is_dir($f)) {
+            if (@unlink($f)) continue;
+        }
+        fwrite(STDERR, "ERR: failed to remove $f\n");
+        $ok = FALSE;
+    }
+    return $ok;
+}
+
 /** Ajustes de Postfix (main.cf) para la configuración solicitada. */
 function rs_postfix_settings($bEnableRemote, $sRelay, $iPort, $bAuth, $bTLS)
 {
@@ -352,7 +375,9 @@ function rs_apply($bEnableRemote, $sRelay, $iPort, $sUser, $sPass, $bTLS)
         return FALSE;
     }
 
-    $ok = rs_write_sasl_map($bAuth ? "$sRelay:$iPort $sUser:$sPass\n" : '');
+    // Desactivado: Postfix deja de usar el mapa y las credenciales se borran después
+    // de cambiar main.cf; activado: se escribe el mapa antes de apuntar Postfix a él
+    $ok = $bEnableRemote ? rs_write_sasl_map($bAuth ? "$sRelay:$iPort $sUser:$sPass\n" : '') : TRUE;
 
     if ($ok) {
         $cmd = array('postconf', '-e');
@@ -368,6 +393,10 @@ function rs_apply($bEnableRemote, $sRelay, $iPort, $sUser, $sPass, $bTLS)
         // smtp_use_tls está obsoleto; smtp_tls_security_level lo reemplaza
         rs_run(array('postconf', '-X', 'smtp_use_tls'));
     }
+    // Un fallo al borrar no revierte la desactivación (main.cf ya no usa el mapa),
+    // pero se informa y el helper termina con error
+    $bRemoved = TRUE;
+    if ($ok && !$bEnableRemote) $bRemoved = rs_remove_sasl_map();
 
     if (!$ok) {
         $conn->rollBack();
@@ -380,6 +409,6 @@ function rs_apply($bEnableRemote, $sRelay, $iPort, $sUser, $sPass, $bTLS)
         fwrite(STDERR, "ERR: failed to reload postfix: $out\n");
         return FALSE;
     }
-    return TRUE;
+    return $bRemoved;
 }
 ?>
