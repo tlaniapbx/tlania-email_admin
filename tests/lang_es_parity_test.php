@@ -118,6 +118,9 @@ foreach ($enFiles as $enFile) {
         if (!is_string($v)) continue;
         $form = informal_form($v);
         check("$rel/es.lang: '$k' uses «usted»", $form === NULL, "informal form «{$form}» in '$v'");
+        // A7D-05: erratas ya vistas en la interfaz
+        if (preg_match('/\\binciar\\b/iu', $v, $m))
+            check("$rel/es.lang: '$k' has no misspelling", FALSE, "«{$m[0]}» (iniciar) in '$v'");
     }
 }
 
