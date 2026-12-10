@@ -71,7 +71,7 @@ if ($part == 'accounts') {
         $writes = array(
             'delete' => array('delete' => '1', 'username' => 'bob@example.com'),
             'save' => array('save' => '1', 'domain_name' => 'example.com', 'address' => 'bob',
-                'password1' => 'pw', 'password2' => 'pw', 'quota' => '100'),
+                'password1' => 'pw-8char', 'password2' => 'pw-8char', 'quota' => '100'),
             'edit_quota' => array('edit_quota' => '1', 'username' => 'bob@example.com', 'quota' => '5', 'old_quota' => '1'),
         );
         foreach ($writes as $name => $post) {
@@ -104,20 +104,72 @@ if ($part == 'accounts') {
         run_module('email_accounts');
         $c = helper_calls();
         check('save with token: account created, password on stdin', count($c) == 1
-            && in_array('--password-stdin', $c[0][0]) && $c[0][1] === "pw\n" && !in_array('pw', $c[0][0], TRUE),
+            && in_array('--password-stdin', $c[0][0]) && $c[0][1] === "pw-8char\n" && !in_array('pw-8char', $c[0][0], TRUE),
             var_export($GLOBALS['run_log'], TRUE));
+    });
+
+    section('accounts: minimum password length (A-03)', function () {
+        $new = array('save' => '1', 'domain_name' => 'example.com', 'domain' => '1', 'address' => 'bob', 'quota' => '100');
+        $domains = function ($m, $sql, $p) {
+            return ($m == 'fetchTable' && strpos($sql, 'FROM domain') !== FALSE) ? array(array(1, 'example.com')) : NULL;
+        };
+        foreach (array('a', 'Abc-123') as $pw) {
+            reset_state();
+            $GLOBALS['db_handler'] = $domains;
+            $_POST = $new + array('password1' => $pw, 'password2' => $pw, 'email_csrf' => csrf_token());
+            list($smarty) = run_module('email_accounts');
+            check("A-03: new account with a ".strlen($pw)."-character password refused before the helper", count(helper_calls()) == 0,
+                var_export($GLOBALS['run_log'], TRUE));
+            check("A-03: new account with a ".strlen($pw)."-character password: message names the minimum",
+                isset($smarty->vars['mb_message']) && $smarty->vars['mb_message'] === 'The password must have at least 8 characters',
+                var_export(isset($smarty->vars['mb_message']) ? $smarty->vars['mb_message'] : NULL, TRUE));
+        }
+        reset_state();
+        $_POST = $new + array('password1' => 'Abc-1234', 'password2' => 'Abc-1234', 'email_csrf' => csrf_token());
+        run_module('email_accounts');
+        check('A-03: new account with an 8-character password created', count(helper_calls()) == 1);
+
+        $edit = array('apply_changes' => '1', 'username' => 'bob@example.com', 'quota' => '100', 'old_quota' => '100');
+        reset_state();
+        $GLOBALS['db_handler'] = function ($m, $sql, $p) {
+            return ($m == 'fetchTable' && strpos($sql, 'FROM accountuser') !== FALSE) ? array(array('bob@example.com', '', 1, 100)) : NULL;
+        };
+        $_POST = $edit + array('password1' => 'abc', 'password2' => 'abc', 'email_csrf' => csrf_token());
+        list($smarty) = run_module('email_accounts');
+        check('A-03: password change to 3 characters refused before the helper', count(helper_calls()) == 0
+            && isset($smarty->vars['mb_message']) && $smarty->vars['mb_message'] === 'The password must have at least 8 characters',
+            var_export(array($GLOBALS['run_log'], isset($smarty->vars['mb_message']) ? $smarty->vars['mb_message'] : NULL), TRUE));
+        reset_state();
+        $_POST = $edit + array('password1' => 'Abc-1234', 'password2' => 'Abc-1234', 'email_csrf' => csrf_token());
+        run_module('email_accounts');
+        $c = helper_calls();
+        check('A-03: password change to 8 characters applied', count($c) == 1 && in_array('--setaccountpassword', $c[0][0]),
+            var_export($GLOBALS['run_log'], TRUE));
+        reset_state();
+        $_POST = $edit + array('password1' => '', 'password2' => '', 'email_csrf' => csrf_token());
+        list($smarty) = run_module('email_accounts');
+        check('A-03: saving without a new password keeps working (no password change, no length error)', count(helper_calls()) == 0
+            && isset($smarty->vars['mb_message']) && $smarty->vars['mb_message'] === 'Changes Applied successfully',
+            var_export(isset($smarty->vars['mb_message']) ? $smarty->vars['mb_message'] : NULL, TRUE));
+
+        $saved = isset($GLOBALS['arrLangModule']) ? $GLOBALS['arrLangModule'] : NULL;
+        include $GLOBALS['repo'].'/modules/email_accounts/lang/es.lang';
+        $es = $GLOBALS['arrLangModule'];
+        $GLOBALS['arrLangModule'] = $saved;
+        check('A-03: es.lang translates the minimum-length message', isset($es['The password must have at least 8 characters'])
+            && $es['The password must have at least 8 characters'] === 'La contraseña debe tener al menos 8 caracteres');
     });
 
     section('accounts: csv import', function () {
         if (!function_exists('emailAccountsReadCsvRow')) { check('emailAccountsReadCsvRow exists', FALSE); return; }
         $f = $GLOBALS['scratch'].'/import.csv';
-        file_put_contents($f, "u1,\"p\\\",100\nu2,\"a,b\"\"c\",200\n");
+        file_put_contents($f, "u1,\"pass-pp\\\",100\nu2,\"pass,a,b\"\"c\",200\n");
         $h = fopen($f, 'r');
         $r1 = emailAccountsReadCsvRow($h);
         $r2 = emailAccountsReadCsvRow($h);
         fclose($h);
-        check('backslash before the closing quote is data', $r1 === array('u1', 'p\\', '100'), var_export($r1, TRUE));
-        check('RFC 4180 doubled quote', $r2 === array('u2', 'a,b"c', '200'), var_export($r2, TRUE));
+        check('backslash before the closing quote is data', $r1 === array('u1', 'pass-pp\\', '100'), var_export($r1, TRUE));
+        check('RFC 4180 doubled quote', $r2 === array('u2', 'pass,a,b"c', '200'), var_export($r2, TRUE));
 
         if (!function_exists('emailAccountsCsvLine')) { check('emailAccountsCsvLine exists', FALSE); }
         else {
@@ -139,8 +191,21 @@ if ($part == 'accounts') {
         list($smarty) = run_module('email_accounts');
         $c = helper_calls();
         check('import: one createaccount per row, passwords on stdin', count($c) == 2
-            && $c[0][1] === "p\\\n" && $c[1][1] === "a,b\"c\n", var_export($GLOBALS['run_log'], TRUE));
+            && $c[0][1] === "pass-pp\\\n" && $c[1][1] === "pass,a,b\"c\n", var_export($GLOBALS['run_log'], TRUE));
         check('import: upload read in place, no /tmp copy', !file_exists("/tmp/$name") && is_file($f));
+
+        // A-03: una fila con contraseña corta se rechaza con el motivo; las demás se crean
+        reset_state();
+        file_put_contents($f, "u4,short,100\nu5,Long-pass,100\n");
+        $_FILES = array('file_accounts' => array('name' => $name, 'tmp_name' => $f, 'error' => 0));
+        $_POST = array('save' => '1', 'option_create_account' => 'by_file', 'domain_name' => 'example.com',
+            'email_csrf' => csrf_token());
+        list($smarty) = run_module('email_accounts');
+        $c = helper_calls();
+        check('A-03 import: only the row with an 8+ character password is created', count($c) == 1 && $c[0][1] === "Long-pass\n",
+            var_export($GLOBALS['run_log'], TRUE));
+        check('A-03 import: the short password row names the minimum', strpos($smarty->vars['mb_message'],
+            'u4@example.com : The password must have at least 8 characters') !== FALSE, $smarty->vars['mb_message']);
 
         reset_state();
         file_put_contents($f, "<script>x</script>,p,1\n");
@@ -202,6 +267,21 @@ if ($part == 'domains') {
         $_POST = array('save' => '1', 'domain_name' => "x.org\nrelayhost=evil", 'email_csrf' => csrf_token());
         run_module('email_domains');
         check('save with token: hostile domain refused before the helper', count(helper_calls()) == 0);
+    });
+
+    section('domains: duplicate domain message in Spanish (A-04)', function () {
+        reset_state();
+        $GLOBALS['run_handler'] = function ($argv, $stdin) { return array(1, array('ERR: Domain name already exists')); };
+        $_POST = array('save' => '1', 'domain_name' => 'example.org', 'email_csrf' => csrf_token());
+        list($smarty) = run_module('email_domains');
+        check('A-04: helper error reaches _tr() as the bare key', $smarty->vars['mb_message'] === 'Domain name already exists',
+            var_export($smarty->vars['mb_message'], TRUE));
+        $saved = isset($GLOBALS['arrLangModule']) ? $GLOBALS['arrLangModule'] : NULL;
+        include $GLOBALS['repo'].'/modules/email_domains/lang/es.lang';
+        $es = $GLOBALS['arrLangModule'];
+        $GLOBALS['arrLangModule'] = $saved;
+        check('A-04: es.lang "Domain name already exists" => «El dominio ya existe»',
+            isset($es['Domain name already exists']) && $es['Domain name already exists'] === 'El dominio ya existe');
     });
 
     section('domains: grid escaping', function () {
@@ -374,6 +454,37 @@ if ($part == 'antispam') {
         $GLOBALS['TLANIA_PLATFORM_FILE'] = $PLATFORM_DEBIAN;
         unset($GLOBALS['TLANIA_PLATFORM']);
         $GLOBALS['EMAIL_ADMIN_PATHS']['spamd'] = $spamd;
+    });
+
+    section('antispam: status reflects the Postfix filter in master.cf (A-11)', function () use ($spamd) {
+        $GLOBALS['EMAIL_ADMIN_PATHS']['spamd'] = $spamd;
+        $master = $GLOBALS['scratch'].'/master.cf';
+        $a = new paloSantoAntispam('/etc/postfix', '/etc/mail/spamassassin', $master, '/etc/mail/spamassassin/local.cf');
+        $smtp = "smtp      inet  n       -       y       -       -       smtpd\n";
+        $filter = "  -o content_filter=spamfilter:dummy\n";
+        $service = "spamfilter unix - n n - - pipe flags=Rq user=spamfilter\n"
+            ."  argv=/usr/lib/tlania-email/spamfilter.sh -f \${sender} -- \${recipient}\n";
+        $other = "submission inet n       -       y       -       -       smtpd\n  -o syslog_name=postfix/submission\n";
+        $cases = array(
+            'fresh install: no filter, no service' => array($smtp.$other, FALSE),
+            'filter and spamfilter service' => array($smtp.$filter.$other.$service, TRUE),
+            'filter without the spamfilter service' => array($smtp.$filter.$other, FALSE),
+            'service without the filter' => array($smtp.$other.$service, FALSE),
+            'filter commented out' => array($smtp."#".ltrim($filter).$other.$service, FALSE),
+            'filter on another service, not smtp' => array($smtp."submission inet n - y - - smtpd\n".$filter.$service, FALSE),
+        );
+        foreach ($cases as $name => $c) {
+            file_put_contents($master, $c[0]);
+            reset_state();
+            check("A-11: $name => ".($c[1] ? 'active' : 'inactive'), $a->isActiveSpamFilter() === $c[1]);
+        }
+        file_put_contents($master, $smtp.$filter.$other.$service);
+        reset_state();
+        $GLOBALS['run_handler'] = function ($argv, $stdin) { return array(3, array()); };
+        check('A-11: filter configured but spamd stopped => inactive', $a->isActiveSpamFilter() === FALSE);
+        unlink($master);
+        reset_state();
+        check('A-11: master.cf missing => inactive', $a->isActiveSpamFilter() === FALSE);
     });
 
     section('antispam: source', function () use ($repo) {

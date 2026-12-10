@@ -138,6 +138,8 @@ function saveNewEmailRelay($smarty, $module_name, $local_templates_dir, &$pDB, $
     }
 
     $arrFormEmailRelay = createFieldForm();
+    // con el estado en No el Dominio es opcional: el relay queda desactivado
+    if (getParameter('status') != 'on') $arrFormEmailRelay['relayhost']['REQUIRED'] = 'no';
     $oForm = new paloForm($smarty,$arrFormEmailRelay);
 
     if(!$oForm->validateForm($_POST)){
@@ -209,8 +211,14 @@ function saveNewEmailRelay($smarty, $module_name, $local_templates_dir, &$pDB, $
         : true;
 
     if (is_array($isOK)) { //hay errores al tratar de verificar datos
-        $detail = is_array($isOK["SMTP_ERROR"]) ? print_r($isOK["SMTP_ERROR"], TRUE) : (string)$isOK["SMTP_ERROR"];
-        remoteSmtpError($smarty, _tr("ERROR"), htmlspecialchars(_tr($isOK["ERROR"]).': '.$detail, ENT_QUOTES, 'UTF-8'));
+        if ($isOK["ERROR"] == "Failed to connect to server") {
+            // el detalle de stream_socket_client es texto técnico de PHP en inglés: no se muestra
+            $msg = sprintf(_tr("Could not connect to %s"), $arrData['relayhost']);
+        } else {
+            $detail = is_array($isOK["SMTP_ERROR"]) ? print_r($isOK["SMTP_ERROR"], TRUE) : (string)$isOK["SMTP_ERROR"];
+            $msg = _tr($isOK["ERROR"]).': '.$detail;
+        }
+        remoteSmtpError($smarty, _tr("ERROR"), htmlspecialchars($msg, ENT_QUOTES, 'UTF-8'));
         return viewFormEmailRelay($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
     }
 

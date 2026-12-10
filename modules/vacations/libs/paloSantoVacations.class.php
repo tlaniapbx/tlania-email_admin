@@ -334,7 +334,8 @@ SCRIPT;
         $filter_value = is_null($filter_value) ? '' : (string)$filter_value;
         if ($filter_value === '') return '';
         if ($filter_field === 'username') {
-            $arrParam[] = "$filter_value%";
+            // coincidencia en cualquier parte del nombre, como el filtro de las demás tablas
+            $arrParam[] = "%$filter_value%";
             return ' WHERE a.username LIKE ? ';
         }
         if ($filter_field === 'vacation') {

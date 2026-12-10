@@ -59,7 +59,15 @@ class paloForm {
     public $arrErroresValidacion = array();
     public $fields;
     function __construct($smarty, $fields) { $this->fields = $fields; }
-    function validateForm($post) { return TRUE; }
+    // como paloForm: un campo obligatorio enviado vacío es un error de validación
+    function validateForm($post)
+    {
+        foreach ($post as $k => $v) {
+            if (isset($this->fields[$k]) && $this->fields[$k]['REQUIRED'] == 'yes' && (string)$v === '')
+                $this->arrErroresValidacion[$this->fields[$k]['LABEL']] = 'required';
+        }
+        return count($this->arrErroresValidacion) == 0;
+    }
     function fetchForm($tpl, $title, $data) { $GLOBALS['FORM_DATA'] = $data; return 'FORM['.basename($tpl).']'; }
 }
 PHP
@@ -303,6 +311,38 @@ PHP;
     }
     $r = (new paloSantoEmailRelay($db))->checkSMTP('127.0.0.1', 1, '', '', FALSE, FALSE);
     check(is_array($r) && $r['ERROR'] === 'Failed to connect to server', 'built-in SMTP check: connection failure reported');
+
+    // A-12: la falla de conexión se muestra en español, sin el texto de PHP de stream_socket_client
+    paloSantoEmailRelay::$runner = function (array $argv, $stdin) {
+        $GLOBALS['HELPER_CALLS'][] = array($argv, $stdin);
+        return array(0, array());
+    };
+    $sm = new FakeSmarty();
+    $HELPER_CALLS = array();
+    $_POST = array_merge($good, array('status' => 'on', 'relayhost' => '127.0.0.1', 'port' => '1',
+        'user' => '', 'password' => '', 'remote_smtp_csrf' => $token));
+    _moduleContent($sm, 'remote_smtp');
+    check(count($HELPER_CALLS) == 0 && $sm->vars['mb_message'] === 'Could not connect to 127.0.0.1',
+        'A-12: connection failure shows "Could not connect to <host>" without the PHP error text ('.$sm->vars['mb_message'].')');
+
+    // A-12: con el estado en No se guarda sin Dominio
+    $sm = new FakeSmarty();
+    $HELPER_CALLS = array();
+    $_POST = array_merge($good, array('status' => 'off', 'relayhost' => '', 'user' => '', 'password' => '',
+        'remote_smtp_csrf' => $token));
+    _moduleContent($sm, 'remote_smtp');
+    check(count($HELPER_CALLS) == 1 && $HELPER_CALLS[0][0] === array('/usr/bin/tlania-helper', 'remotesmtp',
+        '--relay', '', '--port', '587', '--tls'),
+        'A-12: status off with an empty Domain is saved ('.(isset($sm->vars['mb_message']) ? $sm->vars['mb_message'] : '').')');
+    // con el estado en Sí el Dominio sigue siendo obligatorio
+    $sm = new FakeSmarty();
+    $HELPER_CALLS = array();
+    $_POST = array_merge($good, array('status' => 'on', 'relayhost' => '', 'remote_smtp_csrf' => $token));
+    _moduleContent($sm, 'remote_smtp');
+    check(count($HELPER_CALLS) == 0 && strpos($sm->vars['mb_message'], 'Domain') !== FALSE,
+        'A-12: status on with an empty Domain is still refused');
+    $es = file_get_contents("$ROOT/modules/remote_smtp/lang/es.lang");
+    check(strpos($es, '"Could not connect to %s" => "No se pudo conectar con %s"') !== FALSE, 'A-12: es.lang translates the connection failure');
     finish();
 }
 

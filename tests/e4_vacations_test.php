@@ -188,7 +188,13 @@ section('grid filter is not SQL', function () {
     $sqls = array();
     foreach ($GLOBALS['db_log'] as $q) $sqls[] = $q[1];
     check('unknown filter field ignored', strpos($sqls[0], 'OR 1') === FALSE, $sqls[0]);
-    check('limit forced to int', strpos($sqls[1], 'DROP') === FALSE && $GLOBALS['db_log'][1][2] === array('ab%'));
+    check('limit forced to int', strpos($sqls[1], 'DROP') === FALSE && $GLOBALS['db_log'][1][2] === array('%ab%'));
+    // A-17: el filtro de cuenta coincide en cualquier parte del texto, no solo al inicio
+    reset_state();
+    $v->getNumVacations('username', 'm1');
+    $v->getVacations(10, 0, 'username', 'example');
+    check('A-17: account filter matches anywhere (count and rows)', $GLOBALS['db_log'][0][2] === array('%m1%')
+        && $GLOBALS['db_log'][1][2] === array('%example%'), json_encode($GLOBALS['db_log']));
 });
 
 section('index: csrf on activate', function () use ($repo) {
