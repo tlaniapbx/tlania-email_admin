@@ -540,6 +540,8 @@ function rs_apply($bEnableRemote, $sRelay, $iPort, $sUser, $sPass, $bTLS)
     // Desactivado: Postfix deja de usar el mapa y las credenciales se borran después
     // de cambiar main.cf; activado: se escribe el mapa antes de apuntar Postfix a él
     // Activado: antes del primer cambio se registra el estado de los parámetros manejados
+    $bHadRecord = !is_null(rs_read_previous());
+    $bMainCfChanged = FALSE;
     $ok = $bEnableRemote ? rs_record_previous() : TRUE;
     if ($ok && $bEnableRemote) $ok = rs_write_sasl_map($bAuth ? "$sRelay:$iPort $sUser:$sPass\n" : '');
 
@@ -567,6 +569,8 @@ function rs_apply($bEnableRemote, $sRelay, $iPort, $sUser, $sPass, $bTLS)
         if ($rc != 0) {
             fwrite(STDERR, "ERR: failed to update main.cf: $out\n");
             $ok = FALSE;
+        } else {
+            $bMainCfChanged = TRUE;
         }
     }
     foreach ($remove as $k) {
@@ -598,6 +602,14 @@ function rs_apply($bEnableRemote, $sRelay, $iPort, $sUser, $sPass, $bTLS)
     if ($ok && !$bEnableRemote) rs_heal_sasl_dir(rs_path('sasl_dir'));
 
     if (!$ok) {
+        // Un habilitar que falla antes de tocar main.cf no deja el registro que acaba de
+        // crear: quedaría huérfano y el siguiente habilitar no lo reemplazaría (VA7G1-01).
+        // Si main.cf ya cambió, el registro se conserva: es lo único que guarda el estado previo.
+        if ($bEnableRemote && !$bHadRecord && !$bMainCfChanged) {
+            $prev = rs_previous_file();
+            clearstatcache(TRUE, $prev);
+            if (!is_link($prev) && is_file($prev)) @unlink($prev);
+        }
         $conn->rollBack();
         return FALSE;
     }

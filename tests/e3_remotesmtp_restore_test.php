@@ -227,4 +227,24 @@ check(strpos(postconf_n(), 'smtp_tls_wrappermode') === FALSE && postconf_n() ===
     'disable removes the wrapper mode and leaves the factory state');
 check((fileperms("$etc/sasl") & 0777) === 0755, 'the sasl directory stays 0755');
 
+// ------------------------------------------------ 4. un habilitar fallido no deja registro (VA7G1-01)
+fresh_db($db);
+e3_rrmdir("$etc/sasl");
+mkdir("$etc/sasl", 0755);
+mkdir("$etc/sasl/passwd");      // el mapa no se puede escribir: habilitar falla antes de tocar main.cf
+set_maincf($factory);
+$before = postconf_n();
+list($rc, $out, $err) = rs($enable587, "$secret\n");
+clearstatcache();
+check($rc !== 0 && postconf_n() === $before, 'VA7G1-01: an enable that fails before changing main.cf leaves main.cf untouched');
+check(!file_exists("$etc/sasl/tlania-remotesmtp.previous"),
+    'VA7G1-01: an enable that fails before changing main.cf leaves no state record behind');
+rmdir("$etc/sasl/passwd");
+set_maincf(array_merge($factory, array('smtp_tls_security_level' => 'encrypt')));
+$before = postconf_n();
+list($rc, $out, $err) = rs($enable587, "$secret\n");
+list($rc2, $out, $err2) = rs($disablePage);
+check($rc === 0 && $rc2 === 0 && same_postconf($before, postconf_n()),
+    'VA7G1-01: after a failed enable, the next enable -> disable restores the state of that moment', trim($err.$err2));
+
 finish();
