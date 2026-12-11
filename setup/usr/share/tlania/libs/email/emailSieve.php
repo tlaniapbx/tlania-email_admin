@@ -90,10 +90,45 @@ $body
 SCRIPT;
 }
 
-/** Reemplaza {END_DATE} en el texto de vacaciones. */
+/**
+ * Reemplaza {END_DATE} en el texto de vacaciones con la fecha como la escribe el
+ * módulo de vacaciones en el idioma de la interfaz (email_sieve_end_date_text()).
+ */
 function email_sieve_expand($text, $endDate)
 {
-    return str_replace('{END_DATE}', (string)$endDate, (string)$text);
+    $text = (string)$text;
+    if (strpos($text, '{END_DATE}') === FALSE) return $text;
+    return str_replace('{END_DATE}', email_sieve_end_date_text($endDate), $text);
+}
+
+/**
+ * Fecha de fin $endDate como la escribe la pantalla de vacaciones en el idioma de la
+ * interfaz («11 dic 2026»; en inglés queda «11 Dec 2026»). El código root no carga
+ * nada del árbol web: el texto lo calcula vacation_end_date.php con la función del
+ * módulo (paloSantoVacations::endDateText) como el usuario de la web (user.php), y
+ * aquí solo se acepta una línea corta de texto. Si falla, la fecha queda como está guardada.
+ */
+function email_sieve_end_date_text($endDate)
+{
+    static $cache = array();
+    $endDate = (string)$endDate;
+    // solo el mes en letras cambia con el idioma: una fecha sin letras («2026-12-11») queda igual
+    if (!preg_match('/[A-Za-z]/', $endDate)) return $endDate;
+    if (isset($cache[$endDate])) return $cache[$endDate];
+    $out = $err = NULL;
+    $rc = email_run(array(
+        email_path('runuser', '/usr/sbin/runuser'), '-u', email_platform('user.php'), '--',
+        email_path('timeout', '/usr/bin/timeout'), '20',
+        email_path('php', '/usr/bin/php'), '-q',
+        email_path('vacation_end_date', '/usr/share/tlania/email/vacation_end_date.php'),
+        $endDate), '', $out, $err);
+    $text = rtrim((string)$out, "\n");
+    if ($rc !== 0 || $text === '' || strlen($text) > 64 || !preg_match('//u', $text) ||
+        preg_match('/[\x00-\x1f\x7f]/', $text)) {
+        fwrite(STDERR, "WARN: end date kept as stored, vacation_end_date.php failed (rc $rc)\n");
+        $text = $endDate;
+    }
+    return $cache[$endDate] = $text;
 }
 
 /**

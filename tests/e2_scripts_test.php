@@ -37,7 +37,15 @@ check(count($rootFiles) >= 10, 'root files present ('.count($rootFiles).')');
 foreach ($rootFiles as $f) {
     $s = file_get_contents($f);
     $b = basename($f);
-    check(strpos($s, '/var/www/html') === FALSE, "$b: no /var/www/html reference");
+    if ($b === 'vacation_end_date.php') {
+        // única excepción: carga el árbol web para escribir la fecha como la pantalla, por eso se
+        // niega a correr como root y emailSieve.php solo lo ejecuta con runuser como el usuario de la web
+        check(strpos($s, 'posix_geteuid() === 0') !== FALSE, "$b: refuses to run as root");
+        check(preg_match("/email_path\('runuser'.*'-u', email_platform\('user\.php'\)/", (string)@file_get_contents("$LIBDIR/emailSieve.php")) === 1,
+            "$b: run only through runuser as the web user");
+    } else {
+        check(strpos($s, '/var/www/html') === FALSE, "$b: no /var/www/html reference");
+    }
     check(!preg_match('/\b(include|require)(_once)?\b[^;]*(TLANIA_ROOT|documentRoot|basePath)/', $s), "$b: no include through a web root variable");
     check(!preg_match('/\b(system|exec|shell_exec|passthru|popen)\s*\(/', $s), "$b: no shell command execution");
     check(!preg_match('#/tmp/#', $s), "$b: no fixed /tmp paths");
