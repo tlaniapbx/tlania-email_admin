@@ -179,6 +179,30 @@ class paloSantoVacations {
         return str_replace(array("\r\n", "\r"), "\n", (string)$body);
     }
 
+    /**
+     * Fecha de fin para {END_DATE} tal como la muestra el campo de fecha del framework
+     * en el idioma activo («11 dic 2026»). El formulario la guarda con el mes en inglés
+     * («11 Dec 2026»); en inglés, o si el framework instalado no traduce el campo, queda igual.
+     */
+    static function endDateText($endDate)
+    {
+        $endDate = (string)$endDate;
+        if (!class_exists('paloForm')) @include_once 'libs/paloSantoForm.class.php';
+        if (!class_exists('paloForm') || !method_exists('paloForm', '_form_widget_DATE')
+            || !method_exists('paloForm', '_dateFieldShownMonths')) return $endDate;
+        $smarty = NULL;
+        $form = new class($smarty, array()) extends paloForm {
+            function shownDate($value)
+            {
+                // el campo de fecha en modo de solo lectura escribe el mes en el idioma activo
+                $html = $this->_form_widget_DATE(FALSE, 'end_date', $value, array(), '',
+                    htmlentities($value, ENT_COMPAT, 'UTF-8'), '');
+                return html_entity_decode((string)$html, ENT_COMPAT, 'UTF-8');
+            }
+        };
+        return $form->shownDate($endDate);
+    }
+
     /** Cuerpo: texto UTF-8, sin caracteres de control salvo salto de línea. */
     static function validBody($body)
     {
@@ -529,9 +553,10 @@ SCRIPT;
         $bVacacionActiva = ($scripts['actived'] === self::SCRIPT_VACATION);
         $bAntispamActivo = $scripts['status'];
 
-        // Evaluar plantillas de fechas
+        // Evaluar plantillas de fechas, con el mes en el idioma activo
+        $endDateText = self::endDateText($tupla['end_date']);
         foreach (array('subject', 'body') as $k) {
-            $tupla[$k] = str_replace("{END_DATE}", (string)$tupla['end_date'], (string)$tupla[$k]);
+            $tupla[$k] = str_replace("{END_DATE}", $endDateText, (string)$tupla[$k]);
         }
 
         // Reformatear fechas a yyyy-mm-dd para comparar
