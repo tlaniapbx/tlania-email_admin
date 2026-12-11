@@ -105,8 +105,11 @@ function updateAntispam($smarty, $module_name, $local_templates_dir, $arrConf, $
     if (!in_array($politica, array('marcar_asusto', 'capturar_spam'), TRUE)) $politica = 'marcar_asusto';
     if (!in_array($time_spam, array('one_week', 'two_week', 'one_month'), TRUE)) $time_spam = 'one_month';
 
-    // «Texto del asunto» solo aplica con «Marcar Asunto»; con «Capturar Spam» el campo está oculto y no se usa
-    $isOk = $objAntispam->changeFileLocal($level, ($politica == 'marcar_asusto') ? $header : NULL);
+    // «Texto del asunto» solo aplica con «Marcar Asunto»; con «Capturar Spam» el campo está oculto y no se usa.
+    // Con el filtro apagado el texto no se aplica: vacío, se guarda solo el nivel y el texto guardado queda igual.
+    $subject = ($politica == 'marcar_asusto') ? $header : NULL;
+    if ($status != 'on' && !is_null($subject) && trim($subject) === '') $subject = NULL;
+    $isOk = $objAntispam->changeFileLocal($level, $subject);
     if($isOk === false){
         $smarty->assign("mb_title", _tr("Error"));
         $smarty->assign("mb_message", htmlspecialchars($objAntispam->errMsg, ENT_QUOTES, 'UTF-8'));
