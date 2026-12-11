@@ -139,17 +139,46 @@ class paloSantoPostfixStats{
 	return $result;
     }
 
-    /* Texto de la etiqueta del eje x para la muestra tomada en $value. */
+    /* Texto de la etiqueta del eje x para la muestra tomada en $value. Con un idioma
+       que traduce los meses, el día y el mes salen en ese idioma («vie 12:00», «01 dic»);
+       en inglés quedan como antes («Fri 12:00», «Dec 01»). */
     function functionCallback($value)
     {
 	$value = (int)$value;
 	$date = date('d/H',$value);
 	$date = explode("/",$date);
+	$names = self::_dateNames();
 	if(($date[0] == "01" || $date[0] == "15") && $date[1] == "00")
-	    return date('M d', $value);
+	    return is_null($names) ? date('M d', $value) : date('d', $value).' '.$names['months'][date('n', $value) - 1];
 	if($date[1] == "00" || $date[1] == "06" || $date[1] == "12" || $date[1] == "18")
-	    return date('D H:i',$value);
+	    return is_null($names) ? date('D H:i',$value) : $names['days'][date('w', $value)].' '.date('H:i', $value);
 	return date('H:i',$value);
+    }
+
+    /**
+     * Abreviaturas de los meses («ene» … «dic») y de los días («dom» … «sáb») del
+     * idioma activo, tomadas de paloForm del framework: las mismas que muestran el
+     * campo de fecha y su calendario. NULL si el idioma no traduce los meses (inglés)
+     * o si el framework instalado no las ofrece.
+     */
+    private static function _dateNames()
+    {
+        if (!class_exists('paloForm')) @include_once 'libs/paloSantoForm.class.php';
+        if (!class_exists('paloForm') || !method_exists('paloForm', '_dateFieldShownMonths')
+            || !method_exists('paloForm', '_datepickerTextOptions')) return NULL;
+        $smarty = NULL;
+        $form = new class($smarty, array()) extends paloForm {
+            function dateNames()
+            {
+                $months = $this->_dateFieldShownMonths();
+                if (is_null($months)) return NULL;
+                $text = $this->_datepickerTextOptions();
+                $days = array();
+                foreach ($text['dayNamesShort'] as $d) $days[] = mb_strtolower($d, 'UTF-8');
+                return array('months' => $months, 'days' => $days);
+            }
+        };
+        return $form->dateNames();
     }
 }
 ?>
