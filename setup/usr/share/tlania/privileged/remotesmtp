@@ -7,7 +7,7 @@
  * Based on Issabel 5
  *
  * Modifications Copyright (C) 2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
- * Modified for Tlania: first modification 2026-11-15, last modification 2026-12-10.
+ * Modified for Tlania: first modification 2026-11-15, last modification 2026-12-11.
  *
  * SPDX-FileCopyrightText: Copyright (c) 2006 Palosanto Solutions S. A.
  * SPDX-FileCopyrightText: The Initial Developer of the Original Code is PaloSanto Solutions
@@ -54,6 +54,9 @@
  * se borran sasl/passwd y sus mapas: no queda ninguna credencial en disco.
  * El puerto 465 usa TLS implícito (smtp_tls_wrappermode=yes, exige --tls); con
  * cualquier otro puerto, o al desactivar, se quita smtp_tls_wrappermode de main.cf.
+ * Al habilitar se registra el estado anterior de los parámetros de main.cf que cambia
+ * este helper (sasl/tlania-remotesmtp.previous, root 0600, sin credenciales); al
+ * desactivar vuelven a ese estado, o a los valores de fábrica si no hay registro.
  */
 
 // Rutas de programas y archivos externos. Solo puede sobrescribirlas el código que
@@ -395,6 +398,110 @@ function rs_postfix_settings($bEnableRemote, $sRelay, $iPort, $bAuth, $bTLS)
     return $p;
 }
 
+/**
+ * Parámetros de main.cf que este helper cambia al habilitar SMTP remoto. Al deshabilitar
+ * cada uno vuelve al estado que tenía antes de habilitar: definido con el mismo valor o
+ * sin definir (A7G-01).
+ */
+function rs_managed_params()
+{
+    return array('relayhost', 'smtp_sasl_auth_enable', 'smtp_sasl_password_maps',
+        'smtp_sasl_security_options', 'broken_sasl_auth_clients', 'smtpd_tls_auth_only',
+        'smtp_tls_security_level', 'smtp_tls_note_starttls_offer', 'smtpd_tls_loglevel',
+        'smtpd_tls_received_header', 'smtp_tls_CAfile', 'smtp_tls_wrappermode');
+}
+
+/**
+ * Valores de fábrica del paquete para los parámetros manejados (main.cf de Debian 13 con
+ * los ajustes de Tlania): solo estos tres están definidos; NULL = sin definir en main.cf.
+ * Se usan al deshabilitar cuando no hay registro del estado anterior (una versión
+ * anterior del helper habilitó el relay).
+ */
+function rs_factory_params()
+{
+    $p = array_fill_keys(rs_managed_params(), NULL);
+    $p['relayhost'] = '';
+    $p['smtp_tls_security_level'] = 'may';
+    $p['smtp_tls_CAfile'] = rs_path('ca_bundle');
+    return $p;
+}
+
+/** Registro del estado anterior: junto a sasl/passwd, root 0600, sin credenciales. */
+function rs_previous_file()
+{
+    return rs_path('sasl_dir').'/tlania-remotesmtp.previous';
+}
+
+/**
+ * Parámetros manejados definidos ahora en main.cf ("postconf -n"): clave => valor,
+ * NULL si no está definido. Devuelve NULL si postconf falla.
+ */
+function rs_current_params()
+{
+    list($rc, $out) = rs_run(array('postconf', '-n'));
+    if ($rc != 0) {
+        fwrite(STDERR, "ERR: failed to read main.cf: $out\n");
+        return NULL;
+    }
+    $p = array_fill_keys(rs_managed_params(), NULL);
+    foreach (explode("\n", $out) as $line) {
+        if (preg_match('/^([A-Za-z0-9_]+) =(?: (.*))?$/D', rtrim($line), $m) && array_key_exists($m[1], $p))
+            $p[$m[1]] = isset($m[2]) ? $m[2] : '';
+    }
+    return $p;
+}
+
+/**
+ * Lee el registro del estado anterior. Devuelve NULL si no existe, es un enlace simbólico
+ * o no es válido (líneas "set PARÁMETRO=VALOR" o "unset PARÁMETRO" de parámetros manejados).
+ */
+function rs_read_previous()
+{
+    $file = rs_previous_file();
+    clearstatcache(TRUE, $file);
+    if (is_link($file) || !is_file($file)) return NULL;
+    $p = array_fill_keys(rs_managed_params(), NULL);
+    $seen = array();
+    foreach (explode("\n", (string)file_get_contents($file)) as $line) {
+        if ($line === '' || $line[0] === '#') continue;
+        if (preg_match('/^set ([A-Za-z0-9_]+)=([^\x00-\x1f\x7f]*)$/D', $line, $m)
+            || preg_match('/^unset ([A-Za-z0-9_]+)$/D', $line, $m)) {
+            if (!array_key_exists($m[1], $p)) return NULL;
+            $p[$m[1]] = isset($m[2]) ? $m[2] : NULL;
+            $seen[$m[1]] = TRUE;
+        } else {
+            return NULL;
+        }
+    }
+    return count($seen) == count($p) ? $p : NULL;
+}
+
+/**
+ * Al habilitar: guarda el estado de los parámetros manejados antes del primer cambio. No
+ * se reemplaza un registro válido existente (el relay ya está activo: los valores actuales
+ * son los del relay), y no se registra nada si relayhost ya está definido sin registro
+ * (lo habilitó una versión anterior): al deshabilitar se usan los valores de fábrica.
+ */
+function rs_record_previous()
+{
+    if (!is_null(rs_read_previous())) return TRUE;
+    $cur = rs_current_params();
+    if (is_null($cur)) return FALSE;
+    if (!is_null($cur['relayhost']) && $cur['relayhost'] !== '') return TRUE;
+    $dir = rs_path('sasl_dir');
+    if (!rs_sasl_dir($dir)) {
+        fwrite(STDERR, "ERR: cannot create $dir\n");
+        return FALSE;
+    }
+    $data = "# remotesmtp: parámetros de main.cf antes de habilitar SMTP remoto; se restauran al deshabilitarlo\n";
+    foreach ($cur as $k => $v) $data .= is_null($v) ? "unset $k\n" : "set $k=$v\n";
+    if (!rs_replace_file(rs_previous_file(), $data, 0600)) {
+        fwrite(STDERR, "ERR: failed to write ".rs_previous_file()."\n");
+        return FALSE;
+    }
+    return TRUE;
+}
+
 function rs_apply($bEnableRemote, $sRelay, $iPort, $sUser, $sPass, $bTLS)
 {
     $bAuth = ($sUser !== '' && $sPass !== '');
@@ -432,10 +539,27 @@ function rs_apply($bEnableRemote, $sRelay, $iPort, $sUser, $sPass, $bTLS)
 
     // Desactivado: Postfix deja de usar el mapa y las credenciales se borran después
     // de cambiar main.cf; activado: se escribe el mapa antes de apuntar Postfix a él
-    $ok = $bEnableRemote ? rs_write_sasl_map($bAuth ? "$sRelay:$iPort $sUser:$sPass\n" : '') : TRUE;
+    // Activado: antes del primer cambio se registra el estado de los parámetros manejados
+    $ok = $bEnableRemote ? rs_record_previous() : TRUE;
+    if ($ok && $bEnableRemote) $ok = rs_write_sasl_map($bAuth ? "$sRelay:$iPort $sUser:$sPass\n" : '');
 
-    $settings = rs_postfix_settings($bEnableRemote, $sRelay, $iPort, $bAuth, $bTLS);
-    if ($ok) {
+    if ($bEnableRemote) {
+        $settings = rs_postfix_settings(TRUE, $sRelay, $iPort, $bAuth, $bTLS);
+        // fuera del 465 no debe quedar el modo de TLS implícito de un guardado anterior
+        $remove = isset($settings['smtp_tls_wrappermode']) ? array() : array('smtp_tls_wrappermode');
+    } else {
+        // Desactivado: los parámetros manejados vuelven al estado registrado al habilitar,
+        // o a los valores de fábrica si no hay registro (A7G-01)
+        $previous = rs_read_previous();
+        if (is_null($previous)) $previous = rs_factory_params();
+        $settings = array();
+        $remove = array();
+        foreach ($previous as $k => $v) {
+            if (is_null($v)) $remove[] = $k;
+            else $settings[$k] = $v;
+        }
+    }
+    if ($ok && count($settings) > 0) {
         $cmd = array('postconf', '-e');
         foreach ($settings as $k => $v)
             $cmd[] = "$k=$v";
@@ -445,9 +569,9 @@ function rs_apply($bEnableRemote, $sRelay, $iPort, $sUser, $sPass, $bTLS)
             $ok = FALSE;
         }
     }
-    if ($ok && !isset($settings['smtp_tls_wrappermode'])) {
-        // fuera del 465 (o desactivado) no debe quedar el modo de TLS implícito de un guardado anterior
-        list($rc, $out) = rs_run(array('postconf', '-X', 'smtp_tls_wrappermode'));
+    foreach ($remove as $k) {
+        if (!$ok) break;
+        list($rc, $out) = rs_run(array('postconf', '-X', $k));
         if ($rc != 0) {
             fwrite(STDERR, "ERR: failed to update main.cf: $out\n");
             $ok = FALSE;
@@ -461,6 +585,15 @@ function rs_apply($bEnableRemote, $sRelay, $iPort, $sUser, $sPass, $bTLS)
     // pero se informa y el helper termina con error
     $bRemoved = TRUE;
     if ($ok && !$bEnableRemote) $bRemoved = rs_remove_sasl_map();
+    // el registro ya se aplicó: el siguiente "habilitar" registra el estado de ese momento
+    if ($ok && !$bEnableRemote) {
+        $prev = rs_previous_file();
+        clearstatcache(TRUE, $prev);
+        if ((is_link($prev) || is_file($prev)) && !@unlink($prev)) {
+            fwrite(STDERR, "ERR: failed to remove $prev\n");
+            $bRemoved = FALSE;
+        }
+    }
     // el directorio queda como estaba (reparado si una versión anterior lo dejó en 0700)
     if ($ok && !$bEnableRemote) rs_heal_sasl_dir(rs_path('sasl_dir'));
 

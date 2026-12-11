@@ -88,6 +88,16 @@ function postconf_removed()
     return $r;
 }
 
+/**
+ * Al deshabilitar, $k vuelve a su estado anterior (A7G-01): o se fija en $v con
+ * "postconf -e" o se quita de main.cf con "postconf -X".
+ */
+function restored_off($k, $v = '')
+{
+    $s = postconf_settings();
+    return (isset($s[$k]) && $s[$k] === $v) || in_array(array('postconf', '-X', $k), postconf_removed(), TRUE);
+}
+
 function no_newline_in_argv()
 {
     foreach (e3_calls() as $c) foreach ($c['argv'] as $a) if (strpbrk($a, "\r\n") !== FALSE) return FALSE;
@@ -160,13 +170,13 @@ fresh_db($db);
 list($rc, $out, $err) = rs(array('--relay', '', '--port', '25'));
 check($rc === 0, 'disable succeeds (rc='.$rc.', err='.trim($err).')');
 $s = postconf_settings();
-check(isset($s['relayhost']) && $s['relayhost'] === '' && $s['smtp_sasl_auth_enable'] === 'no' && $s['smtp_sasl_password_maps'] === '', 'disable clears relayhost and SASL');
+check(restored_off('relayhost') && restored_off('smtp_sasl_auth_enable', 'no') && restored_off('smtp_sasl_password_maps'), 'disable clears relayhost and SASL');
 clearstatcache();
 check(!file_exists("$etc/sasl/passwd") && !file_exists("$etc/sasl/passwd.lmdb"),
     'disable removes sasl/passwd and its lmdb map (no relay credential left on disk)');
 check(count(e3_calls_of('postmap')) == 0, 'disable runs no postmap');
-check($s['smtp_tls_CAfile'] === '' && $s['smtp_tls_security_level'] === 'may',
-    'disable leaves the previous TLS settings (empty smtp_tls_CAfile, security level may)');
+check((!isset($s['smtp_tls_CAfile']) || $s['smtp_tls_CAfile'] !== '') && restored_off('smtp_tls_security_level', 'may'),
+    'A7G-01: disable never leaves an empty smtp_tls_CAfile; security level back to its previous state');
 check(db_rows($db)['status'] === 'off', 'status off in email.db');
 
 // enable -> disable (como lo envía la página: mismo usuario, --keep-password) -> enable
@@ -183,7 +193,7 @@ check($rc === 0 && !file_exists("$etc/sasl/passwd") && !file_exists("$etc/sasl/p
     && !file_exists("$etc/sasl/passwd.db"),
     'cycle: disable with a stored user removes sasl/passwd, passwd.lmdb and a legacy passwd.db', trim($err));
 $s = postconf_settings();
-check($s['relayhost'] === '' && $s['smtp_sasl_password_maps'] === '', 'cycle: disable clears relayhost and the password map');
+check(restored_off('relayhost') && restored_off('smtp_sasl_password_maps'), 'cycle: disable clears relayhost and the password map');
 $rows = db_rows($db);
 check($rows['status'] === 'off' && $rows['user'] === 'bob@example.com' && $rows['password'] === '',
     'cycle: email.db keeps the user, status off, no password');
@@ -221,7 +231,7 @@ check($rc === 1 && strpos($err, 'ERR: failed to remove') !== FALSE && strpos($er
     'a failure to remove the credentials is reported (rc=1, ERR on stderr)');
 check(strpos($err, 'PHPWARN') === FALSE, 'removal failure raises no PHP warning');
 $s = postconf_settings();
-check($s['relayhost'] === '' && $s['smtp_sasl_password_maps'] === '' && db_rows($db)['status'] === 'off',
+check(restored_off('relayhost') && restored_off('smtp_sasl_password_maps') && db_rows($db)['status'] === 'off',
     'on a removal failure Postfix and email.db are still switched off');
 e3_rrmdir("$etc/sasl/passwd.lmdb");
 
@@ -260,7 +270,7 @@ check($rc !== 0 && count(e3_calls()) == 0, '--pass=VALUE is refused');
 // un fallo revierte la base de datos
 fresh_db($db);
 list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp.example.com', '--port', '25'), '', array('STUB_FAIL' => 'postconf'));
-check($rc === 1 && strpos($err, 'ERR: failed to update main.cf') !== FALSE, 'postconf failure is reported');
+check($rc === 1 && preg_match('/ERR: failed to (read|update) main\.cf/', $err) === 1, 'postconf failure is reported');
 check(db_rows($db) === array('relayhost' => 'old.example.com', 'status' => 'on'), 'postconf failure rolls email.db back');
 check(count(e3_calls_of('systemctl')) == 0, 'no reload after a failure');
 
@@ -395,7 +405,7 @@ check($rc === 0 && ($s['smtp_tls_wrappermode'] ?? '') === 'yes' && !in_array($wr
 // desactivar quita el parámetro
 list($rc, $out, $err) = rs(array('--relay', 'smtp.example.com', '--port', '465', '--user', 'bob@example.com', '--keep-password', '--tls'));
 $s = postconf_settings();
-check($rc === 0 && !isset($s['smtp_tls_wrappermode']) && in_array($wrapX, postconf_removed(), TRUE) && $s['relayhost'] === '',
+check($rc === 0 && !isset($s['smtp_tls_wrappermode']) && in_array($wrapX, postconf_removed(), TRUE) && restored_off('relayhost'),
     'SR-01: disable removes smtp_tls_wrappermode', trim($err));
 
 // 465 sin TLS: rechazado, sin ejecutar nada
