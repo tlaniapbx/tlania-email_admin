@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="docs/images/tlania-logo.webp" alt="Logotipo oficial de Tlania: Tania junto al emblema de la T, la pirámide y la serpiente emplumada" width="360">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-horizontal-fondo-oscuro-640.png">
+    <img src="docs/images/logo-horizontal-640.png" alt="Logotipo de Tlania PBX: emblema de la T con greca y el nombre TLANIA PBX" width="420">
+  </picture>
 </p>
 
 <h1 align="center">Correo de Tlania</h1>
@@ -16,7 +19,7 @@
 > comentarios y reportes de errores son bienvenidos.
 
 <p align="center">
-  <img src="docs/images/cenefa-greca-escalonada-01.webp" alt="" width="820">
+  <img src="docs/images/greca_escalonada_piramide.png" alt="" width="820">
 </p>
 
 ## ¿Qué es?
@@ -75,6 +78,18 @@ instalador y su manual ([tlania-distro](https://github.com/tlaniapbx/tlania-dist
 
 **Para desarrolladores:** la guía para contribuir está en [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Sobre este repositorio
+
+Contiene los nueve módulos de la consola web (`modules/`: `antispam`, `email_accounts`,
+`email_domains`, `email_list`, `email_relay`, `email_stats`, `remote_smtp`, `userlist` y
+`vacations`), el menú y la
+configuración del módulo (`menu.xml`, `module.conf`), los scripts de instalación (`setup/`), el
+empaquetado Debian (`debian/`) y las pruebas (`tests/`). Produce el paquete Debian
+`tlania-email-admin`. Las pruebas se ejecutan con `php tests/<prueba>_test.php` o
+`bash tests/<prueba>_test.sh`, y la CI completa corre `.github/ci/deb13.sh` en un contenedor
+`debian:13`. Los problemas se reportan en los
+[Issues](https://github.com/tlaniapbx/tlania-email_admin/issues) del repositorio.
+
 ## Licencia
 
 Los encabezados de los archivos fuente declaran «GPL Version 2» sin cláusula de versión posterior (GPL-2.0-only); NOTICE menciona además GPL-3.0-or-later para archivos con encabezado de versión 3. Detalle en [NOTICE](NOTICE) y [COPYRIGHT.md](COPYRIGHT.md). El aviso siguiente es el texto genérico del apéndice de la licencia GPL, no la licencia de este software:
@@ -114,8 +129,3 @@ Este repositorio conserva las licencias y los avisos de copyright del software o
 
 Tlania es desarrollada por **Evert Daniel Romero Garrido**
 ([tlaniapbx@gmail.com](mailto:tlaniapbx@gmail.com)).
-
-Para agilizar su construcción, el proyecto se apoyó en **Claude Opus 5.5** a través de
-**Claude Code**, como asistente en: la actualización del código, la adaptación a la plataforma
-actual, el empaquetado, las pruebas automáticas, la revisión de seguridad, el instalador, la
-migración desde Issabel 5 y la documentación.

@@ -74,6 +74,7 @@ $arrLangModule=array(
 "The following account does not exist" => "La siguiente cuenta no existe",
 "Edit quota to" => "Editar cuota a",
 "The passwords must not be empty" => "La contraseña no debe ser vacía",
+"The password must have at least 8 characters" => "La contraseña debe tener al menos 8 caracteres",
 "Reconstruct MailBox" => "Reconstruir Buzón",
 "Reconstruct" => "Reconstruir",
 "Domain ID is not valid" => "ID del dominio no es válido",

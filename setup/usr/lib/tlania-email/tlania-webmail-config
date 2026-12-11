@@ -118,7 +118,7 @@ TLANIA_RC_LOG=${TLANIA_RC_LOG:-/var/log/tlania-webmail}
 # el directorio temporal (cargas) en el que puede escribir el usuario del pool de PHP (debian/tlania-email-admin.tmpfiles)
 TLANIA_RC_TEMP=${TLANIA_RC_TEMP:-/var/lib/tlania-webmail/temp}
 # complementos de Roundcube del webmail, habilitados solo cuando están instalados (roundcube-plugins)
-WANTED_PLUGINS='archive zipdownload'
+WANTED_PLUGINS='archive zipdownload tlania_webmail'
 # lo que verifica el propio zipdownload.php (exit 0: se puede cargar)
 ZIP_PROBE='exit(class_exists("ZipArchive", false) ? 0 : 1);'
 export RCUBE_CONFIG_PATH=$RC_CONFIG_DIR:$TLANIA_RC_ETC
@@ -200,9 +200,9 @@ write_config() {
     cat > "$tmp" <<EOF
 <?php
 /* $MARKER (tlania-email_admin).
- * Read by Roundcube after the distribution config.inc.php (RCUBE_CONFIG_PATH), so these
- * settings win. Rewritten on package updates while this line is present: to customize
- * the webmail, remove this line and keep the database settings below. */
+ * Roundcube lo lee después del config.inc.php de la distribución (RCUBE_CONFIG_PATH), por lo que
+ * estos ajustes prevalecen. Se reescribe en cada actualización del paquete mientras esta línea
+ * exista: para personalizar el webmail, quite esta línea y conserve los ajustes de base de datos. */
 \$config['db_dsnw'] = 'mysql://$DBUSER:$dbpass@localhost/$DB';
 \$config['imap_host'] = 'localhost:143';
 \$config['smtp_host'] = 'localhost:25';
@@ -213,16 +213,17 @@ write_config() {
 \$config['plugins'] = $(plugins_array);
 \$config['skin'] = 'elastic';
 \$config['login_autocomplete'] = 0;
-// failed logins go to userlogins.log, read by the fail2ban jail roundcube-auth
+// los inicios de sesión fallidos se registran en userlogins.log, que lee el jail roundcube-auth de fail2ban
 \$config['log_logins'] = true;
-// logs in a directory the PHP pool user can write (tlania-email-admin tmpfiles.d, logrotate)
+// las bitácoras van a un directorio donde puede escribir el usuario del pool de PHP (tmpfiles.d y logrotate de tlania-email-admin)
 \$config['log_dir'] = '$TLANIA_RC_LOG/';
-// uploads (attachments) in a directory the PHP pool user owns; roundcube-gc (www-data) cleans it
+// las cargas (adjuntos) van a un directorio del usuario del pool de PHP; roundcube-gc (www-data) lo limpia
 \$config['temp_dir'] = '$TLANIA_RC_TEMP/';
-// Debian's Roundcube 1.6 calls APIs PHP 8.4 deprecates (session_set_save_handler() with
-// callbacks) on every request. This file is read only by Roundcube, so E_DEPRECATED is left out
-// for Roundcube's own requests and jobs; warnings and errors are still logged. Runtime
-// error_reporting() lasts one request: other pages of the pool keep E_ALL.
+// El Roundcube 1.6 de Debian usa en cada petición APIs que PHP 8.4 declara obsoletas
+// (session_set_save_handler() con callbacks). Solo Roundcube lee este archivo, por lo que se excluye
+// E_DEPRECATED en las peticiones y tareas propias de Roundcube; las advertencias y los errores se
+// siguen registrando. error_reporting() en tiempo de ejecución dura una petición: las demás páginas
+// del pool conservan E_ALL.
 error_reporting(E_ALL & ~E_DEPRECATED);
 EOF
     chown "root:$WEB_GROUP" "$tmp" 2>/dev/null || :

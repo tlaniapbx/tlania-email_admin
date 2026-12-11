@@ -6,7 +6,7 @@
  * Based on Issabel 5
  *
  * Modifications Copyright (C) 2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
- * Modified for Tlania: first modification 2026-11-15, last modification 2026-11-21.
+ * Modified for Tlania: first modification 2026-11-15, last modification 2026-12-10.
  *
  * SPDX-FileCopyrightText: Copyright (c) 2006 Palosanto Solutions S. A.
  * SPDX-FileCopyrightText: The Initial Developer of the Original Code is PaloSanto Solutions
@@ -77,19 +77,23 @@ function _moduleContent(&$smarty, $module_name)
     return $content;
 }
 
-function viewFormEmailRelay($smarty, $module_name, $local_templates_dir, &$pDB, $arrConf)
+/**
+ * Muestra el formulario. Sin $posted se muestra la configuración guardada; tras un error
+ * $posted (remoteSmtpPostedData) vuelve a mostrar lo que el administrador escribió, estado
+ * incluido, nunca valores de una configuración anterior (SR-03).
+ */
+function viewFormEmailRelay($smarty, $module_name, $local_templates_dir, &$pDB, $arrConf, $posted = NULL)
 {
     $pEmailRelay = new paloSantoEmailRelay($pDB);
 
-    $_DATA = (isset($_POST) && count($_POST) > 0) ? $_POST : $pEmailRelay->getMainConfigByAll();
-    unset($_DATA['remote_smtp_csrf']);
+    $_DATA = is_array($posted) ? $posted : $pEmailRelay->getMainConfigByAll();
     foreach (array('relayhost' => '', 'port' => '25', 'user' => '', 'autentification' => 'off') as $k => $v) {
         if (!isset($_DATA[$k]) || !is_string($_DATA[$k])) $_DATA[$k] = $v;
     }
-    // La contraseña guardada nunca se devuelve al navegador
+    // Ninguna contraseña (guardada o escrita) se devuelve al navegador
     $_DATA['password'] = '';
 
-    $activated = $pEmailRelay->getStatus();
+    $activated = is_array($posted) ? $posted['status'] : $pEmailRelay->getStatus();
     if($activated==="on"){
         $_DATA['status'] = "on";
         if (!isset($_DATA['SMTP_Server']) || !is_string($_DATA['SMTP_Server'])) $_DATA['SMTP_Server'] = 'custom';
@@ -114,6 +118,9 @@ function viewFormEmailRelay($smarty, $module_name, $local_templates_dir, &$pDB, 
 
     $arrFormEmailRelay = createFieldForm();
     $oForm = new paloForm($smarty,$arrFormEmailRelay);
+    // etiquetas del interruptor de encendido y apagado (las lee el JavaScript del módulo)
+    $smarty->assign("LBL_SWITCH_ON", htmlspecialchars(_tr("Switch on"), ENT_QUOTES, 'UTF-8'));
+    $smarty->assign("LBL_SWITCH_OFF", htmlspecialchars(_tr("Switch off"), ENT_QUOTES, 'UTF-8'));
     $htmlForm = $oForm->fetchForm("$local_templates_dir/form.tpl",_tr("Remote SMTP Delivery"), $_DATA);
     $token = htmlspecialchars(remoteSmtpCsrfToken(), ENT_QUOTES, 'UTF-8');
     $action = htmlspecialchars("?menu=$module_name", ENT_QUOTES, 'UTF-8');
@@ -129,12 +136,16 @@ function remoteSmtpError($smarty, $title, $message)
 
 function saveNewEmailRelay($smarty, $module_name, $local_templates_dir, &$pDB, $arrConf)
 {
+    // lo que el administrador escribió, para volver a mostrarlo ante cualquier error (SR-03)
+    $posted = remoteSmtpPostedData();
     if (!remoteSmtpCsrfValid(isset($_POST['remote_smtp_csrf']) ? $_POST['remote_smtp_csrf'] : NULL)) {
         remoteSmtpError($smarty, _tr("Error"), _tr("The form has expired, please try again"));
-        return viewFormEmailRelay($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
+        return viewFormEmailRelay($smarty, $module_name, $local_templates_dir, $pDB, $arrConf, $posted);
     }
 
     $arrFormEmailRelay = createFieldForm();
+    // con el estado en No el Dominio es opcional: el relay queda desactivado
+    if (getParameter('status') != 'on') $arrFormEmailRelay['relayhost']['REQUIRED'] = 'no';
     $oForm = new paloForm($smarty,$arrFormEmailRelay);
 
     if(!$oForm->validateForm($_POST)){
@@ -144,7 +155,7 @@ function saveNewEmailRelay($smarty, $module_name, $local_templates_dir, &$pDB, $
             $strErrorMsg .= htmlspecialchars(implode(', ', array_keys($arrErrores)), ENT_QUOTES, 'UTF-8');
         }
         remoteSmtpError($smarty, _tr("Validation Error"), $strErrorMsg);
-        return viewFormEmailRelay($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
+        return viewFormEmailRelay($smarty, $module_name, $local_templates_dir, $pDB, $arrConf, $posted);
     }
 
     $pEmailRelay = new paloSantoEmailRelay($pDB);
@@ -177,7 +188,7 @@ function saveNewEmailRelay($smarty, $module_name, $local_templates_dir, &$pDB, $
         if ($arrData['password'] == "" && !$arrData['keep_password']) $varErrors[] = _tr("Password");
         remoteSmtpError($smarty, _tr("Validation Error"), "<b>"._tr('The following fields contain errors').":</b><br/> ".
             htmlspecialchars(implode(', ', $varErrors), ENT_QUOTES, 'UTF-8'));
-        return viewFormEmailRelay($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
+        return viewFormEmailRelay($smarty, $module_name, $local_templates_dir, $pDB, $arrConf, $posted);
     }
 
     // Mismas reglas que el helper remotesmtp (sin saltos de línea, listas de permitidos ancladas)
@@ -188,13 +199,19 @@ function saveNewEmailRelay($smarty, $module_name, $local_templates_dir, &$pDB, $
         foreach ($bad as $k) $names[] = $labels[$k];
         remoteSmtpError($smarty, _tr("Validation Error"), "<b>"._tr('The following fields contain errors').":</b><br/> ".
             htmlspecialchars(implode(', ', $names), ENT_QUOTES, 'UTF-8'));
-        return viewFormEmailRelay($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
+        return viewFormEmailRelay($smarty, $module_name, $local_templates_dir, $pDB, $arrConf, $posted);
     }
 
     $tls_enabled  = ($arrData['autentification'] == "on");
+    // SR-01: el 465 (SMTPS) solo admite TLS implícito; sin TLS el relay nunca respondería
+    if ($arrData['status'] == 'on' && !$tls_enabled && paloSantoEmailRelay::implicitTLS($arrData['port'])) {
+        remoteSmtpError($smarty, _tr("ERROR"), htmlspecialchars(
+            _tr("Port 465 uses implicit TLS (SMTPS): turn on TLS Enable or use port 587 or 25"), ENT_QUOTES, 'UTF-8'));
+        return viewFormEmailRelay($smarty, $module_name, $local_templates_dir, $pDB, $arrConf, $posted);
+    }
     $auth_enabled = ($arrData['user'] != "" && $arrData['password'] != "");
     // Con la contraseña guardada conservada la GUI no la tiene: sin prueba de login
-    // (se probó cuando se ingresó)
+    // (se probó cuando se ingresó). En el puerto 465 la prueba usa TLS implícito.
     $isOK = ($arrData['status'] == 'on' && !$arrData['keep_password'])
         ? $pEmailRelay->checkSMTP(
             $arrData['relayhost'],
@@ -206,17 +223,33 @@ function saveNewEmailRelay($smarty, $module_name, $local_templates_dir, &$pDB, $
         : true;
 
     if (is_array($isOK)) { //hay errores al tratar de verificar datos
-        $detail = is_array($isOK["SMTP_ERROR"]) ? print_r($isOK["SMTP_ERROR"], TRUE) : (string)$isOK["SMTP_ERROR"];
-        remoteSmtpError($smarty, _tr("ERROR"), htmlspecialchars(_tr($isOK["ERROR"]).': '.$detail, ENT_QUOTES, 'UTF-8'));
-        return viewFormEmailRelay($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
+        // motivo concreto (DNS, rechazo, sin respuesta, TLS, certificado) con host y puerto; el
+        // detalle de stream_socket_client es texto técnico de PHP en inglés: no se muestra
+        $msg = paloSantoEmailRelay::errorMessage($isOK, $arrData['relayhost'], $arrData['port']);
+        remoteSmtpError($smarty, _tr("ERROR"), htmlspecialchars($msg, ENT_QUOTES, 'UTF-8'));
+        return viewFormEmailRelay($smarty, $module_name, $local_templates_dir, $pDB, $arrConf, $posted);
     }
 
     if ($pEmailRelay->processUpdateConfiguration($arrData)) {
         remoteSmtpError($smarty, _tr("Result transaction"), _tr("Configured successful"));
-    } else {
-        remoteSmtpError($smarty, _tr("ERROR"), htmlspecialchars($pEmailRelay->errMsg, ENT_QUOTES, 'UTF-8'));
+        return viewFormEmailRelay($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
     }
-    return viewFormEmailRelay($smarty, $module_name, $local_templates_dir, $pDB, $arrConf);
+    remoteSmtpError($smarty, _tr("ERROR"), htmlspecialchars($pEmailRelay->errMsg, ENT_QUOTES, 'UTF-8'));
+    return viewFormEmailRelay($smarty, $module_name, $local_templates_dir, $pDB, $arrConf, $posted);
+}
+
+/** Valores enviados que el formulario vuelve a mostrar tras un error; nunca la contraseña. */
+function remoteSmtpPostedData()
+{
+    $d = array();
+    foreach (array('relayhost', 'port', 'user', 'SMTP_Server') as $k) {
+        $v = getParameter($k);
+        $d[$k] = is_string($v) ? trim($v) : '';
+    }
+    if ($d['SMTP_Server'] === '') $d['SMTP_Server'] = 'custom';
+    $d['status'] = (getParameter('status') === 'on') ? 'on' : 'off';
+    $d['autentification'] = (getParameter('autentification') === 'on') ? 'on' : 'off';
+    return $d;
 }
 
 // Token por sesión que el formulario de guardado debe devolver (protección CSRF)
@@ -283,7 +316,8 @@ function createFieldForm()
             "password"     => array(        "LABEL"                  => _tr("Password"),
                                             "REQUIRED"               => "no",
                                             "INPUT_TYPE"             => "PASSWORD",
-                                            "INPUT_EXTRA_PARAM"      => "",
+                                            // nunca se vuelve a mostrar: vacía conserva la guardada
+                                            "INPUT_EXTRA_PARAM"      => array("placeholder" => _tr("Leave empty to keep the stored password")),
                                             "VALIDATION_TYPE"        => "text",
                                             "VALIDATION_EXTRA_PARAM" => ""
                                             ),

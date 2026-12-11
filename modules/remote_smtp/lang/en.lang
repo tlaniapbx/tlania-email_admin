@@ -55,6 +55,22 @@ $arrLangModule=array(
 "Authenticate not accepted from server" => "Authenticate not accepted from server",
 "Authenticate Error, TLS must be activated" => "Authenticate Error, TLS must be activated",
 "The form has expired, please try again" => "The form has expired, please try again",
-"Failed to update the remote SMTP configuration" => "Failed to update the remote SMTP configuration"
+"Failed to update the remote SMTP configuration" => "Failed to update the remote SMTP configuration",
+"Switch on" => "On",
+"Switch off" => "Off",
+"no stored password for this user" => "No password is stored for this user: type it again",
+"port 465 uses implicit TLS and requires --tls" => "Port 465 uses implicit TLS (SMTPS): turn on TLS Enable or use port 587 or 25",
+"Port 465 uses implicit TLS (SMTPS): turn on TLS Enable or use port 587 or 25" => "Port 465 uses implicit TLS (SMTPS): turn on TLS Enable or use port 587 or 25",
+"The name %s could not be resolved (port %s); check the Domain field and the DNS" => "The name %s could not be resolved (port %s); check the Domain field and the DNS",
+"The server %s refused the connection on port %s; check the port" => "The server %s refused the connection on port %s; check the port",
+"The server %s did not answer on port %s within %s seconds; check the port or the firewall" => "The server %s did not answer on port %s within %s seconds; check the port or the firewall",
+"Could not connect to %s on port %s" => "Could not connect to %s on port %s",
+"The TLS negotiation with %s on port %s failed" => "The TLS negotiation with %s on port %s failed",
+"The certificate of %s (port %s) has expired" => "The certificate of %s (port %s) has expired",
+"The certificate of %s (port %s) is not valid yet" => "The certificate of %s (port %s) is not valid yet",
+"The certificate of %s (port %s) was issued for another name" => "The certificate of %s (port %s) was issued for another name",
+"The certificate of %s (port %s) is signed by an unknown certificate authority" => "The certificate of %s (port %s) is signed by an unknown certificate authority",
+"The server %s (port %s) did not offer STARTTLS" => "The server %s (port %s) did not offer STARTTLS",
+"Leave empty to keep the stored password" => "Leave empty to keep the stored password",
 );
 ?>

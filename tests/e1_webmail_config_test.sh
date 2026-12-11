@@ -174,8 +174,8 @@ rm -rf "$S/rclog"
 run >/dev/null 2>&1
 check "FX-88 missing log directory: created, setgid, mode 2770" test "$(stat -c %a "$S/rclog" 2>/dev/null)" = 2770
 check "FX-88 missing log directory: login log created for the jail" test -f "$S/rclog/userlogins.log"
-# (c) the deprecations of Debian's Roundcube are not reported for Roundcube requests only;
-# warnings and errors still are
+# (c) las advertencias de obsolescencia (deprecations) del Roundcube de Debian dejan de registrarse
+# solo en las peticiones de Roundcube; las advertencias y los errores siguen registrándose
 check "FX-88 the config drops E_DEPRECATED only (runtime, per request)" \
     php -r 'error_reporting(E_ALL); $config = []; include $argv[1]; exit(error_reporting() === (E_ALL & ~E_DEPRECATED) ? 0 : 1);' "$C"
 # el lado del paquete: directorio de bitácoras predeterminado, su entrada de tmpfiles, logrotate y las recomendaciones (Recommends)

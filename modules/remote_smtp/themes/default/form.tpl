@@ -40,3 +40,5 @@
 </table>
 
 <input type="hidden" name="lbldomain" id="lbldomain" value="{$lbldomain}"/>
+<input type="hidden" id="LBL_SWITCH_ON" value="{$LBL_SWITCH_ON}" />
+<input type="hidden" id="LBL_SWITCH_OFF" value="{$LBL_SWITCH_OFF}" />

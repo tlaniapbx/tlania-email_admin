@@ -14,7 +14,7 @@
             <div>
                 <p style="margin: 0px;">
                     <label for="amount">{$level}:</label>
-                    <span id="amount" name="amount" style="border:0; color:#f6931f; font-weight:bold;"></span>
+                    <span id="amount" name="amount" style="border:0; color:var(--tl-gold-text, #8a5a00); font-weight:bold;"></span>
                 </p>
                 <div id="slider-range-max"></div>
             </div>
@@ -30,3 +30,5 @@
 <input type="hidden" value="{$levelNUM|escape}" id="levelnum" name="levelnum" />
 <input type="hidden" value="{$statusSpam}" id="statusSpam" name="statusSpam" />
 <input type="hidden" value="{$statusSieve}" id="statusSieve" name="statusSieve" />
+<input type="hidden" id="LBL_SWITCH_ON" value="{$LBL_SWITCH_ON}" />
+<input type="hidden" id="LBL_SWITCH_OFF" value="{$LBL_SWITCH_OFF}" />

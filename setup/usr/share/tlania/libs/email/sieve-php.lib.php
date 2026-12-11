@@ -1,11 +1,44 @@
 <?php
+/*
+ * Tlania PBX
+ * https://github.com/tlaniapbx
+ * Based on Issabel 5
+ *
+ * Modified by Tlania: portado a PHP 8.5 y reescrito en buena parte (constructor, propiedades
+ * declaradas, hash_hmac en lugar de mhash, mb_convert_encoding en lugar de utf8_encode, lectura
+ * de literales por número de bytes); se restituyó el aviso original de sieve-php 0.1.0.
+ * Modifications Copyright (c) 2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
+ *
+ * SPDX-FileCopyrightText: Copyright 2001-2003 Dan Ellis <danellis@rushmore.com>
+ * SPDX-FileCopyrightText: Copyright (c) 1999-2003 The SquirrelMail Project Team
+ * SPDX-FileCopyrightText: 2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
+ * SPDX-License-Identifier: LGPL-2.0-or-later
+ */
+/**
+ * sieve-php.lib.php
+ *
+ * $Id: sieve-php.lib.php,v 1.5 2003/12/18 13:23:19 avel Exp $ 
+ *
+ * Copyright 2001-2003 Dan Ellis <danellis@rushmore.com>
+ *
+ * This program is released under the GNU Public License.  See the enclosed
+ * file COPYING for license information. If you did not receive this file, see
+ * http://www.fsf.org/copyleft/gpl.html.
+ *
+ * You should have received a copy of the GNU Public License along with this
+ * package; if not, write to the Free Software Foundation, Inc., 59 Temple
+ * Place - Suite 330, Boston, MA 02111-1307, USA.        
+ *
+ * See CHANGES for updates since last release
+ *
+ * @author Dan Ellis
+ * @package sieve-php
+ * @copyright Copyright 2002-2003, Dan Ellis, All Rights Reserved.  
+ * @version 0.1.0
+ */
+
 /**
  * sieve-php.lib.php - cliente MANAGESIEVE.
- *
- * Based on sieve-php 0.1.0 (sieve-php.lib.php,v 1.5 2003/12/18 avel),
- * Copyright 2001-2003 Dan Ellis <danellis@rushmore.com>; hmac_md5() is
- * Copyright (c) 1999-2003 The SquirrelMail Project Team. Released under the
- * GNU General Public License.
  *
  * Portado para Tlania en EL10 / PHP 8.5: __construct en lugar del constructor
  * PHP4, propiedades declaradas, mb_convert_encoding en lugar de

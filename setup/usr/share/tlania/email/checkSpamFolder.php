@@ -22,7 +22,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /*
- * Cron de root (/etc/cron.d/checkSpamFolder.cron, escrito por spamconfig):
+ * Cron de root (/etc/cron.d/tlania-checkspamfolder, escrito por spamconfig):
  * cuando SpamAssassin está en ejecución, da a las cuentas nuevas su carpeta Spam y
  * su script sieve antispam (spamconfig --refreshspamfilter).
  * Instalado con dueño root como /usr/share/tlania/email/checkSpamFolder.php.

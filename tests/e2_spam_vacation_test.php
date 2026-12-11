@@ -64,7 +64,7 @@ function spaths($installed = TRUE)
         'tlania_conf' => "$tmp/tlania.conf",
         'spamd' => "$tmp/spamd",
         'local_cf' => "$tmp/local.cf",
-        'spam_cron' => "$tmp/cron.d/checkSpamFolder.cron",
+        'spam_cron' => "$tmp/cron.d/tlania-checkspamfolder",
         'vacation_cron' => "$tmp/cron.d/vacations",
         'postconf' => "$bin/postconf",
         'systemctl' => "$bin/systemctl",
@@ -119,6 +119,17 @@ list($rc, $out, $err) = run_sp(array('--setlevelheader', '--requiredhits', '4', 
 check($rc === 0 && file_get_contents("$tmp/local.cf") === "report_safe 0\n#required_hits 3\nrequired_hits 4\nrewrite_header Subject *SPAM*\n",
     'missing keys appended, comments untouched');
 
+// sin --headersubject (política «Capturar Spam»): solo cambia required_hits; rewrite_header queda igual
+file_put_contents("$tmp/local.cf", $orig);
+fixtures(array());
+list($rc, $out, $err) = run_sp(array('--setlevelheader', '--requiredhits', '8'), spaths());
+check($rc === 0 && file_get_contents("$tmp/local.cf") === "# local.cf\nrequired_hits 8\nrewrite_header Subject [SPAM]\nreport_safe 0\n",
+    "setlevelheader without subject: only required_hits changed ($err)");
+file_put_contents("$tmp/local.cf", "report_safe 0\n");
+list($rc, $out, $err) = run_sp(array('--setlevelheader', '--requiredhits', '3'), spaths());
+check($rc === 0 && file_get_contents("$tmp/local.cf") === "report_safe 0\nrequired_hits 3\n",
+    'setlevelheader without subject: no rewrite_header line added');
+
 // ruta de spamd desde la capa de plataforma (bin.spamd) cuando el auxiliar no tiene sustitución
 $p = spaths();
 unset($p['spamd']);
@@ -140,12 +151,12 @@ foreach (array(array('--setlevelheader', '--requiredhits', '5', '--headersubject
 // ------------------------------------------------- enable / cron
 fixtures(array());
 net_fixtures(array());
-symlink("$tmp/victim", "$tmp/cron.d/checkSpamFolder.cron");
+symlink("$tmp/victim", "$tmp/cron.d/tlania-checkspamfolder");
 file_put_contents("$tmp/victim", "keep\n");
 list($rc, $out, $err) = run_sp(array('--enablespamfilter', '--deleteperiod', '14'), spaths());
 check($rc === 0, "enablespamfilter rc 0 ($err)");
 check(strpos($err, 'PHPWARN') === FALSE, 'enablespamfilter without PHP warnings'.(strpos($err, 'PHPWARN') !== FALSE ? ": $err" : ''));
-$cron = "$tmp/cron.d/checkSpamFolder.cron";
+$cron = "$tmp/cron.d/tlania-checkspamfolder";
 check(!is_link($cron) && file_get_contents("$tmp/victim") === "keep\n", 'cron symlink replaced, target untouched');
 check(file_get_contents($cron) ===
     "55 23 * * * root /usr/bin/php -q /usr/share/tlania/email/checkSpamFolder.php\n".
@@ -175,6 +186,27 @@ foreach (array('0', '366', '7; rm -rf /', '1e3', '') as $bad) {
     list($rc, $out, $err) = run_sp(array('--enablespamfilter', '--deleteperiod', $bad), spaths());
     check($rc === 1 && count(calls()) == 0, 'enablespamfilter refuses period '.json_encode($bad));
 }
+
+check(preg_match('/^[A-Za-z0-9_-]+$/D', basename($cron)) === 1, 'spam cron name is accepted by Debian cron (no dot)');
+
+// migración del nombre anterior (con punto, ignorado por cron): contenido, modo y dueño se conservan
+$legacy = "$tmp/cron.d/checkSpamFolder.cron";
+fixtures(array());
+$body = "59 23 * * * root /usr/bin/php -q /usr/share/tlania/email/deleteSpam.php 30\n";
+@unlink($cron);
+file_put_contents($legacy, $body);
+chmod($legacy, 0640);
+list($rc, $out, $err) = run_sp(array('--getdeleteperiod'), spaths());
+check($rc === 0 && $out === "30\n" && !file_exists($legacy) && file_get_contents($cron) === $body
+    && (fileperms($cron) & 0777) === 0640, "legacy cron renamed on getdeleteperiod, content and mode kept ($err)");
+list($rc, $out, $err) = run_sp(array('--getdeleteperiod'), spaths());
+check($rc === 0 && $out === "30\n" && file_get_contents($cron) === $body, 'migration idempotent');
+file_put_contents($legacy, "stale\n");
+list($rc, $out, $err) = run_sp(array('--getdeleteperiod'), spaths());
+check($rc === 0 && !file_exists($legacy) && file_get_contents($cron) === $body, 'current cron wins, stale legacy removed');
+file_put_contents($cron, "55 23 * * * root /usr/bin/php -q /usr/share/tlania/email/checkSpamFolder.php\n".
+    "59 23 * * * root /usr/bin/php -q /usr/share/tlania/email/deleteSpam.php 14\n");
+chmod($cron, 0644);
 
 // getdeleteperiod
 list($rc, $out, $err) = run_sp(array('--getdeleteperiod'), spaths());

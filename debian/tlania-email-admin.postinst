@@ -48,6 +48,18 @@ case "$1" in
             echo "tlania-email-admin: tlania-email-config $mode reported errors" >&2
         fi
 
+        # el cron de Debian ignora los nombres de /etc/cron.d con punto: el cron antispam de versiones
+        # anteriores (checkSpamFolder.cron) se renombra, con su contenido, modo y dueño, sin sobrescribir
+        old_cron=/etc/cron.d/checkSpamFolder.cron
+        new_cron=/etc/cron.d/tlania-checkspamfolder
+        if [ -f "$old_cron" ] && [ ! -L "$old_cron" ]; then
+            if [ -e "$new_cron" ] || [ -L "$new_cron" ]; then rm -f "$old_cron"; else mv "$old_cron" "$new_cron"; fi
+        fi
+
+        # versiones anteriores de SMTP remoto dejaban /etc/postfix/sasl en 0700 (ilegible para
+        # postfix): se devuelve a 0755 si es un directorio real de root; los archivos no se tocan
+        /usr/share/tlania/privileged/remotesmtp --repair-sasl-dir || true
+
         # las unidades toman la nueva configuración. restart, no try-restart: cyrus-imapd lo inicia
         # cyrus-common antes de este punto y falla con el cyrus.conf original (servicios cuyos
         # binarios no están instalados, 78/CONFIG), y try-restart deja fallida una unidad fallida.

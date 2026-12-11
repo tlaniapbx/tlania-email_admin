@@ -33,7 +33,7 @@ archivos originales, nunca para código de origen externo (*upstream*).
 
 | Componente | Titulares | Evidencia de licencia |
 |---|---|---|
-| sieve-php 0.1.0 (portado) | Dan Ellis 2001-2003; The SquirrelMail Project Team 1999-2003 (hmac_md5); port de Tlania 2026 | GPL, sin versión indicada en la cabecera: NOASSERTION |
+| sieve-php 0.1.0 (portado) | Dan Ellis 2001-2003; The SquirrelMail Project Team 1999-2003 (hmac_md5); port de Tlania 2026 | `LGPL-2.0-or-later`: el COPYING de la publicación es la LGPL versión 2 (decisión E-3); el aviso original se conserva sin cambios |
 | cyradm-php.lib 2.0.0 (reescrito, cyradm.php) | Gernot Stocker 2000; cambios de Luc de Louw; reescritura de Tlania 2026 | GPL, sin versión indicada en la cabecera: NOASSERTION |
 
 ## Archivos sin licencia determinada
@@ -41,7 +41,8 @@ archivos originales, nunca para código de origen externo (*upstream*).
 Los archivos sin cabecera de licencia se asignan en `REUSE.toml` a `LicenseRef-Tlania-Unresolved`:
 la licencia no está determinada y ese marcador no concede ninguna licencia. El registro de casos
 pendientes está en `reports/license-audit/unresolved-licenses.csv`, en el repositorio
-[tlania-distro](https://github.com/tlaniapbx/tlania-distro).
+[tlania-distro](https://github.com/tlaniapbx/tlania-distro). Desde la decisión E-3 del propietario
+(2026-12-04) ningún archivo de este repositorio queda asignado a ese marcador.
 
 El logotipo y el arte de `docs/images/` no tienen licencia ni autor documentados: el titular
 declarado es Evert Daniel Romero Garrido y la licencia no está determinada.
