@@ -25,7 +25,7 @@
  * servidores SMTP falsos locales, sin red: TLS implícito (SMTPS, puerto 465 en
  * producción), STARTTLS, certificados vencidos, de otro nombre o de una autoridad
  * desconocida, servidor que no contesta, conexión rechazada y nombre que no resuelve
- * (SR-01, SR-02). Las autoridades y certificados se crean en el directorio temporal.
+ * Las autoridades y certificados se crean en el directorio temporal.
  * Ejecutar: php tests/e3_remotesmtp_check_test.php   (salida 1 ante cualquier fallo)
  */
 require __DIR__.'/e3_lib.inc.php';
@@ -175,22 +175,22 @@ paloSantoEmailRelay::$caBundle = "$PKI/good-ca.pem";
 paloSantoEmailRelay::$timeout = 2;
 
 // ---------------------------------------------------------------- regla del puerto
-check(paloSantoEmailRelay::implicitTLS(465) && paloSantoEmailRelay::implicitTLS('465'), 'SR-01: port 465 uses implicit TLS');
+check(paloSantoEmailRelay::implicitTLS(465) && paloSantoEmailRelay::implicitTLS('465'), 'port 465 uses implicit TLS');
 check(!paloSantoEmailRelay::implicitTLS(587) && !paloSantoEmailRelay::implicitTLS(25) && !paloSantoEmailRelay::implicitTLS(2465),
-    'SR-01: ports 587, 25 and any other port use STARTTLS');
+    'ports 587, 25 and any other port use STARTTLS');
 
-// ---------------------------------------------------------------- SR-01: TLS implícito
+// ---------------------------------------------------------------- TLS implícito
 list($r) = check_against('implicit', $certGood, 'bob', 'pw', TRUE, TRUE);
-check($r === TRUE, 'SR-01: implicit TLS: handshake first, then banner, EHLO and AUTH PLAIN accepted ('.reason($r).')');
+check($r === TRUE, 'implicit TLS: handshake first, then banner, EHLO and AUTH PLAIN accepted ('.reason($r).')');
 list($r) = check_against('implicit', $certGood, 'bob', 'wrong', TRUE, TRUE);
-check(is_array($r) && $r['ERROR'] === 'Authenticate not accepted from server', 'SR-01: implicit TLS: rejected credentials reported ('.reason($r).')');
+check(is_array($r) && $r['ERROR'] === 'Authenticate not accepted from server', 'implicit TLS: rejected credentials reported ('.reason($r).')');
 list($r) = check_against('implicit', $certGood, '', '', TRUE, TRUE);
-check($r === TRUE, 'SR-01: implicit TLS without authentication succeeds ('.reason($r).')');
+check($r === TRUE, 'implicit TLS without authentication succeeds ('.reason($r).')');
 // el comportamiento anterior (texto claro contra un puerto de TLS implícito) ya no espera 15 s en silencio
 $t = microtime(TRUE);
 list($r, $port) = check_against('implicit', $certGood, 'bob', 'pw', TRUE, FALSE);
 check(reason($r) === 'timeout' && microtime(TRUE) - $t < 8,
-    'SR-01: plain SMTP against an implicit-TLS port is reported as "did not answer" within the timeout ('.reason($r).')');
+    'plain SMTP against an implicit-TLS port is reported as "did not answer" within the timeout ('.reason($r).')');
 
 // ---------------------------------------------------------------- STARTTLS (caso que ya funcionaba)
 list($r) = check_against('starttls', $certGood, 'bob', 'pw', TRUE, FALSE);
@@ -198,71 +198,71 @@ check($r === TRUE, 'STARTTLS with a trusted certificate and AUTH PLAIN still suc
 list($r) = check_against('plain', $certGood, 'bob', 'pw', FALSE, FALSE);
 check($r === TRUE, 'plain SMTP without TLS and with AUTH PLAIN still succeeds ('.reason($r).')');
 list($r, $port) = check_against('plain', $certGood, 'bob', 'pw', TRUE, FALSE);
-check(reason($r) === 'no_starttls' && $r['ERROR'] === 'Failed to start TLS', 'SR-02: a server without STARTTLS is reported as such ('.reason($r).')');
+check(reason($r) === 'no_starttls' && $r['ERROR'] === 'Failed to start TLS', 'a server without STARTTLS is reported as such ('.reason($r).')');
 check(paloSantoEmailRelay::errorMessage($r, '127.0.0.1', $port) === sprintf('The server %s (port %s) did not offer STARTTLS', '127.0.0.1', $port),
-    'SR-02: the STARTTLS message names host and port');
+    'the STARTTLS message names host and port');
 
-// ---------------------------------------------------------------- SR-02: certificados
+// ---------------------------------------------------------------- certificados
 foreach (array('implicit' => TRUE, 'starttls' => FALSE) as $mode => $implicit) {
     list($r, $port) = check_against($mode, $certExpired, 'bob', 'pw', TRUE, $implicit);
-    check(reason($r) === 'cert_expired', "SR-02: $mode: expired certificate reported as expired (".reason($r).')');
+    check(reason($r) === 'cert_expired', "$mode: expired certificate reported as expired (".reason($r).')');
     check(paloSantoEmailRelay::errorMessage($r, '127.0.0.1', $port) === sprintf('The certificate of %s (port %s) has expired', '127.0.0.1', $port),
-        "SR-02: $mode: expired-certificate message names host and port");
+        "$mode: expired-certificate message names host and port");
     list($r) = check_against($mode, $certOtherName, 'bob', 'pw', TRUE, $implicit);
-    check(reason($r) === 'cert_name', "SR-02: $mode: certificate for another name reported as a name mismatch (".reason($r).')');
+    check(reason($r) === 'cert_name', "$mode: certificate for another name reported as a name mismatch (".reason($r).')');
     list($r) = check_against($mode, $certOtherCA, 'bob', 'pw', TRUE, $implicit);
-    check(reason($r) === 'cert_ca', "SR-02: $mode: certificate from an unknown authority reported as such (".reason($r).')');
+    check(reason($r) === 'cert_ca', "$mode: certificate from an unknown authority reported as such (".reason($r).')');
 }
 // por nombre: el certificado local también vale para "localhost"
 list($r) = check_against('implicit', $certGood, 'bob', 'pw', TRUE, TRUE, 'localhost');
-check($r === TRUE, 'SR-01: the host name is verified against the certificate (localhost) ('.reason($r).')');
+check($r === TRUE, 'the host name is verified against the certificate (localhost) ('.reason($r).')');
 // sin la autoridad de prueba en el paquete de autoridades el mismo certificado no es de confianza
 paloSantoEmailRelay::$caBundle = "$PKI/other-ca.pem";
 list($r) = check_against('implicit', $certGood, 'bob', 'pw', TRUE, TRUE);
-check(reason($r) === 'cert_ca', 'SR-01: the certificate is checked against the configured CA bundle ('.reason($r).')');
+check(reason($r) === 'cert_ca', 'the certificate is checked against the configured CA bundle ('.reason($r).')');
 paloSantoEmailRelay::$caBundle = "$PKI/good-ca.pem";
 // la contraseña nunca se envía por un canal cuyo certificado no se pudo verificar (tampoco
 // en la conexión que solo lee el certificado para explicar el fallo)
 @unlink("$E3_TMP/auth.log");
 foreach (array('starttls' => FALSE, 'implicit' => TRUE) as $mode => $implicit) check_against($mode, $certOtherCA, 'bob', 'pw', TRUE, $implicit);
-check(!file_exists("$E3_TMP/auth.log"), 'SR-02: no AUTH is sent over an unverified TLS channel');
+check(!file_exists("$E3_TMP/auth.log"), 'no AUTH is sent over an unverified TLS channel');
 list($r) = check_against('implicit', $certGood, 'bob', 'pw', TRUE, TRUE);
-check($r === TRUE && file_get_contents("$E3_TMP/auth.log") === "AUTH\n", 'SR-01: AUTH is sent once over the verified implicit-TLS channel');
+check($r === TRUE && file_get_contents("$E3_TMP/auth.log") === "AUTH\n", 'AUTH is sent once over the verified implicit-TLS channel');
 
-// ---------------------------------------------------------------- SR-02: conexión
+// ---------------------------------------------------------------- conexión
 $f = fake_start('silent', $certGood);
 $t = microtime(TRUE);
 $db = new stdClass(); $db->errMsg = '';
 $r = (new paloSantoEmailRelay($db))->checkSMTP('127.0.0.1', $f[1], '', '', FALSE, TRUE, FALSE);
 $elapsed = microtime(TRUE) - $t;
 fake_stop($f);
-check(reason($r) === 'timeout' && $elapsed < 8, 'SR-02: a server that never answers is reported as a timeout, bounded ('.reason($r).', '.round($elapsed, 1).' s)');
+check(reason($r) === 'timeout' && $elapsed < 8, 'a server that never answers is reported as a timeout, bounded ('.reason($r).', '.round($elapsed, 1).' s)');
 check(paloSantoEmailRelay::errorMessage($r, '127.0.0.1', $f[1])
     === sprintf('The server %s did not answer on port %s within %s seconds; check the port or the firewall', '127.0.0.1', $f[1], 2),
-    'SR-02: the timeout message names host, port and the seconds waited');
+    'the timeout message names host, port and the seconds waited');
 
 $s = stream_socket_server('tcp://127.0.0.1:0');
 $n = stream_socket_get_name($s, FALSE);
 $closed = (int)substr($n, strrpos($n, ':') + 1);
 fclose($s);
 $r = (new paloSantoEmailRelay($db))->checkSMTP('127.0.0.1', $closed, '', '', FALSE, TRUE, FALSE);
-check(reason($r) === 'refused' && $r['ERROR'] === 'Failed to connect to server', 'SR-02: a refused connection is reported as refused ('.reason($r).')');
+check(reason($r) === 'refused' && $r['ERROR'] === 'Failed to connect to server', 'a refused connection is reported as refused ('.reason($r).')');
 check(paloSantoEmailRelay::errorMessage($r, '127.0.0.1', $closed)
     === sprintf('The server %s refused the connection on port %s; check the port', '127.0.0.1', $closed),
-    'SR-02: the refused message names host and port');
+    'the refused message names host and port');
 
 // "bad..host" falla en el resolvedor local, sin consultar ningún DNS
 $r = (new paloSantoEmailRelay($db))->checkSMTP('bad..host', 587, '', '', FALSE, TRUE, FALSE);
-check(reason($r) === 'dns', 'SR-02: a name that does not resolve is reported as a DNS failure ('.reason($r).')');
+check(reason($r) === 'dns', 'a name that does not resolve is reported as a DNS failure ('.reason($r).')');
 check(paloSantoEmailRelay::errorMessage($r, 'bad..host', 587)
     === 'The name bad..host could not be resolved (port 587); check the Domain field and the DNS',
-    'SR-02: the DNS message names host and port');
+    'the DNS message names host and port');
 
 // mensajes en español para cada motivo
 $es = (string)file_get_contents("$ROOT/modules/remote_smtp/lang/es.lang");
 foreach (paloSantoEmailRelay::$reasonMessages as $reason => $key) {
-    check(preg_match('/^"'.preg_quote($key, '/').'"\s*=>\s*"[^"]+"/mu', $es) === 1, "SR-02: es.lang translates the $reason message");
+    check(preg_match('/^"'.preg_quote($key, '/').'"\s*=>\s*"[^"]+"/mu', $es) === 1, "es.lang translates the $reason message");
 }
-check($defaultTimeout > 0 && $defaultTimeout <= 10, 'SR-02: the connection timeout stays at or below 10 seconds');
+check($defaultTimeout > 0 && $defaultTimeout <= 10, 'the connection timeout stays at or below 10 seconds');
 
 finish();

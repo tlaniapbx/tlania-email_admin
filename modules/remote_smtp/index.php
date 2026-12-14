@@ -80,7 +80,7 @@ function _moduleContent(&$smarty, $module_name)
 /**
  * Muestra el formulario. Sin $posted se muestra la configuración guardada; tras un error
  * $posted (remoteSmtpPostedData) vuelve a mostrar lo que el administrador escribió, estado
- * incluido, nunca valores de una configuración anterior (SR-03).
+ * incluido, nunca valores de una configuración anterior.
  */
 function viewFormEmailRelay($smarty, $module_name, $local_templates_dir, &$pDB, $arrConf, $posted = NULL)
 {
@@ -136,7 +136,7 @@ function remoteSmtpError($smarty, $title, $message)
 
 function saveNewEmailRelay($smarty, $module_name, $local_templates_dir, &$pDB, $arrConf)
 {
-    // lo que el administrador escribió, para volver a mostrarlo ante cualquier error (SR-03)
+    // lo que el administrador escribió, para volver a mostrarlo ante cualquier error
     $posted = remoteSmtpPostedData();
     if (!remoteSmtpCsrfValid(isset($_POST['remote_smtp_csrf']) ? $_POST['remote_smtp_csrf'] : NULL)) {
         remoteSmtpError($smarty, _tr("Error"), _tr("The form has expired, please try again"));
@@ -203,7 +203,7 @@ function saveNewEmailRelay($smarty, $module_name, $local_templates_dir, &$pDB, $
     }
 
     $tls_enabled  = ($arrData['autentification'] == "on");
-    // SR-01: el 465 (SMTPS) solo admite TLS implícito; sin TLS el relay nunca respondería
+    // El 465 (SMTPS) solo admite TLS implícito; sin TLS el relay nunca respondería
     if ($arrData['status'] == 'on' && !$tls_enabled && paloSantoEmailRelay::implicitTLS($arrData['port'])) {
         remoteSmtpError($smarty, _tr("ERROR"), htmlspecialchars(
             _tr("Port 465 uses implicit TLS (SMTPS): turn on TLS Enable or use port 587 or 25"), ENT_QUOTES, 'UTF-8'));

@@ -217,7 +217,7 @@ list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp.example.com'
     '--user', 'bob@example.com', '--password-stdin', '--tls'), "$secret\n");
 $n = postconf_n();
 check($rc === 0 && strpos($n, "smtp_tls_wrappermode = yes\n") !== FALSE && strpos($n, "smtp_tls_security_level = encrypt\n") !== FALSE
-    && strpos($n, "relayhost = smtp.example.com:465\n") !== FALSE, 'SR-01: enable on port 465 sets the wrapper mode', trim($err));
+    && strpos($n, "relayhost = smtp.example.com:465\n") !== FALSE, 'enable on port 465 sets the wrapper mode', trim($err));
 check(@file_get_contents("$etc/sasl/passwd") === "smtp.example.com:465 bob@example.com:$secret\n", 'enable on 465 stores the credential');
 list($rc, $out, $err) = rs(array('--relay', 'smtp.example.com', '--port', '465', '--user', 'bob@example.com', '--keep-password', '--tls'));
 clearstatcache();

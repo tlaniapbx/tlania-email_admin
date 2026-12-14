@@ -21,10 +21,10 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /*
- * EM-4: las vacaciones que activa la tarea programada (disable_vacations.php) y las que
+ * Las vacaciones que activa la tarea programada (disable_vacations.php) y las que
  * regenera spamconfig pasan por email_sieve_expand() de emailSieve.php, que escribía
  * {END_DATE} con el mes en inglés («18 Dec 2026») aunque la interfaz estuviera en español.
- * Ahora escriben la fecha como la pantalla (EM-2, «18 dic 2026»): vacation_end_date.php la
+ * Ahora escriben la fecha como la pantalla («18 dic 2026»): vacation_end_date.php la
  * calcula con paloSantoVacations::endDateText() como el usuario de la web, nunca como root.
  * En inglés, y con fechas sin mes en letras, no cambia.
  * Se usa el framework real: TLANIA_FRAMEWORK=<framework/html>, o el clon hermano

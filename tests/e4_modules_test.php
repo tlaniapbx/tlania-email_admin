@@ -335,7 +335,7 @@ if ($part == 'antispam') {
         check('hostile header refused before spamconfig', $sets == 0);
     });
 
-    section('antispam: subject text required only with Mark Subject (T3-37)', function () use ($post, $spamd) {
+    section('antispam: subject text required only with Mark Subject', function () use ($post, $spamd) {
         $GLOBALS['EMAIL_ADMIN_PATHS']['spamd'] = $spamd;
         $sets = function () {
             $r = array();
