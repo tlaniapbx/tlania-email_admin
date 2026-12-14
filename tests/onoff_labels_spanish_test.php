@@ -21,7 +21,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /*
- * QA-016: los interruptores de encendido y apagado de Antispam y SMTP Remoto decían «ON/OFF» en inglés
+ * los interruptores de encendido y apagado de Antispam y SMTP Remoto decían «ON/OFF» en inglés
  * (las etiquetas estaban fijas en el JavaScript del módulo). Ahora index.php pasa las etiquetas traducidas
  * a la plantilla en dos campos ocultos y el JavaScript las lee de ahí; en español dicen «Sí» y «No», en
  * inglés siguen diciendo «On» y «Off», y sin los campos el interruptor conserva «On» y «Off».

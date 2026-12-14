@@ -21,7 +21,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /* Comprobaciones de setup/installer.php (mantenimiento de email.db mediante PDO, idempotente).
- * Uso: php tests/e1_installer_test.php   (sale con 1 ante cualquier FAIL) */
+ * Uso: php tests/installer_test.php   (sale con 1 ante cualquier FAIL) */
 
 $fails = 0;
 function t($desc, $ok) { global $fails; echo ($ok ? 'PASS' : 'FAIL').": $desc\n"; if (!$ok) $fails++; }
@@ -38,7 +38,7 @@ require_once $installer;
 t('emailInstall() defined', function_exists('emailInstall'));
 if (!function_exists('emailInstall')) { echo "\n$fails check(s) failed\n"; exit(1); }
 
-$dir = sys_get_temp_dir().'/e1_installer_'.getmypid();
+$dir = sys_get_temp_dir().'/installer_test_'.getmypid();
 @mkdir($dir, 0700);
 $schemaColumns = function ($db, $table) {
     return array_map(function ($c) { return $c['name']; },

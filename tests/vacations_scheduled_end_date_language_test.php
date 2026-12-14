@@ -31,7 +31,7 @@
  * ../tlania-framework/framework/html, o /var/www/html.
  * Uso: php tests/vacations_scheduled_end_date_language_test.php
  */
-require __DIR__.'/e2_testlib.inc.php';
+require __DIR__.'/root_helpers_testlib.inc.php';
 
 $fw = NULL;
 foreach (array(getenv('TLANIA_FRAMEWORK'), dirname(dirname(__DIR__)).'/tlania-framework/framework/html', '/var/www/html') as $d) {
@@ -134,7 +134,7 @@ if (!in_array('sqlite', PDO::getAvailableDrivers(), TRUE)) {
     list($rc, $out, $err) = run_file("$SCRIPTS/disable_vacations.php", 'dv_main', array(), paths() + array(
         'sqlite_dsn' => "sqlite:$tmp/email.db", 'imapd_conf' => "$tmp/imapd.conf", 'tlania_conf' => "$tmp/tlania.conf",
         'sieve_transport_factory' => 'e2_sieve_factory', 'now' => mktime(12, 0, 0, 12, 13, 2026)),
-        '', array('preload' => __DIR__.'/e2_testlib.inc.php'));
+        '', array('preload' => __DIR__.'/root_helpers_testlib.inc.php'));
     $put = array_values(preg_grep('/^PUTSCRIPT "vacations.sieve"/', net_cmds()));
     check($rc === 0 && count($put) == 1 && strpos($put[0], ':subject "Fuera hasta 18 dic 2026"') !== FALSE
         && strpos($put[0], 'Estaré fuera hasta 18 dic 2026.') !== FALSE && strpos($put[0], 'Dec') === FALSE,

@@ -25,9 +25,9 @@
  * runuser simulados y un IMAP falso que responde automáticamente: comandos solo con argv,
  * contraseña solo por stdin, nombres hostiles rechazados antes de que se ejecute
  * nada, main.cf editado solo mediante postconf -e.
- * Ejecutar: php tests/e2_account_test.php   (salida 1 ante cualquier fallo)
+ * Ejecutar: php tests/email_account_helper_test.php   (salida 1 ante cualquier fallo)
  */
-require __DIR__.'/e2_testlib.inc.php';
+require __DIR__.'/root_helpers_testlib.inc.php';
 
 $helper = "$PRIV/email_account";
 $tmp = e2_setup(array('saslpasswd2', 'postconf', 'systemctl', 'runuser'));
@@ -71,7 +71,7 @@ function run_ea(array $argv, array $paths, $stdin = '', array $extra = array())
 {
     global $helper;
     return run_file($helper, 'ea_main', $argv, $paths, $stdin,
-        $extra + array('preload' => __DIR__.'/e2_testlib.inc.php'));
+        $extra + array('preload' => __DIR__.'/root_helpers_testlib.inc.php'));
 }
 /* los datos de plataforma de EL10 (valores de el10-final): fijan el comportamiento anterior */
 function el10()

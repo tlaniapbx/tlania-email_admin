@@ -28,13 +28,13 @@
  * solo una base de datos existente y no vacía, sin SQLITE_OPEN_CREATE, y fallan con un
  * error claro; postfix_stats.php, deleteSpam.php y disable_vacations.php lo informan y terminan con 1.
  * La unidad de estadísticas se ejecuta como asterisk (journal y bitácora de correo mediante sus grupos).
- * Ejecutar: php tests/e2_email_db_nocreate_test.php   (termina con 1 ante cualquier fallo)
+ * Ejecutar: php tests/email_db_nocreate_test.php   (termina con 1 ante cualquier fallo)
  */
-require __DIR__.'/e2_testlib.inc.php';
+require __DIR__.'/root_helpers_testlib.inc.php';
 
 $tmp = e2_setup(array('systemctl', 'journalctl'));
 $bin = "$tmp/bin";
-$extra = array('preload' => __DIR__.'/e2_testlib.inc.php');
+$extra = array('preload' => __DIR__.'/root_helpers_testlib.inc.php');
 $dbf = "$tmp/email.db";
 
 function paths()

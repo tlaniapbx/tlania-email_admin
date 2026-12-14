@@ -25,9 +25,9 @@
  * anclado compartido antes de escribir nada; network_table se escribe
  * con root 0644 mediante un archivo temporal y un rename; mynetworks se define con
  * argv de "postconf -e"; postfix se recarga con argv de systemctl.
- * Ejecutar: php tests/e3_relay_test.php   (salida 1 ante cualquier fallo)
+ * Ejecutar: php tests/relayconfig_helper_test.php   (salida 1 ante cualquier fallo)
  */
-require __DIR__.'/e3_lib.inc.php';
+require __DIR__.'/relay_smtp_mailman_lib.inc.php';
 
 $etc = "$E3_TMP/etc/postfix";
 mkdir($etc, 0755, TRUE);

@@ -23,7 +23,7 @@
 /*
  * La ayuda integrada (botón «?» de cada pantalla) carga modules/<id>/help/<idioma>.hlp. Con la
  * interfaz en español se muestra es.hlp, que conservaba texto en inglés, anglicismos («click»),
- * menciones a la marca anterior y capturas de otra versión del producto (falla SIS-009).
+ * menciones a la marca anterior y capturas de otra versión del producto.
  * Esta prueba exige que cada módulo con ayuda tenga es.hlp, sin frases en inglés fuera de las
  * etiquetas y los marcadores Smarty, sin la marca anterior y con capturas es_hlp_* que existan.
  * Además, cada captura es_hlp_* debe ser una captura propia de Tlania (tomada del manual), no una

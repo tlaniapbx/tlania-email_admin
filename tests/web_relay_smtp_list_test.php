@@ -29,10 +29,10 @@
  *  - email_list muestra el aviso "no disponible" y los datos existentes
  *    de solo lectura, sin llamar al helper de mailman
  * Cada módulo se ejecuta en su propio proceso hijo (todos definen
- * _moduleContent y getAction): php tests/e3_modules_test.php [sección]
- * Ejecutar: php tests/e3_modules_test.php   (salida 1 ante cualquier fallo)
+ * _moduleContent y getAction): php tests/web_relay_smtp_list_test.php [sección]
+ * Ejecutar: php tests/web_relay_smtp_list_test.php   (salida 1 ante cualquier fallo)
  */
-require __DIR__.'/e3_lib.inc.php';
+require __DIR__.'/relay_smtp_mailman_lib.inc.php';
 
 $section = isset($argv[1]) ? $argv[1] : '';
 if ($section === '') {
@@ -319,7 +319,7 @@ PHP;
     $r = (new paloSantoEmailRelay($db))->checkSMTP('127.0.0.1', 1, '', '', FALSE, FALSE);
     check(is_array($r) && $r['ERROR'] === 'Failed to connect to server', 'built-in SMTP check: connection failure reported');
 
-    // A-12: la falla de conexión se muestra en español, sin el texto de PHP de stream_socket_client
+    // la falla de conexión se muestra en español, sin el texto de PHP de stream_socket_client
     paloSantoEmailRelay::$runner = function (array $argv, $stdin) {
         $GLOBALS['HELPER_CALLS'][] = array($argv, $stdin);
         return array(0, array());
@@ -390,7 +390,7 @@ PHP;
         && $f['password']['INPUT_EXTRA_PARAM']['placeholder'] === 'Leave empty to keep the stored password',
         'the empty password field explains that it keeps the stored password');
 
-    // A-12: con el estado en No se guarda sin Dominio
+    // con el estado en No se guarda sin Dominio
     $sm = new FakeSmarty();
     $HELPER_CALLS = array();
     $_POST = array_merge($good, array('status' => 'off', 'relayhost' => '', 'user' => '', 'password' => '',
@@ -398,14 +398,14 @@ PHP;
     _moduleContent($sm, 'remote_smtp');
     check(count($HELPER_CALLS) == 1 && $HELPER_CALLS[0][0] === array('/usr/bin/tlania-helper', 'remotesmtp',
         '--relay', '', '--port', '587', '--tls'),
-        'A-12: status off with an empty Domain is saved ('.(isset($sm->vars['mb_message']) ? $sm->vars['mb_message'] : '').')');
+        'status off with an empty Domain is saved ('.(isset($sm->vars['mb_message']) ? $sm->vars['mb_message'] : '').')');
     // con el estado en Sí el Dominio sigue siendo obligatorio
     $sm = new FakeSmarty();
     $HELPER_CALLS = array();
     $_POST = array_merge($good, array('status' => 'on', 'relayhost' => '', 'remote_smtp_csrf' => $token));
     _moduleContent($sm, 'remote_smtp');
     check(count($HELPER_CALLS) == 0 && strpos($sm->vars['mb_message'], 'Domain') !== FALSE,
-        'A-12: status on with an empty Domain is still refused');
+        'status on with an empty Domain is still refused');
     $es = file_get_contents("$ROOT/modules/remote_smtp/lang/es.lang");
     check(strpos($es, '"The server %s refused the connection on port %s; check the port" => "El servidor %s rechazó la conexión en el puerto %s; revise el puerto"') !== FALSE,
         'es.lang translates the refused connection');

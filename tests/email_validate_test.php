@@ -23,9 +23,9 @@
 /*
  * Tablas de aceptar/rechazar de los validadores compartidos en
  * setup/usr/share/tlania/libs/email/emailValidate.php.
- * Ejecutar: php tests/e2_validate_test.php   (salida 1 ante cualquier fallo)
+ * Ejecutar: php tests/email_validate_test.php   (salida 1 ante cualquier fallo)
  */
-require __DIR__.'/e2_testlib.inc.php';
+require __DIR__.'/root_helpers_testlib.inc.php';
 
 $lib = "$LIBDIR/emailValidate.php";
 check(is_file($lib), 'emailValidate.php exists in libs/email');

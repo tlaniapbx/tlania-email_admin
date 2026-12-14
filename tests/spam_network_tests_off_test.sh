@@ -31,7 +31,7 @@
 #      archivo (control) y ninguna con él; un mensaje se sigue puntuando con las reglas locales (GTUBE).
 #      Ambas copias usan el resolvedor inalcanzable 127.0.0.1:9: el control lanza consultas
 #      pero ninguna sale del sistema (la verificación de salida desde cero no permite ningún nombre de terceros).
-# Uso: TLANIA_DEB_DIR=<dir> bash tests/e2_spam_network_tests_off_test.sh (termina con 1 ante FAIL).
+# Uso: TLANIA_DEB_DIR=<dir> bash tests/spam_network_tests_off_test.sh (termina con 1 ante FAIL).
 set -u
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 CF=$REPO/setup/etc/spamassassin/tlania-network-tests.cf

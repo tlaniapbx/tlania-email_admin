@@ -26,9 +26,9 @@
  * en la línea de comandos, los nombres hostiles se rechazan antes de iniciar cualquier proceso,
  * helpers CSRF, limpio en PHP 8.
  *
- * Uso: php tests/e4_email_class_test.php   (E4_REPO=<tree> para probar otro)
+ * Uso: php tests/paloemail_class_test.php   (E4_REPO=<tree> para probar otro)
  */
-require __DIR__.'/e4_bootstrap.php';
+require __DIR__.'/web_bootstrap.php';
 
 const H = '/usr/bin/tlania-helper';
 

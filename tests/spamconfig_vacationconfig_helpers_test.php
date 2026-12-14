@@ -26,9 +26,9 @@
  * de local.cf por clave (texto de encabezado hostil rechazado), master.cf solo mediante
  * postconf -M/-P, archivos cron con contenido fijo escritos con temp+rename,
  * spamassassin ausente -> salida 2, scripts sieve con texto escapado.
- * Ejecutar: php tests/e2_spam_vacation_test.php   (salida 1 ante cualquier fallo)
+ * Ejecutar: php tests/spamconfig_vacationconfig_helpers_test.php   (salida 1 ante cualquier fallo)
  */
-require __DIR__.'/e2_testlib.inc.php';
+require __DIR__.'/root_helpers_testlib.inc.php';
 
 $spam = "$PRIV/spamconfig";
 $vac = "$PRIV/vacationconfig";
@@ -75,7 +75,7 @@ function spaths($installed = TRUE)
 function run_sp(array $argv, array $paths, array $extra = array())
 {
     global $spam;
-    return run_file($spam, 'spam_main', $argv, $paths, '', $extra + array('preload' => __DIR__.'/e2_testlib.inc.php'));
+    return run_file($spam, 'spam_main', $argv, $paths, '', $extra + array('preload' => __DIR__.'/root_helpers_testlib.inc.php'));
 }
 /* los datos de plataforma de EL10 (valores de el10-final): fijan el comportamiento anterior */
 function el10()
@@ -86,7 +86,7 @@ function el10()
 function run_vac(array $argv, array $paths)
 {
     global $vac;
-    return run_file($vac, 'vac_main', $argv, $paths, '', array('preload' => __DIR__.'/e2_testlib.inc.php'));
+    return run_file($vac, 'vac_main', $argv, $paths, '', array('preload' => __DIR__.'/root_helpers_testlib.inc.php'));
 }
 
 // ------------------------------------------------- setlevelheader

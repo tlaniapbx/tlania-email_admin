@@ -20,7 +20,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Comprobaciones de setup/usr/lib/tlania-email/tlania-email-config contra archivos de muestra de la
 # distribución EL10 en un directorio temporal, con stubs de postconf, postmap y
-# postalias. Uso: bash tests/e1_config_test.sh   (sale con 1 ante cualquier FAIL)
+# postalias. Uso: bash tests/email_config_script_test.sh   (sale con 1 ante cualquier FAIL)
 set -u
 
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
