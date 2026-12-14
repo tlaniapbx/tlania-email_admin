@@ -21,11 +21,11 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /*
- * EM-3 (F-06): con el Estado en «No» y la política «Marcar Asunto», Guardar exigía el
+ * Con el Estado en «No» y la política «Marcar Asunto», Guardar exigía el
  * «Texto del asunto» y, si estaba vacío (como de fábrica), no guardaba nada ni apagaba el
  * filtro. Con el filtro apagado el texto no se aplica: vacío, se guarda el nivel, el texto
  * guardado queda como está y el filtro se apaga. Con el filtro encendido sigue siendo
- * obligatorio (T3-37) y un texto inválido se rechaza en ambos casos.
+ * obligatorio y un texto inválido se rechaza en ambos casos.
  * Uso: php tests/antispam_off_subject_test.php
  */
 require __DIR__.'/e4_bootstrap.php';
@@ -79,7 +79,7 @@ section('filter off, Mark Subject, subject text given (unchanged)', function () 
     check('invalid subject text: error names the field', stripos($smarty->vars['mb_message'] ?? '', 'subject text') !== FALSE);
 });
 
-section('filter on, Mark Subject, empty subject text (unchanged, T3-37)', function () {
+section('filter on, Mark Subject, empty subject text (unchanged)', function () {
     list($smarty, $argvs) = save_antispam(array('status' => 'on', 'header' => ''));
     check('nothing changed', count($argvs) == 0, var_export($argvs, TRUE));
     check('error asks for the subject text', ($smarty->vars['mb_message'] ?? '') === 'Subject text is required with Mark Subject',

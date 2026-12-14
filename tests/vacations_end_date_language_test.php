@@ -21,7 +21,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /*
- * EM-2 (F-05): la respuesta automática de vacaciones decía «Estaré fuera de la oficina hasta
+ * La respuesta automática de vacaciones decía «Estaré fuera de la oficina hasta
  * 11 Dec 2026.»: {END_DATE} se reemplazaba con la fecha tal como la guarda el formulario, con
  * el mes en inglés. Ahora se escribe como la muestra el campo de fecha del framework en el
  * idioma activo («11 dic 2026»); en inglés, y con fechas sin mes en letras, no cambia.

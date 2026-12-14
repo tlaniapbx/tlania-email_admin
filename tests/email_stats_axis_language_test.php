@@ -21,7 +21,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /*
- * EM-1 (F-04): en Correo › Estadísticas el eje x de las gráficas decía el día y el mes en inglés
+ * En Correo › Estadísticas el eje x de las gráficas decía el día y el mes en inglés
  * («Fri 12:00», «Dec 01») aunque la interfaz estuviera en español. Las etiquetas ahora usan los
  * nombres de día y mes del idioma activo que ya da el framework (paloForm, los mismos del campo de
  * fecha y del calendario): «vie 12:00» y «01 dic». En inglés las etiquetas no cambian.
