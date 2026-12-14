@@ -21,7 +21,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /*
- * A7G-01: habilitar y luego deshabilitar SMTP remoto devuelve los parámetros de
+ * Habilitar y luego deshabilitar SMTP remoto devuelve los parámetros de
  * Postfix que maneja el helper remotesmtp al estado que tenían antes de habilitar
  * (misma salida de "postconf -n"). Se usa un postconf simulado con estado: guarda
  * main.cf como líneas "parámetro = valor" y entiende -e, -X y -n.
@@ -151,32 +151,32 @@ set_maincf($factory + array('smtpd_tls_loglevel' => '1'));
 $before = postconf_n();
 list($rc, $out, $err) = rs($enable587, "$secret\n");
 check($rc === 0 && strpos(postconf_n(), 'relayhost = smtp.example.com:587') !== FALSE,
-    'A7G-01: enable writes the relay to main.cf', trim($err));
+    'enable writes the relay to main.cf', trim($err));
 $files = sasl_files();
 $record = '';
 foreach ($files as $f) if ($f !== 'passwd' && $f !== 'passwd.lmdb') $record = "$etc/sasl/$f";
 clearstatcache();
 check($record !== '' && (fileperms($record) & 0777) === 0600,
-    'A7G-01: enable records the previous Postfix values in a private (0600) file next to sasl/passwd');
+    'enable records the previous Postfix values in a private (0600) file next to sasl/passwd');
 check($record !== '' && strpos((string)file_get_contents($record), 'S3cret') === FALSE
     && strpos((string)file_get_contents($record), 'bob@example.com') === FALSE,
-    'A7G-01: the record holds no credential');
+    'the record holds no credential');
 // un segundo guardado con el relay activo no reemplaza el registro
 list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp2.example.com', '--port', '465',
     '--user', 'bob@example.com', '--keep-password', '--tls'));
 check($rc === 0 && strpos(postconf_n(), 'smtp_tls_wrappermode = yes') !== FALSE,
-    'A7G-01: a second save while enabled (port 465) still sets the wrapper mode', trim($err));
+    'a second save while enabled (port 465) still sets the wrapper mode', trim($err));
 list($rc, $out, $err) = rs(array('--relay', 'smtp2.example.com', '--port', '465', '--user', 'bob@example.com', '--keep-password', '--tls'));
 $after = postconf_n();
 check($rc === 0 && same_postconf($before, $after),
-    'A7G-01: enable -> disable restores the exact previous postconf -n (set and values)', trim($err));
-check(strpos($after, "smtp_tls_CAfile = $CA\n") !== FALSE, 'A7G-01: smtp_tls_CAfile keeps the factory CA bundle after disable');
-check(sasl_files() === array(), 'A7G-01: disable removes sasl/passwd, its map and the record (no credential left on disk)');
+    'enable -> disable restores the exact previous postconf -n (set and values)', trim($err));
+check(strpos($after, "smtp_tls_CAfile = $CA\n") !== FALSE, 'smtp_tls_CAfile keeps the factory CA bundle after disable');
+check(sasl_files() === array(), 'disable removes sasl/passwd, its map and the record (no credential left on disk)');
 
 // el ciclo se puede repetir: el nuevo registro parte del estado restaurado
 list($rc) = rs($enable587, "$secret\n");
 list($rc2, $out, $err) = rs($disablePage);
-check($rc === 0 && $rc2 === 0 && postconf_n() === $before, 'A7G-01: a second enable -> disable cycle restores the same state', trim($err));
+check($rc === 0 && $rc2 === 0 && postconf_n() === $before, 'a second enable -> disable cycle restores the same state', trim($err));
 
 // ------------------------------------------------ 2. sin registro (habilitado por una versión anterior)
 fresh_db($db);
@@ -203,12 +203,12 @@ foreach ($factory as $k => $v) $factoryN .= "$k = $v\n";
 // volver a guardar con el relay activo no registra los valores del relay como "anteriores"
 list($rc, $out, $err) = rs(array('--enableremote', '--relay', 'smtp.example.com', '--port', '587',
     '--user', 'bob@example.com', '--keep-password', '--tls'));
-check($rc === 0, 'A7G-01: re-saving a relay enabled by an older version succeeds', trim($err));
+check($rc === 0, 're-saving a relay enabled by an older version succeeds', trim($err));
 list($rc, $out, $err) = rs($disablePage);
 $after = postconf_n();
 check($rc === 0 && same_postconf($factoryN, $after),
-    'A7G-01: without a record, disable falls back to the package factory values', trim($err));
-check(sasl_files() === array(), 'A7G-01: without a record, disable still removes the credentials');
+    'without a record, disable falls back to the package factory values', trim($err));
+check(sasl_files() === array(), 'without a record, disable still removes the credentials');
 
 // ------------------------------------------------ 3. comportamientos previos
 fresh_db($db);

@@ -108,7 +108,7 @@ if ($part == 'accounts') {
             var_export($GLOBALS['run_log'], TRUE));
     });
 
-    section('accounts: minimum password length (A-03)', function () {
+    section('accounts: minimum password length', function () {
         $new = array('save' => '1', 'domain_name' => 'example.com', 'domain' => '1', 'address' => 'bob', 'quota' => '100');
         $domains = function ($m, $sql, $p) {
             return ($m == 'fetchTable' && strpos($sql, 'FROM domain') !== FALSE) ? array(array(1, 'example.com')) : NULL;
@@ -118,16 +118,16 @@ if ($part == 'accounts') {
             $GLOBALS['db_handler'] = $domains;
             $_POST = $new + array('password1' => $pw, 'password2' => $pw, 'email_csrf' => csrf_token());
             list($smarty) = run_module('email_accounts');
-            check("A-03: new account with a ".strlen($pw)."-character password refused before the helper", count(helper_calls()) == 0,
+            check("new account with a ".strlen($pw)."-character password refused before the helper", count(helper_calls()) == 0,
                 var_export($GLOBALS['run_log'], TRUE));
-            check("A-03: new account with a ".strlen($pw)."-character password: message names the minimum",
+            check("new account with a ".strlen($pw)."-character password: message names the minimum",
                 isset($smarty->vars['mb_message']) && $smarty->vars['mb_message'] === 'The password must have at least 8 characters',
                 var_export(isset($smarty->vars['mb_message']) ? $smarty->vars['mb_message'] : NULL, TRUE));
         }
         reset_state();
         $_POST = $new + array('password1' => 'Abc-1234', 'password2' => 'Abc-1234', 'email_csrf' => csrf_token());
         run_module('email_accounts');
-        check('A-03: new account with an 8-character password created', count(helper_calls()) == 1);
+        check('new account with an 8-character password created', count(helper_calls()) == 1);
 
         $edit = array('apply_changes' => '1', 'username' => 'bob@example.com', 'quota' => '100', 'old_quota' => '100');
         reset_state();
@@ -136,19 +136,19 @@ if ($part == 'accounts') {
         };
         $_POST = $edit + array('password1' => 'abc', 'password2' => 'abc', 'email_csrf' => csrf_token());
         list($smarty) = run_module('email_accounts');
-        check('A-03: password change to 3 characters refused before the helper', count(helper_calls()) == 0
+        check('password change to 3 characters refused before the helper', count(helper_calls()) == 0
             && isset($smarty->vars['mb_message']) && $smarty->vars['mb_message'] === 'The password must have at least 8 characters',
             var_export(array($GLOBALS['run_log'], isset($smarty->vars['mb_message']) ? $smarty->vars['mb_message'] : NULL), TRUE));
         reset_state();
         $_POST = $edit + array('password1' => 'Abc-1234', 'password2' => 'Abc-1234', 'email_csrf' => csrf_token());
         run_module('email_accounts');
         $c = helper_calls();
-        check('A-03: password change to 8 characters applied', count($c) == 1 && in_array('--setaccountpassword', $c[0][0]),
+        check('password change to 8 characters applied', count($c) == 1 && in_array('--setaccountpassword', $c[0][0]),
             var_export($GLOBALS['run_log'], TRUE));
         reset_state();
         $_POST = $edit + array('password1' => '', 'password2' => '', 'email_csrf' => csrf_token());
         list($smarty) = run_module('email_accounts');
-        check('A-03: saving without a new password keeps working (no password change, no length error)', count(helper_calls()) == 0
+        check('saving without a new password keeps working (no password change, no length error)', count(helper_calls()) == 0
             && isset($smarty->vars['mb_message']) && $smarty->vars['mb_message'] === 'Changes Applied successfully',
             var_export(isset($smarty->vars['mb_message']) ? $smarty->vars['mb_message'] : NULL, TRUE));
 
@@ -156,7 +156,7 @@ if ($part == 'accounts') {
         include $GLOBALS['repo'].'/modules/email_accounts/lang/es.lang';
         $es = $GLOBALS['arrLangModule'];
         $GLOBALS['arrLangModule'] = $saved;
-        check('A-03: es.lang translates the minimum-length message', isset($es['The password must have at least 8 characters'])
+        check('es.lang translates the minimum-length message', isset($es['The password must have at least 8 characters'])
             && $es['The password must have at least 8 characters'] === 'La contraseña debe tener al menos 8 caracteres');
     });
 
@@ -194,7 +194,7 @@ if ($part == 'accounts') {
             && $c[0][1] === "pass-pp\\\n" && $c[1][1] === "pass,a,b\"c\n", var_export($GLOBALS['run_log'], TRUE));
         check('import: upload read in place, no /tmp copy', !file_exists("/tmp/$name") && is_file($f));
 
-        // A-03: una fila con contraseña corta se rechaza con el motivo; las demás se crean
+        // una fila con contraseña corta se rechaza con el motivo; las demás se crean
         reset_state();
         file_put_contents($f, "u4,short,100\nu5,Long-pass,100\n");
         $_FILES = array('file_accounts' => array('name' => $name, 'tmp_name' => $f, 'error' => 0));
@@ -202,9 +202,9 @@ if ($part == 'accounts') {
             'email_csrf' => csrf_token());
         list($smarty) = run_module('email_accounts');
         $c = helper_calls();
-        check('A-03 import: only the row with an 8+ character password is created', count($c) == 1 && $c[0][1] === "Long-pass\n",
+        check('import: only the row with an 8+ character password is created', count($c) == 1 && $c[0][1] === "Long-pass\n",
             var_export($GLOBALS['run_log'], TRUE));
-        check('A-03 import: the short password row names the minimum', strpos($smarty->vars['mb_message'],
+        check('import: the short password row names the minimum', strpos($smarty->vars['mb_message'],
             'u4@example.com : The password must have at least 8 characters') !== FALSE, $smarty->vars['mb_message']);
 
         reset_state();
@@ -269,18 +269,18 @@ if ($part == 'domains') {
         check('save with token: hostile domain refused before the helper', count(helper_calls()) == 0);
     });
 
-    section('domains: duplicate domain message in Spanish (A-04)', function () {
+    section('domains: duplicate domain message in Spanish', function () {
         reset_state();
         $GLOBALS['run_handler'] = function ($argv, $stdin) { return array(1, array('ERR: Domain name already exists')); };
         $_POST = array('save' => '1', 'domain_name' => 'example.org', 'email_csrf' => csrf_token());
         list($smarty) = run_module('email_domains');
-        check('A-04: helper error reaches _tr() as the bare key', $smarty->vars['mb_message'] === 'Domain name already exists',
+        check('helper error reaches _tr() as the bare key', $smarty->vars['mb_message'] === 'Domain name already exists',
             var_export($smarty->vars['mb_message'], TRUE));
         $saved = isset($GLOBALS['arrLangModule']) ? $GLOBALS['arrLangModule'] : NULL;
         include $GLOBALS['repo'].'/modules/email_domains/lang/es.lang';
         $es = $GLOBALS['arrLangModule'];
         $GLOBALS['arrLangModule'] = $saved;
-        check('A-04: es.lang "Domain name already exists" => «El dominio ya existe»',
+        check('es.lang "Domain name already exists" => «El dominio ya existe»',
             isset($es['Domain name already exists']) && $es['Domain name already exists'] === 'El dominio ya existe');
     });
 
@@ -456,7 +456,7 @@ if ($part == 'antispam') {
         $GLOBALS['EMAIL_ADMIN_PATHS']['spamd'] = $spamd;
     });
 
-    section('antispam: status reflects the Postfix filter in master.cf (A-11)', function () use ($spamd) {
+    section('antispam: status reflects the Postfix filter in master.cf', function () use ($spamd) {
         $GLOBALS['EMAIL_ADMIN_PATHS']['spamd'] = $spamd;
         $master = $GLOBALS['scratch'].'/master.cf';
         $a = new paloSantoAntispam('/etc/postfix', '/etc/mail/spamassassin', $master, '/etc/mail/spamassassin/local.cf');
@@ -476,15 +476,15 @@ if ($part == 'antispam') {
         foreach ($cases as $name => $c) {
             file_put_contents($master, $c[0]);
             reset_state();
-            check("A-11: $name => ".($c[1] ? 'active' : 'inactive'), $a->isActiveSpamFilter() === $c[1]);
+            check("$name => ".($c[1] ? 'active' : 'inactive'), $a->isActiveSpamFilter() === $c[1]);
         }
         file_put_contents($master, $smtp.$filter.$other.$service);
         reset_state();
         $GLOBALS['run_handler'] = function ($argv, $stdin) { return array(3, array()); };
-        check('A-11: filter configured but spamd stopped => inactive', $a->isActiveSpamFilter() === FALSE);
+        check('filter configured but spamd stopped => inactive', $a->isActiveSpamFilter() === FALSE);
         unlink($master);
         reset_state();
-        check('A-11: master.cf missing => inactive', $a->isActiveSpamFilter() === FALSE);
+        check('master.cf missing => inactive', $a->isActiveSpamFilter() === FALSE);
     });
 
     section('antispam: source', function () use ($repo) {
@@ -549,20 +549,20 @@ if ($part == 'stats') {
         check('embedded chart JSON safe inside <script> (JSON_HEX_* flags, no <>&\')', $json !== ''
             && strpbrk($json, "<>&'") === FALSE && preg_match('/JSON_HEX_TAG\s*\|\s*JSON_HEX_AMP\s*\|\s*JSON_HEX_APOS\s*\|\s*JSON_HEX_QUOT/', $src), $json);
         check('nothing-to-show text assigned', isset($smarty->vars['NOTHING_TO_SHOW']) && $smarty->vars['NOTHING_TO_SHOW'] === 'Nothing to show yet');
-        // COR-004: cada gráfica sin datos explica cuándo los tendrá (los datos salen del
+        // cada gráfica sin datos explica cuándo los tendrá (los datos salen del
         // conteo horario del registro de Postfix, con dos horas de retraso)
         $texts = is_array($charts) ? array_column($charts, 'empty_text') : array();
-        check('COR-004: each chart explains when it will have data', count($texts) == 3
+        check('each chart explains when it will have data', count($texts) == 3
             && strpos($texts[0], 'two hours after it ends') !== FALSE
             && strpos($texts[1], 'every 6 hours') !== FALSE
             && strpos($texts[2], '1st and 16th') !== FALSE, json_encode($texts));
         $es = array();
         $arrLangModule = array();
         include "$repo/modules/email_stats/lang/es.lang";
-        check('COR-004: wait explanations translated to Spanish', count($texts) == 3
+        check('wait explanations translated to Spanish', count($texts) == 3
             && count(array_filter($texts, function ($t) use ($arrLangModule) { return isset($arrLangModule[$t]) && $arrLangModule[$t] !== $t; })) == 3);
         $js = @file_get_contents("$repo/modules/email_stats/themes/default/js/javascript.js");
-        check('COR-004: script shows the chart explanation, generic text as fallback', is_string($js)
+        check('script shows the chart explanation, generic text as fallback', is_string($js)
             && strpos($js, 'c.empty_text || nothingText') !== FALSE);
 
         $tpl = file_get_contents("$repo/modules/email_stats/themes/default/form.tpl");

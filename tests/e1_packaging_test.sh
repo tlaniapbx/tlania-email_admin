@@ -154,16 +154,16 @@ deb_check "stats timer and service in /usr/lib/systemd/system, no stats cron" \
     'has /usr/lib/systemd/system/tlania-postfix-stats.timer && has /usr/lib/systemd/system/tlania-postfix-stats.service && ! grep -q "cron.d/postfix_stats" "$T/list"'
 deb_check "postinst enables and starts the stats timer (debhelper)" 'grep -q "tlania-postfix-stats.timer" "$T/ctl/postinst"'
 deb_check "no runtime cron shipped (vacations, checkSpamFolder)" '! grep -Eq "cron.d/(vacations|checkSpamFolder)" "$T/list"'
-deb_check "conffiles: the webmail drop-in, its logrotate file and the SpamAssassin network-tests file (FX-112) only" \
+deb_check "conffiles: the webmail drop-in, its logrotate file and the SpamAssassin network-tests file only" \
     '[ "$(sort "$T/ctl/conffiles" | xargs)" = "/etc/apache2/conf-available/zz-tlania-webmail.conf /etc/logrotate.d/tlania-webmail /etc/spamassassin/tlania-network-tests.cf" ]'
 # el directorio de bitácoras de Roundcube en el que puede escribir el usuario del pool de PHP, creado por tmpfiles.d
-deb_check "FX-88 tmpfiles.d/tlania-email-admin.conf 0644: /var/log/tlania-webmail asterisk:www-data 2770" \
+deb_check "tmpfiles.d/tlania-email-admin.conf 0644: /var/log/tlania-webmail asterisk:www-data 2770" \
     '[ "$(mode /usr/lib/tmpfiles.d/tlania-email-admin.conf)" = -rw-r--r-- ] && grep -qx "d /var/log/tlania-webmail 2770 asterisk www-data -" "$T/root/usr/lib/tmpfiles.d/tlania-email-admin.conf"'
 # temp_dir de Roundcube (cargas de adjuntos), del usuario del pool, limpiado por roundcube-gc (www-data)
-deb_check "FX-89 tmpfiles.d: /var/lib/tlania-webmail/temp asterisk:www-data 2770" \
+deb_check "tmpfiles.d: /var/lib/tlania-webmail/temp asterisk:www-data 2770" \
     'grep -qx "d /var/lib/tlania-webmail 0755 root root -" "$T/root/usr/lib/tmpfiles.d/tlania-email-admin.conf" && grep -qx "d /var/lib/tlania-webmail/temp 2770 asterisk www-data -" "$T/root/usr/lib/tmpfiles.d/tlania-email-admin.conf"'
-deb_check "FX-88 postinst creates the tmpfiles.d entries (debhelper)" 'grep -q "systemd-tmpfiles .*--create tlania-email-admin.conf" "$T/ctl/postinst"'
-deb_check "FX-88 logrotate file 0644" '[ "$(mode /etc/logrotate.d/tlania-webmail)" = -rw-r--r-- ]'
+deb_check "postinst creates the tmpfiles.d entries (debhelper)" 'grep -q "systemd-tmpfiles .*--create tlania-email-admin.conf" "$T/ctl/postinst"'
+deb_check "logrotate file 0644" '[ "$(mode /etc/logrotate.d/tlania-webmail)" = -rw-r--r-- ]'
 # cyrus-common inicia Cyrus con su cyrus.conf original (nntp sin cyrus-nntpd) antes de que
 # este postinst lo desvíe; el complemento (drop-in) omite ese inicio hasta que exista la copia desviada
 DI=/usr/lib/systemd/system/cyrus-imapd.service.d/tlania-email.conf
@@ -221,9 +221,9 @@ deb_check "postrm purge: files the purge request and activates the module trigge
     'grep -q "\$PKG.purge" "$T/ctl/postrm" && grep -q "dpkg-trigger --no-await /usr/share/tlania/module_installer" "$T/ctl/postrm"'
 deb_check "postrm purge: deletes the generated Roundcube settings /etc/tlania/roundcube/config.inc.php" \
     'grep -q "rm -f /etc/tlania/roundcube/config.inc.php" "$T/ctl/postrm"'
-deb_check "FX-88 postrm purge (only): deletes the webmail logs /var/log/tlania-webmail" \
+deb_check "postrm purge (only): deletes the webmail logs /var/log/tlania-webmail" \
     'sed -n "/^    purge)/,/;;/p" "$T/ctl/postrm" | grep -q "rm -rf /var/log/tlania-webmail" && ! sed -n "/^    remove)/,/;;/p" "$T/ctl/postrm" | grep -q tlania-webmail'
-deb_check "FX-89 postrm purge (only): deletes the webmail temp directory /var/lib/tlania-webmail" \
+deb_check "postrm purge (only): deletes the webmail temp directory /var/lib/tlania-webmail" \
     'sed -n "/^    purge)/,/;;/p" "$T/ctl/postrm" | grep -q "rm -rf /var/lib/tlania-webmail\$" && ! sed -n "/^    remove)/,/;;/p" "$T/ctl/postrm" | grep -q tlania-webmail'
 deb_check "postrm: no platform layer (it may be gone at purge, R4)" '! grep -q "platform.sh" "$T/ctl/postrm"'
 finish

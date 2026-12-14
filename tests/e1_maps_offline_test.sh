@@ -103,7 +103,7 @@ else
     fail "offline install exits 0: $(tail -5 "$T/out1")"
 fi
 if maps_built "$E"; then pass "offline install: virtual.lmdb and aliases.lmdb built"
-else fail "offline install: virtual.lmdb and aliases.lmdb built (FX-67)"; fi
+else fail "offline install: virtual.lmdb and aliases.lmdb built"; fi
 if [ -z "$(ls -A "$E/spool" 2>/dev/null)" ]; then pass "offline install: nothing queued for firstboot"
 else fail "offline install: nothing queued for firstboot: $(ls "$E/spool")"; fi
 if grep -q 'active network interfaces' "$T/out1"; then fail "offline install: no interface error reported: $(cat "$T/out1")"

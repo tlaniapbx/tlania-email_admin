@@ -21,13 +21,13 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /*
- * QA-022: el Webmail (Roundcube) se veía como una tarjeta blanca dentro de la consola oscura, su botón
+ * el Webmail (Roundcube) se veía como una tarjeta blanca dentro de la consola oscura, su botón
  * «Iniciar sesión» medía 2.1:1 y pedía iniciar sesión sin explicar con qué cuenta. El complemento de Roundcube
  * tlania_webmail (de este paquete, sin tocar archivos de Roundcube):
  *  - muestra sobre el formulario de acceso «Inicie sesión con su cuenta de correo…» (es_ES, es_419; en_US en inglés);
  *  - aplica los colores de Tlania a botones principales, enlaces y la página de acceso, en claro y oscuro,
  *    con contraste de al menos 4.5:1;
- *  - el pie «Tlania Webmail» bajo el botón también llega a 4.5:1 en claro y oscuro (QA beta1, NEW-03);
+ *  - el pie «Tlania Webmail» bajo el botón también llega a 4.5:1 en claro y oscuro;
  *  - sigue el tema de la consola (data-tlania-theme de la página que lo incrusta) con la clase dark-mode de Elastic.
  * tlania-webmail-config lo habilita cuando está instalado y el paquete lo instala en el directorio de complementos.
  * Uso: php tests/webmail_tlania_plugin_test.php
@@ -104,7 +104,7 @@ foreach (array('' => 'light', 'html.dark-mode ' => 'dark') as $pre => $mode) {
     $nt = decl($css, $pre.'.tlania-login-notice', 'color');
     $nb = decl($css, $pre.'.tlania-login-notice', 'background-color');
     check("$mode: notice $nt on $nb >= 4.5:1", $nt && $nb && ratio($nt, $nb) >= 4.5);
-    /* NEW-03 (QA beta1): «Tlania Webmail» bajo el botón medía 4.13:1 en claro (#737677 de Elastic) */
+    /* «Tlania Webmail» bajo el botón medía 4.13:1 en claro (#737677 de Elastic) */
     $ft = decl($css, $pre.'body.task-login #login-footer', 'color');
     check("$mode: login footer $ft on $page >= 4.5:1", $ft && $page && ratio($ft, $page) >= 4.5,
         $ft && $page ? sprintf('%.2f', ratio($ft, $page)) : 'missing');

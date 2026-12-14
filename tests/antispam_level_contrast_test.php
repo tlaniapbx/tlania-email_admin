@@ -21,7 +21,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /*
- * NUEVA-10 (parte de Antispam): el valor del nivel («Nivel: 1») era naranja fijo #f6931f, 2.3:1 sobre el
+ * En Antispam, el valor del nivel («Nivel: 1») era naranja fijo #f6931f, 2.3:1 sobre el
  * blanco del tema claro. Ahora toma el token de texto dorado del tema (--tl-gold-text, >= 4.5:1 en claro y
  * en oscuro), con un respaldo que también cumple 4.5:1 sobre blanco para un tema sin tokens.
  * Uso: php tests/antispam_level_contrast_test.php
