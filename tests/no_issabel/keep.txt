@@ -94,9 +94,9 @@ file tests/no_issabel/**  # gate data (copy of this file and the checker)
 span (?i:(?:https?://)?issabel\.video\b(?:/[^\s'"<>)]*)?)  # third-party MiroTalk host of Meet (tlania-extras); tlania.video does not exist
 span (?i:issabel)\\\.(?:org|com|guru|video)  # old hosts written as escaped regex in scripts and tests (packetbl postinst rbl\.issabel\.guru)
 span (?:Issabel\x20RBL|RBL\x20de\x20Issabel) in={tests/check_deb.sh,debian/changelog}  # the postinst switches the old Issabel RBL off on upgraded systems
-span \.issabel-orig in={setup/usr/lib/tlania-email/tlania-email-config,tests/e1_config_test.sh}  # backups made by issabel-email_admin on installed systems
-span \x23issabel-disabled: in=tests/e1_config_test.sh  # cyrus.conf marker of the old package
-line Issabel\x20webmail:\x20written\x20by\x20issabel-webmail-config in={setup/usr/lib/tlania-email/tlania-webmail-config,tests/e1_webmail_config_test.sh}  # old Roundcube config marker
+span \.issabel-orig in={setup/usr/lib/tlania-email/tlania-email-config,tests/email_config_script_test.sh}  # backups made by issabel-email_admin on installed systems
+span \x23issabel-disabled: in=tests/email_config_script_test.sh  # cyrus.conf marker of the old package
+line Issabel\x20webmail:\x20written\x20by\x20issabel-webmail-config in={setup/usr/lib/tlania-email/tlania-webmail-config,tests/webmail_config_test.sh}  # old Roundcube config marker
 line (?:auto-generated\x20by\x20IssabelPBX|'issabelpbx',|old\x20IssabelPBX\x20banner) in={modules/file_editor/libs/paloSantoFileEditor.class.php,tests/modules_test.php}  # file_editor recognises the Asterisk config banner written before the upgrade
 line ^El\x20panel\x20original\x20lo\x20mantiene\x20la\x20comunidad\x20de\x20Issabel\x20.*https://t\.me/IssabelPBXip\)\.$ in=README.md  # credits: Issabel community and its real Telegram group (tlania-control-panel)
 span issabelbackup(?=[-)]) in={README.md,modules/backup_restore/libs/backupFiles.lib.php,tests/live_fixes_test.php}  # restore accepts the Issabel 5 backup names

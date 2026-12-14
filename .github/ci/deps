@@ -1,13 +1,13 @@
 # packages the tests need
-shellcheck      # tests/e1_packaging_test.sh (maintainer scripts of the .deb)
+shellcheck      # tests/packaging_test.sh (maintainer scripts of the .deb)
 php8.4-cli      # PHP tests, php -l
-php8.4-xml      # tests/e1_packaging_test.sh (menu.xml through simplexml)
+php8.4-xml      # tests/packaging_test.sh (menu.xml through simplexml)
 php8.4-sqlite3  # PHP tests (email.db fixtures)
 php8.4-mbstring # PHP tests of the web modules
 sqlite3         # tests/deb_lifecycle_test.sh (menu rows, email.db)
-iproute2        # tests/e1_maps_offline_test.sh (ip link in a private network namespace)
-# tests/e2_spam_network_tests_off_test.sh (FX-112, real SpamAssassin). Installed here, before
-# the built package, WITHOUT spamd: on a builder with systemd (the from-zero lab) the spamd
+iproute2        # tests/maps_offline_test.sh (ip link in a private network namespace)
+# tests/spam_network_tests_off_test.sh (real SpamAssassin). Installed here, before
+# the built package, WITHOUT spamd: on a builder with systemd the spamd
 # postinst starts spamd, whose start-up scan of a test message queries the third-party DNS
 # blocklist (compiling.spamassassin.taint.org.fresh.fmb.la) before the conffile
 # tlania-network-tests.cf is configured (still .dpkg-new). Already installed, spamassassin is not

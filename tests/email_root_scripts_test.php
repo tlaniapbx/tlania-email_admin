@@ -24,9 +24,9 @@
  * Pruebas de los scripts de email propiedad de root en setup/usr/share/tlania/email/
  * (checkSpamFolder, deleteSpam, disable_vacations, postfix_stats) y de
  * la regla "ningún código root desde el árbol web" sobre cada archivo root.
- * Ejecutar: php tests/e2_scripts_test.php   (salida 1 ante cualquier fallo)
+ * Ejecutar: php tests/email_root_scripts_test.php   (salida 1 ante cualquier fallo)
  */
-require __DIR__.'/e2_testlib.inc.php';
+require __DIR__.'/root_helpers_testlib.inc.php';
 
 // ---- sin includes del árbol web
 $rootFiles = array_merge(
@@ -57,7 +57,7 @@ foreach (array('setup/checkSpamFolder.php', 'setup/deleteSpam.php', 'setup/disab
 
 $tmp = e2_setup(array('systemctl', 'spamconfig', 'journalctl'));
 $bin = "$tmp/bin";
-$extra = array('preload' => __DIR__.'/e2_testlib.inc.php');
+$extra = array('preload' => __DIR__.'/root_helpers_testlib.inc.php');
 
 function base_paths()
 {
@@ -199,7 +199,7 @@ check(preg_match('/peak_memory=(\d+)/', $out, $m) && (int)$m[1] < 8 * 1024 * 102
 
 // log.mail_source=journal (datos de la plataforma Debian): los mismos eventos registrados por journalctl
 // --output=short-iso dan los mismos contadores; file.mail_log no se lee
-$extra = array('preload' => __DIR__.'/e2_testlib.inc.php');
+$extra = array('preload' => __DIR__.'/root_helpers_testlib.inc.php');
 $db->exec('DELETE FROM statistics');
 $journal = "2026-11-15T09:59:59-05:00 pbx postfix/smtpd[1]: connect from a[192.0.2.1]\n".
     "2026-11-15T10:00:01-05:00 pbx postfix/smtpd[1]: connect from b[192.0.2.2]\n".

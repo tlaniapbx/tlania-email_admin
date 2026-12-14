@@ -28,7 +28,7 @@
  * obligatorio y un texto inválido se rechaza en ambos casos.
  * Uso: php tests/antispam_off_subject_test.php
  */
-require __DIR__.'/e4_bootstrap.php';
+require __DIR__.'/web_bootstrap.php';
 
 load_module("$repo/modules/antispam/index.php");
 require_once "$repo/modules/antispam/libs/paloSantoAntispam.class.php";

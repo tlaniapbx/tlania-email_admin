@@ -24,9 +24,9 @@
  * helper mailman_config: Mailman no está empaquetado para EL10, por lo que cada
  * verbo se rechaza con código de salida 2 y un mensaje claro, no escribe nada y
  * no ejecuta ningún programa. Los verbos desconocidos mantienen el código de salida 1.
- * Ejecutar: php tests/e3_mailman_test.php   (salida 1 ante cualquier fallo)
+ * Ejecutar: php tests/mailman_config_test.php   (salida 1 ante cualquier fallo)
  */
-require __DIR__.'/e3_lib.inc.php';
+require __DIR__.'/relay_smtp_mailman_lib.inc.php';
 
 $src = file_get_contents("$PRIV/mailman_config");
 foreach (array('/etc/aliases', '/etc/postfix/virtual', '/tmp/', 'exec(', 'system(', 'file_put_contents', 'fopen', 'newaliases', 'postmap') as $s)

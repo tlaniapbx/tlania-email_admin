@@ -21,7 +21,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /*
- * Helpers compartidos de las pruebas e2_* (bibliotecas root de email, los
+ * Helpers compartidos de las pruebas de los ayudantes root (bibliotecas root de email, los
  * helpers email_account/spamconfig/vacationconfig y los crons root).
  * PHP CLI simple: no se necesita root, red, docker ni una pila de correo real.
  *

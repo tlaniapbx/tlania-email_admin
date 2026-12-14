@@ -21,7 +21,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /*
- * Soporte compartido de los scripts tests/e3_*_test.php (helpers remotesmtp,
+ * Soporte compartido de las pruebas de relay, remote SMTP y mailman (helpers remotesmtp,
  * relayconfig, mailman_config y los módulos email_relay, remote_smtp,
  * email_list). No se necesita root, red, docker ni Postfix.
  *

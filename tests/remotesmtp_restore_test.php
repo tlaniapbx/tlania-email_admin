@@ -25,9 +25,9 @@
  * Postfix que maneja el helper remotesmtp al estado que tenían antes de habilitar
  * (misma salida de "postconf -n"). Se usa un postconf simulado con estado: guarda
  * main.cf como líneas "parámetro = valor" y entiende -e, -X y -n.
- * Ejecutar: php tests/e3_remotesmtp_restore_test.php   (salida 1 ante cualquier fallo)
+ * Ejecutar: php tests/remotesmtp_restore_test.php   (salida 1 ante cualquier fallo)
  */
-require __DIR__.'/e3_lib.inc.php';
+require __DIR__.'/relay_smtp_mailman_lib.inc.php';
 
 $etc = "$E3_TMP/etc/postfix";
 mkdir($etc, 0755, TRUE);

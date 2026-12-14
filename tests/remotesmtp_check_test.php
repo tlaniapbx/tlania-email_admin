@@ -26,9 +26,9 @@
  * producción), STARTTLS, certificados vencidos, de otro nombre o de una autoridad
  * desconocida, servidor que no contesta, conexión rechazada y nombre que no resuelve
  * Las autoridades y certificados se crean en el directorio temporal.
- * Ejecutar: php tests/e3_remotesmtp_check_test.php   (salida 1 ante cualquier fallo)
+ * Ejecutar: php tests/remotesmtp_check_test.php   (salida 1 ante cualquier fallo)
  */
-require __DIR__.'/e3_lib.inc.php';
+require __DIR__.'/relay_smtp_mailman_lib.inc.php';
 
 if (!function_exists('_tr')) {
     function _tr($s) { return $s; }

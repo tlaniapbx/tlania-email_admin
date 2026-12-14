@@ -26,9 +26,9 @@
  * una sesión ManageSieve (sin shell, sin archivo fijo en /tmp), aviso degradado cuando
  * ManageSieve no está disponible, CSRF en activate/disactivate.
  *
- * Uso: php tests/e4_vacations_test.php   (E4_REPO=<tree> para probar otro)
+ * Uso: php tests/vacations_module_test.php   (E4_REPO=<tree> para probar otro)
  */
-require __DIR__.'/e4_bootstrap.php';
+require __DIR__.'/web_bootstrap.php';
 
 $lib = "$repo/modules/vacations/libs/paloSantoVacations.class.php";
 $index = "$repo/modules/vacations/index.php";

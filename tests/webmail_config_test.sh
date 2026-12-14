@@ -20,7 +20,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # tlania-webmail-config (Roundcube como el webmail de Tlania) contra un árbol
 # Roundcube falso, un cliente mariadb falso y usermod/systemctl falsos.
-# Ejecutar: bash tests/e1_webmail_config_test.sh   (sale con 1 ante cualquier fallo)
+# Ejecutar: bash tests/webmail_config_test.sh   (sale con 1 ante cualquier fallo)
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 SCRIPT=$REPO/setup/usr/lib/tlania-email/tlania-webmail-config
 pass() { echo "PASS: $*"; }

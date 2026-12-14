@@ -29,10 +29,10 @@
  *  - email_list muestra el aviso "no disponible" y los datos existentes
  *    de solo lectura, sin llamar al helper de mailman
  * Cada módulo se ejecuta en su propio proceso hijo (todos definen
- * _moduleContent y getAction): php tests/e3_modules_test.php [sección]
- * Ejecutar: php tests/e3_modules_test.php   (salida 1 ante cualquier fallo)
+ * _moduleContent y getAction): php tests/web_relay_smtp_list_test.php [sección]
+ * Ejecutar: php tests/web_relay_smtp_list_test.php   (salida 1 ante cualquier fallo)
  */
-require __DIR__.'/e3_lib.inc.php';
+require __DIR__.'/relay_smtp_mailman_lib.inc.php';
 
 $section = isset($argv[1]) ? $argv[1] : '';
 if ($section === '') {

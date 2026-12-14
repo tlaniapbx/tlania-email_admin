@@ -26,9 +26,9 @@
  * (sin socket): entrecomillado/literales RFC 3501, caracteres CR/LF y de control
  * rechazados antes de enviar nada, sin contraseña de admin por defecto, errores
  * de conexión devueltos en lugar de fatales.
- * Ejecutar: php tests/e2_cyradm_test.php   (salida 1 ante cualquier fallo)
+ * Ejecutar: php tests/cyradm_test.php   (salida 1 ante cualquier fallo)
  */
-require __DIR__.'/e2_testlib.inc.php';
+require __DIR__.'/root_helpers_testlib.inc.php';
 
 $lib = "$LIBDIR/cyradm.php";
 check(is_file($lib), 'cyradm.php exists in libs/email');

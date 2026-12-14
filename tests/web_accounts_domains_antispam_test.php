@@ -29,8 +29,8 @@
  * el plugin webmail nunca devuelve una contraseña.
  *
  * Los archivos index.php de los módulos definen funciones con los mismos nombres, así que cada
- * parte se ejecuta en su propio proceso PHP: `php tests/e4_modules_test.php` las ejecuta
- * todas; `php tests/e4_modules_test.php <parte>` ejecuta una.
+ * parte se ejecuta en su propio proceso PHP: `php tests/web_accounts_domains_antispam_test.php` las ejecuta
+ * todas; `php tests/web_accounts_domains_antispam_test.php <parte>` ejecuta una.
  * E4_REPO=<tree> prueba otro checkout.
  */
 $parts = array('accounts', 'domains', 'antispam', 'stats', 'webmail');
@@ -46,7 +46,7 @@ if ($argc < 2) {
     exit($rc);
 }
 
-require __DIR__.'/e4_bootstrap.php';
+require __DIR__.'/web_bootstrap.php';
 $part = $argv[1];
 
 function run_module($module)

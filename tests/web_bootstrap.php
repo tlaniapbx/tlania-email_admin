@@ -21,7 +21,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 /*
- * Fixture compartido de las pruebas e4_* (lado web de email_admin: paloEmail,
+ * Fixture compartido de las pruebas de los módulos web (lado web de email_admin: paloEmail,
  * email_accounts, email_domains, vacations, antispam, email_stats, plugin
  * webmail). PHP CLI simple, sin instalación de Tlania, red, root ni docker:
  *  - las clases del framework (paloDB, paloForm, paloSantoGrid, paloACL, Smarty,
@@ -140,7 +140,7 @@ function load_module($file)
 
 /* ------------------------------------------------------------- scratch */
 
-$scratch = sys_get_temp_dir().'/e4_test_'.getmypid().'_'.bin2hex(random_bytes(4));
+$scratch = sys_get_temp_dir().'/web_test_'.getmypid().'_'.bin2hex(random_bytes(4));
 mkdir($scratch, 0700);
 register_shutdown_function(function () use ($scratch) {
     $it = new RecursiveIteratorIterator(

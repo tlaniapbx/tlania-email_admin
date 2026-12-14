@@ -23,7 +23,7 @@
 # contenido, modos, conffiles, disparadores (triggers), sysusers, module.conf y scripts de mantenedor, leídos con
 # dpkg-deb desde el propio paquete, sin analizar el spec) más verificaciones estáticas de las fuentes que distribuye.
 # Paquetes: $TLANIA_DEB_DIR (exportado por .github/ci/deb13.sh). Falla, nunca omite, cuando no está definido.
-# Uso: TLANIA_DEB_DIR=<dir> bash tests/e1_packaging_test.sh (termina con 1 ante cualquier FAIL).
+# Uso: TLANIA_DEB_DIR=<dir> bash tests/packaging_test.sh (termina con 1 ante cualquier FAIL).
 # EMAIL_TEST_ROOT=/ruta/al/árbol verifica otro árbol.
 set -u
 
@@ -111,7 +111,7 @@ deb_check "Rules-Requires-Root: no; dh-sequence-installsysusers" \
     'grep -qx "Rules-Requires-Root: no" "$REPO/debian/control" && grep -q dh-sequence-installsysusers "$REPO/debian/control"'
 deb_check "Architecture: all, Section: mail" '[ "$(field Architecture) $(field Section)" = "all mail" ]'
 dep=$(field Depends)
-# cyrus-pop3d: el servicio pop3 que inicia el cyrus.conf de Debian (se conserva, e1_config_test.sh); sin
+# cyrus-pop3d: el servicio pop3 que inicia el cyrus.conf de Debian (se conserva, email_config_script_test.sh); sin
 # su binario cyrmaster termina con 78/CONFIG ("cannot find executable for service 'pop3'")
 for p in tlania-framework tlania-config-helpers postfix postfix-lmdb cyrus-imapd cyrus-pop3d cyrus-admin sasl2-bin \
          libsasl2-modules cron php-cli php8.4-cli php8.4-sqlite3 openssl; do
